@@ -342,8 +342,7 @@ async def test_conflicting_invite_acceptance_rolls_back_without_session_change(e
         assert row.accepted_at is None
 
 
-@pytest.mark.parametrize("legacy_key", [False, True])
-async def test_real_mcp_sdk_permissions_revocation_and_audit(environment, monkeypatch, legacy_key):
+async def test_real_mcp_sdk_permissions_revocation_and_audit(environment, monkeypatch):
     app, admin_http = environment
     upstream_id = seed_upstream(app)
     member, user = await member_client(app, admin_http)
@@ -369,11 +368,6 @@ async def test_real_mcp_sdk_permissions_revocation_and_audit(environment, monkey
             key = session.get(ApiKey, key_response["record"]["id"])
             assert key.token_hash == digest(token)
             assert token not in str(key.__dict__)
-            if legacy_key:
-                # Previously issued keys retain their stored hash through the rename.
-                token = "cc_" + token.removeprefix("harbor_")
-                key.token_hash = digest(token)
-                key.prefix = token[:12]
         async with httpx2.AsyncClient(
             transport=httpx2.ASGITransport(app=app), headers={"Authorization": f"Bearer {token}"}
         ) as mcp_http:
@@ -886,10 +880,7 @@ async def test_gateway_audits_oversized_unknown_tool_identifiers(environment):
         assert len(row.tool_name) == 150 and len(row.request_id) == 100
 
 
-@pytest.mark.parametrize("header_prefix", ["X-Harbor", "X-Commerce"])
-async def test_mcp_enforces_approval_target_and_gateway_read_hints(
-    environment, monkeypatch, header_prefix
-):
+async def test_mcp_enforces_approval_target_and_gateway_read_hints(environment, monkeypatch):
     app, http = environment
     upstream_id = seed_upstream(app)
     with app.state.db.session() as session:
@@ -913,10 +904,9 @@ async def test_mcp_enforces_approval_target_and_gateway_read_hints(
         yield UpstreamClient(), None
 
     monkeypatch.setattr(app.state.gateway, "connect", connect)
-    other_prefix = "X-Commerce" if header_prefix == "X-Harbor" else "X-Harbor"
     async with httpx2.AsyncClient(
         transport=httpx2.ASGITransport(app=app),
-        headers={"Authorization": f"Bearer {key}", f"{header_prefix}-Target": "outdated"},
+        headers={"Authorization": f"Bearer {key}", "X-Harbor-Target": "outdated"},
     ) as mcp_http:
         async with Client(
             streamable_http_client("http://testserver/mcp", http_client=mcp_http), cache=None
@@ -927,24 +917,15 @@ async def test_mcp_enforces_approval_target_and_gateway_read_hints(
             assert hints[name] is False
             assert (await client.call_tool(name, {"name": "Reviewed"})).is_error
             assert called == []
-            mcp_http.headers[f"{header_prefix}-Target"] = reviewed_target
-            mcp_http.headers[f"{header_prefix}-Read-Only"] = "true"
-            mcp_http.headers[f"{other_prefix}-Read-Only"] = "false"
+            mcp_http.headers["X-Harbor-Target"] = reviewed_target
+            mcp_http.headers["X-Harbor-Read-Only"] = "true"
             assert (await client.call_tool(name, {"name": "Reviewed"})).is_error
             assert called == []
-            del mcp_http.headers[f"{header_prefix}-Read-Only"]
-            del mcp_http.headers[f"{other_prefix}-Read-Only"]
-            mcp_http.headers[f"{other_prefix}-Target"] = "conflicting"
-            conflict = await client.call_tool(name, {"name": "Reviewed"})
-            assert conflict.is_error
-            assert "Conflicting approval target headers" in conflict.content[0].text
-            assert called == []
-            mcp_http.headers[f"{other_prefix}-Target"] = reviewed_target
+            del mcp_http.headers["X-Harbor-Read-Only"]
             assert not (await client.call_tool(name, {"name": "Reviewed"})).is_error
     assert called == ["create_product"]
     outcomes = (await http.get("/api/audit")).json()["items"]
     assert {row["outcome"] for row in outcomes} == {"denied", "success"}
-    assert any(row["error"] == "Conflicting approval target headers" for row in outcomes)
 
 
 @pytest.mark.parametrize("change", ["revoke", "endpoint"])

@@ -175,7 +175,7 @@ Each upstream serves MCP at `/mcp`. `UPSTREAM_KIND` selects `woo`, `policies` or
 
 Gateway readiness checks PostgreSQL connectivity. Upstream readiness checks the MCP process itself, not the downstream store, so a WooCommerce outage is reported by tool calls without restarting every dependent service.
 
-Tool-call guards use `X-Harbor-Read-Only` and `X-Harbor-Target`. For existing clients, `X-Commerce-Read-Only` remains accepted: either read-only header set to `true` restricts writes. `X-Commerce-Target` is used only when the Harbor target header is absent; conflicting supplied targets are denied and audited. New clients emit only the Harbor headers.
+Tool-call guards use `X-Harbor-Read-Only` and `X-Harbor-Target`. A read-only header set to `true` rejects write tools. A target that no longer matches the reviewed connection, schema and permissions is denied and audited.
 
 The Helm deployment adds trusted proxy handling to the gateway command. `FORWARDED_ALLOW_IPS` comes from the chart's narrowly configured ingress proxy CIDRs. Do not trust arbitrary forwarding headers; see [operations](operations.md).
 
