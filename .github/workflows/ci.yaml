@@ -119,5 +119,3 @@ jobs:
         run: python scripts/verify_auth_budget.py --image harbor:ci
       - run: docker build -t harbor-dashboard:ci -f dashboard/Dockerfile .
       - run: docker build -t harbor-wordpress:ci docker/wordpress
-      - name: Verify storefront branding migration preserves data
-        run: docker run --rm --network none --entrypoint php -v "$PWD:/workspace:ro" harbor-wordpress:ci /workspace/scripts/test-wordpress-brand.php

@@ -3,8 +3,6 @@
 if (!class_exists('WooCommerce')) { throw new RuntimeException('WooCommerce is unavailable'); }
 WC_Install::create_tables();
 WC_Install::create_pages();
-require_once __DIR__ . '/migrate-brand.php';
-harbor_migrate_brand();
 update_option('blogdescription', 'Useful things. Thoughtfully made.');
 update_option('woocommerce_currency', 'INR');
 update_option('woocommerce_default_country', 'IN:KA');
