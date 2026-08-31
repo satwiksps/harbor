@@ -66,7 +66,7 @@ class Gateway:
         self.refresh_locks = {}
         self.schema_checks = SchemaBoundary()
         self.server = Server(
-            "harbor",
+            "reeve",
             version="0.1.0",
             on_list_tools=self.list_handler,
             on_call_tool=self.call_handler,

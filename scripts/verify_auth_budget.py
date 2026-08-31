@@ -1,6 +1,6 @@
 """Exercise ten real concurrent password checks in a disposable 512 MiB gateway.
 
-Build harbor:dev first. This creates only synthetic local data, uses
+Build reeve:dev first. This creates only synthetic local data, uses
 an already built image, and removes its own container even when a check fails.
 """
 
@@ -23,9 +23,9 @@ def docker(*arguments):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--image", default="harbor:dev")
+    parser.add_argument("--image", default="reeve:dev")
     args = parser.parse_args()
-    name = "harbor-auth-budget-" + secrets.token_hex(4)
+    name = "reeve-auth-budget-" + secrets.token_hex(4)
     created = False
     try:
         docker(

@@ -3,7 +3,7 @@ kind: Deployment
 metadata:
   name: wordpress
   labels:
-    {{- include "harbor.labels" . | nindent 4 }}
+    {{- include "reeve.labels" . | nindent 4 }}
 spec:
   replicas: 1
   strategy: {type: Recreate}
@@ -11,10 +11,10 @@ spec:
     matchLabels: {app: wordpress}
   template:
     metadata:
-      labels: {app: wordpress, app.kubernetes.io/part-of: harbor}
-      annotations: {harbor.local/revision: {{ .Values.rolloutRevision | quote }}}
+      labels: {app: wordpress, app.kubernetes.io/part-of: reeve}
+      annotations: {reeve.local/revision: {{ .Values.rolloutRevision | quote }}}
     spec:
-      {{- include "harbor.pullSecrets" . | nindent 6 }}
+      {{- include "reeve.pullSecrets" . | nindent 6 }}
       automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, runAsUser: 33, runAsGroup: 33, fsGroup: 33, seccompProfile: {type: RuntimeDefault}}
       initContainers:
@@ -73,9 +73,9 @@ spec:
   activeDeadlineSeconds: 600
   template:
     metadata:
-      labels: {app: wordpress-bootstrap, app.kubernetes.io/part-of: harbor}
+      labels: {app: wordpress-bootstrap, app.kubernetes.io/part-of: reeve}
     spec:
-      {{- include "harbor.pullSecrets" . | nindent 6 }}
+      {{- include "reeve.pullSecrets" . | nindent 6 }}
       restartPolicy: OnFailure
       automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, runAsUser: 33, runAsGroup: 33, fsGroup: 33, seccompProfile: {type: RuntimeDefault}}

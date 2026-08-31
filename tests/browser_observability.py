@@ -106,7 +106,7 @@ async def main():
                 "status": "ok",
                 "chat_configured": False,
                 "store_url": "http://store.localhost:8080",
-                "gateway_url": "http://harbor.localhost:8080/mcp",
+                "gateway_url": "http://reeve.localhost:8080/mcp",
             }
         elif parsed.path == "/api/servers":
             body = [

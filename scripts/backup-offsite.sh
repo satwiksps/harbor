@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Scheduled off-node backup for the k3s VPS: run backup-vps.sh, upload one
 # archive to S3 and keep only the newest local copies. Configuration comes
-# from /etc/harbor/backup.env through deploy/vps/harbor-backup.service.
+# from /etc/reeve/backup.env through deploy/vps/reeve-backup.service.
 set -euo pipefail
 umask 077
 
@@ -20,7 +20,7 @@ fi
 
 stamp=$(date -u +%Y%m%d-%H%M%S)
 nightly=$REEVE_REPO/.secrets/backups/nightly
-archive=$(mktemp --suffix=.tar.gz /var/tmp/harbor-backup-XXXXXX)
+archive=$(mktemp --suffix=.tar.gz /var/tmp/reeve-backup-XXXXXX)
 trap 'rm -f "$archive"' EXIT
 
 bash "$REEVE_REPO/scripts/backup-vps.sh" "$nightly/$stamp"

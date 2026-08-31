@@ -5,12 +5,12 @@ $script:SecretsRoot = Join-Path $script:ProjectRoot '.secrets'
 $script:RuntimeRoot = Join-Path $script:ProjectRoot '.runtime'
 $script:K3d = Join-Path $script:ToolsRoot 'k3d.exe'
 $script:Helm = Join-Path $script:ToolsRoot 'helm.exe'
-$script:ClusterName = 'harbor'
-$script:KubeContext = 'k3d-harbor'
-$script:Namespace = 'harbor'
-$script:ReleaseName = 'harbor'
-$script:PostgresUser = 'harbor'
-$script:PostgresDatabase = 'harbor'
+$script:ClusterName = 'reeve'
+$script:KubeContext = 'k3d-reeve'
+$script:Namespace = 'reeve'
+$script:ReleaseName = 'reeve'
+$script:PostgresUser = 'reeve'
+$script:PostgresDatabase = 'reeve'
 $localSettingsPath = Join-Path $script:RuntimeRoot 'local-settings.json'
 if (Test-Path -LiteralPath $localSettingsPath) {
     $localSettings = Get-Content -LiteralPath $localSettingsPath -Raw | ConvertFrom-Json -AsHashtable
@@ -56,7 +56,7 @@ function Repair-LocalApiProxy {
 }
 function Assert-NoExistingInstallation {
     # Lost local credentials must never silently replace passwords for retained data.
-    $existing = & kubectl --context $script:KubeContext --request-timeout=10s -n $script:Namespace get secret/harbor-app-secrets secret/harbor-upstream-credentials pvc/wordpress-data pvc/mariadb-data pvc/postgres-data --ignore-not-found -o name
+    $existing = & kubectl --context $script:KubeContext --request-timeout=10s -n $script:Namespace get secret/reeve-app-secrets secret/reeve-upstream-credentials pvc/wordpress-data pvc/mariadb-data pvc/postgres-data --ignore-not-found -o name
     if ($LASTEXITCODE -ne 0) { throw 'Cannot check for an existing installation. Refusing to generate replacement credentials.' }
     if ($existing) { throw 'Existing project Secrets or volumes were found. Restore .secrets/development.json from your private backup before bootstrapping.' }
 }

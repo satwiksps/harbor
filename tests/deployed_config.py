@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 
 
-def console_url(default="http://harbor.localhost:8080"):
+def console_url(default="http://reeve.localhost:8080"):
     return os.getenv("REEVE_URL", default).rstrip("/")
 
 

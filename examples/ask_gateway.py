@@ -258,7 +258,7 @@ def main():
         result = asyncio.run(
             ask(
                 args.prompt,
-                os.environ.get("GATEWAY_URL", "http://harbor.localhost:8080/mcp"),
+                os.environ.get("GATEWAY_URL", "http://reeve.localhost:8080/mcp"),
                 os.environ.get("GATEWAY_API_KEY", ""),
                 os.environ.get("GEMINI_API_KEY", ""),
                 args.model,

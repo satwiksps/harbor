@@ -6,11 +6,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULTS = {
-    "clusterName": "harbor",
-    "namespace": "harbor",
-    "releaseName": "harbor",
-    "postgresUser": "harbor",
-    "postgresDatabase": "harbor",
+    "clusterName": "reeve",
+    "namespace": "reeve",
+    "releaseName": "reeve",
+    "postgresUser": "reeve",
+    "postgresDatabase": "reeve",
 }
 
 

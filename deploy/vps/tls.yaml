@@ -1,13 +1,13 @@
 apiVersion: cert-manager.io/v1
 kind: Issuer
 metadata:
-  name: harbor-letsencrypt
-  namespace: harbor
+  name: reeve-letsencrypt
+  namespace: reeve
 spec:
   acme:
     server: https://acme-v02.api.letsencrypt.org/directory
     privateKeySecretRef:
-      name: harbor-acme-account
+      name: reeve-acme-account
     solvers:
       - http01:
           ingress:

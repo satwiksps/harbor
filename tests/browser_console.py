@@ -119,7 +119,7 @@ async def main():
                 "status": "healthy",
                 "chat_configured": True,
                 "store_url": "https://store.example.test",
-                "gateway_url": "https://harbor.example.test/mcp",
+                "gateway_url": "https://reeve.example.test/mcp",
             },
             "/api/servers": [
                 {

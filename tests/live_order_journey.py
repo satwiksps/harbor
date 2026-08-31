@@ -341,7 +341,7 @@ class Journey:
             json.dumps(
                 {
                     "mcpServers": {
-                        "harbor": {
+                        "reeve": {
                             "type": "http",
                             "url": BASE + "/mcp",
                             "protocolEra": "auto",
@@ -359,7 +359,7 @@ class Journey:
             "--config",
             str(config),
             "--server",
-            "harbor",
+            "reeve",
             "--format",
             "json",
             "--quiet",

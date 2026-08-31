@@ -3,7 +3,7 @@ kind: Deployment
 metadata:
   name: postgres
   labels:
-    {{- include "harbor.labels" . | nindent 4 }}
+    {{- include "reeve.labels" . | nindent 4 }}
 spec:
   replicas: 1
   strategy: {type: Recreate}
@@ -11,9 +11,9 @@ spec:
     matchLabels: {app: postgres}
   template:
     metadata:
-      labels: {app: postgres, app.kubernetes.io/part-of: harbor}
+      labels: {app: postgres, app.kubernetes.io/part-of: reeve}
     spec:
-      {{- include "harbor.pullSecrets" . | nindent 6 }}
+      {{- include "reeve.pullSecrets" . | nindent 6 }}
       automountServiceAccountToken: false
       securityContext: {runAsUser: 999, runAsGroup: 999, fsGroup: 999, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
       containers:
@@ -48,7 +48,7 @@ kind: Deployment
 metadata:
   name: mariadb
   labels:
-    {{- include "harbor.labels" . | nindent 4 }}
+    {{- include "reeve.labels" . | nindent 4 }}
 spec:
   replicas: 1
   strategy: {type: Recreate}
@@ -56,9 +56,9 @@ spec:
     matchLabels: {app: mariadb}
   template:
     metadata:
-      labels: {app: mariadb, app.kubernetes.io/part-of: harbor}
+      labels: {app: mariadb, app.kubernetes.io/part-of: reeve}
     spec:
-      {{- include "harbor.pullSecrets" . | nindent 6 }}
+      {{- include "reeve.pullSecrets" . | nindent 6 }}
       automountServiceAccountToken: false
       securityContext: {runAsUser: 999, runAsGroup: 999, fsGroup: 999, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
       containers:

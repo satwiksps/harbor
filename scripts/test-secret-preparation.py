@@ -22,7 +22,7 @@ class SecretPreparationTests(unittest.TestCase):
         )
 
     def test_repeated_preparation_preserves_credentials(self):
-        with tempfile.TemporaryDirectory(prefix="harbor-secret-test-") as directory:
+        with tempfile.TemporaryDirectory(prefix="reeve-secret-test-") as directory:
             root = Path(directory)
             self.assertEqual(self.prepare(root).returncode, 0)
             before = (root / "development.json").read_bytes()
@@ -37,7 +37,7 @@ class SecretPreparationTests(unittest.TestCase):
             self.assertNotIn(credentials["session_secret"], result.stdout + result.stderr)
 
     def test_lost_credential_file_does_not_replace_existing_manifests(self):
-        with tempfile.TemporaryDirectory(prefix="harbor-secret-test-") as directory:
+        with tempfile.TemporaryDirectory(prefix="reeve-secret-test-") as directory:
             root = Path(directory)
             self.assertEqual(self.prepare(root).returncode, 0)
             before = (root / "k8s-app-secret.json").read_bytes()
@@ -49,7 +49,7 @@ class SecretPreparationTests(unittest.TestCase):
             self.assertEqual(before, (root / "k8s-app-secret.json").read_bytes())
 
     def test_installation_settings_preserve_explicit_existing_identifiers(self):
-        with tempfile.TemporaryDirectory(prefix="harbor-settings-test-") as directory:
+        with tempfile.TemporaryDirectory(prefix="reeve-settings-test-") as directory:
             path = Path(directory) / "local-settings.json"
             self.assertEqual(load_settings(path), DEFAULTS)
             settings = {
@@ -63,9 +63,9 @@ class SecretPreparationTests(unittest.TestCase):
             self.assertEqual(load_settings(path), settings)
 
     def test_invalid_installation_settings_fail_before_command_execution(self):
-        with tempfile.TemporaryDirectory(prefix="harbor-settings-test-") as directory:
+        with tempfile.TemporaryDirectory(prefix="reeve-settings-test-") as directory:
             path = Path(directory) / "local-settings.json"
-            for invalid in ({"unknown": "harbor"}, {"namespace": ""}, {"clusterName": 1}, []):
+            for invalid in ({"unknown": "reeve"}, {"namespace": ""}, {"clusterName": 1}, []):
                 with self.subTest(invalid=invalid):
                     path.write_text(json.dumps(invalid), encoding="utf-8")
                     with self.assertRaises(ValueError):

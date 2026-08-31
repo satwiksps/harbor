@@ -18,7 +18,7 @@ def test_harness_targets_and_private_files_stay_together(tmp_path, public_target
     }
     secret_root = tmp_path / "private-vps" if public_target else ROOT / ".secrets"
     output_root = tmp_path / "vps-evidence" if public_target else ROOT / ".runtime"
-    console = "https://console.example.test" if public_target else "http://harbor.localhost:8080"
+    console = "https://console.example.test" if public_target else "http://reeve.localhost:8080"
     store = "https://store.example.test" if public_target else "http://store.localhost:8080"
     if public_target:
         environment.update(

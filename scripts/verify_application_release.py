@@ -34,7 +34,7 @@ APP_WORKLOADS = {
     "dashboard": "dashboard",
 }
 DATA_WORKLOADS = ("postgres", "mariadb", "wordpress")
-ISOLATION_LABEL = "harbor.local/release-verification"
+ISOLATION_LABEL = "reeve.local/release-verification"
 SOURCE_HASH = """
 import hashlib, json
 from pathlib import Path
@@ -284,7 +284,7 @@ class Drill:
         )
         current = self.helm("get", "manifest", self.args.release)
         # Values are temporary and private; they are never included in the report.
-        with tempfile.TemporaryDirectory(prefix="harbor-release-") as directory:
+        with tempfile.TemporaryDirectory(prefix="reeve-release-") as directory:
             path = Path(directory) / "values.json"
             path.write_text(json.dumps(values), encoding="utf-8")
             rendered = self.helm(
