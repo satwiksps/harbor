@@ -41,7 +41,7 @@ jobs:
           version: 0.12.23
       - run: uv sync --frozen
       - run: uv run ruff check backend upstreams tests scripts examples
-      - run: uv run pytest -q
+      - run: uv run pytest -q -n auto
       - name: Offline credential preparation checks
         run: uv run python scripts/test-secret-preparation.py
       - name: Offline local recovery guards

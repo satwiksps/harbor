@@ -22,7 +22,7 @@ Read the [architecture](system-design.md) before changing cross-service behavior
 
 ```powershell
 uv sync --frozen
-uv run pytest -q
+uv run pytest -q -n auto
 uv run ruff check backend upstreams tests scripts examples
 Set-Location dashboard
 npm ci
