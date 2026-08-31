@@ -1,8 +1,8 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/harbor-banner-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset=".github/assets/harbor-banner.svg">
-    <img src=".github/assets/harbor-banner.svg" alt="HARBOR: a team MCP gateway" width="666">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/reeve-banner-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset=".github/assets/reeve-banner.svg">
+    <img src=".github/assets/reeve-banner.svg" alt="REEVE: a team MCP gateway" width="666">
   </picture>
 </p>
 
@@ -50,7 +50,7 @@ uv sync --frozen
 pwsh -File scripts/bootstrap.ps1
 ```
 
-[Bootstrap](https://docs.harbor.satwiksps.site/getting-started/#start-the-system) installs pinned Helm/k3d and builds the system. Open [the local console](http://harbor.localhost:8080) or [store](http://store.localhost:8080); find separate Harbor and WordPress [credentials](https://docs.harbor.satwiksps.site/getting-started/#sign-in) in `.secrets/development.json`. [Optional Gemini setup](https://docs.harbor.satwiksps.site/getting-started/#configure-optional-chat) enables chat and requires available provider quota.
+[Bootstrap](https://docs.harbor.satwiksps.site/getting-started/#start-the-system) installs pinned Helm/k3d and builds the system. Open [the local console](http://reeve.localhost:8080) or [store](http://store.localhost:8080); find separate Reeve and WordPress [credentials](https://docs.harbor.satwiksps.site/getting-started/#sign-in) in `.secrets/development.json`. [Optional Gemini setup](https://docs.harbor.satwiksps.site/getting-started/#configure-optional-chat) enables chat and requires available provider quota.
 
 ## Deploy on a VPS
 
@@ -60,11 +60,11 @@ pwsh -File scripts/bootstrap.ps1
 
 To replace the VM without downtime, deploy and test the new host before changing DNS; see [Move to a new host](https://docs.harbor.satwiksps.site/operations/#move-to-a-new-host).
 
-## Use Harbor
+## Use Reeve
 
 - **[Place an order](https://docs.harbor.satwiksps.site/user-guide/#use-the-sample-store):** add a product to the cart, review quantities and checkout with fictional details and an Indian address. Choose Cash on delivery. No payment or shipment occurs.
 - **[Use chat](https://docs.harbor.satwiksps.site/user-guide/#use-chat-and-review-writes):** sign in and ask `What orders came in today?`. Administrators review and approve proposed writes; members use permitted read tools.
-- **[Connect an external client](https://docs.harbor.satwiksps.site/external-clients/#connect-a-client):** create a [personal key](https://docs.harbor.satwiksps.site/user-guide/#create-an-api-key), select Streamable HTTP, and set `http://harbor.localhost:8080/mcp` with `Authorization: Bearer <KEY>`. Hosted endpoint: `https://harbor.satwiksps.site/mcp`. [MCP Inspector](https://docs.harbor.satwiksps.site/external-clients/#mcp-inspector) can list and call tools without Gemini.
+- **[Connect an external client](https://docs.harbor.satwiksps.site/external-clients/#connect-a-client):** create a [personal key](https://docs.harbor.satwiksps.site/user-guide/#create-an-api-key), select Streamable HTTP, and set `http://reeve.localhost:8080/mcp` with `Authorization: Bearer <KEY>`. Hosted endpoint: `https://harbor.satwiksps.site/mcp`. [MCP Inspector](https://docs.harbor.satwiksps.site/external-clients/#mcp-inspector) can list and call tools without Gemini.
 
 ## Verify the main flows
 
@@ -79,7 +79,7 @@ Use one administrator and one member account. The automated checks run against a
 | One prompt, two upstreams | Ask for today's orders and the shipping policy in one prompt | [`tests.acceptance --chat`](tests/acceptance.py), [`tests.external_agent`](tests/external_agent.py) |
 | Key revocation | Revoke the member's key; their next call is rejected, even on an open connection | [`tests.acceptance`](tests/acceptance.py) |
 | Disabled upstream | Disable a connection; its tools disappear from chat and the external client, and stale calls fail | [`tests.acceptance`](tests/acceptance.py) |
-| Upstream failure | Run `kubectl -n harbor scale deployment/shipping-mcp --replicas=0`; the other servers keep working and Connections shows shipping as Unreachable. Scale it back to `1` afterwards | [`scripts/verify_failure.py`](scripts/verify_failure.py) |
+| Upstream failure | Run `kubectl -n reeve scale deployment/shipping-mcp --replicas=0`; the other servers keep working and Connections shows shipping as Unreachable. Scale it back to `1` afterwards | [`scripts/verify_failure.py`](scripts/verify_failure.py) |
 | Activity attribution | Open Activity; each call shows the user, server, tool, time, duration and outcome | [`tests.acceptance`](tests/acceptance.py) |
 
 ## Source and design
