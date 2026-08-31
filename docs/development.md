@@ -70,7 +70,7 @@ Run the harnesses in another terminal. To check a deployed dashboard, replace th
 
 ```powershell
 uv run playwright install chromium
-$env:HARBOR_URL = 'http://127.0.0.1:5175'
+$env:REEVE_URL = 'http://127.0.0.1:5175'
 uv run python -m tests.browser_accessibility
 uv run python -m tests.browser_observability
 uv run python -m tests.browser_console
@@ -78,7 +78,7 @@ uv run python -m tests.browser_auth_resilience
 uv run python -m tests.browser_chat_resilience
 uv run python -m tests.browser_management_resilience
 uv run python -m tests.browser_activity_resilience
-Remove-Item Env:HARBOR_URL
+Remove-Item Env:REEVE_URL
 ```
 
 They cover keyboard access, responsive layouts, Activity metrics and filters, formatted replies, unsafe Markdown, reading position, approval focus, unsaved permission edits and member controls. The resilience checks exercise expired sessions, account changes during pending requests, provider cooldowns, malformed replies, uncertain mutations and concurrent connection edits. CI runs all seven harnesses against a production frontend build. Browser fixtures cannot establish that a deployed backend or provider works.
@@ -144,10 +144,10 @@ Resume reuses a recorded successful checkout without placing that order again. I
 Set both application URLs and use that deployment's credentials. Copy its `development.json` into a protected, Git-excluded directory. Do not substitute local credentials or include the file in reports.
 
 ```powershell
-$env:HARBOR_URL = 'https://console.example.com'
-$env:HARBOR_STORE_URL = 'https://store.example.com'
-$env:HARBOR_TEST_CREDENTIALS = (Resolve-Path '.secrets/staging/development.json').Path
-$env:HARBOR_TEST_OUTPUT_DIR = Join-Path (Get-Location) ('.runtime/staging-' + (Get-Date -Format yyyyMMdd-HHmmss))
+$env:REEVE_URL = 'https://console.example.com'
+$env:REEVE_STORE_URL = 'https://store.example.com'
+$env:REEVE_TEST_CREDENTIALS = (Resolve-Path '.secrets/staging/development.json').Path
+$env:REEVE_TEST_OUTPUT_DIR = Join-Path (Get-Location) ('.runtime/staging-' + (Get-Date -Format yyyyMMdd-HHmmss))
 uv run python -m tests.acceptance
 uv run python -m tests.browser_invitation
 uv run python -m tests.browser_visual
@@ -158,7 +158,7 @@ Replace the example hosts with the intended test deployment. Run suites sequenti
 These variables apply to deployed Python harnesses. Operational recovery and failure scripts have their own cluster selection; review it before using them. Clear the four variables when returning to local testing:
 
 ```powershell
-Remove-Item Env:HARBOR_URL, Env:HARBOR_STORE_URL, Env:HARBOR_TEST_CREDENTIALS, Env:HARBOR_TEST_OUTPUT_DIR
+Remove-Item Env:REEVE_URL, Env:REEVE_STORE_URL, Env:REEVE_TEST_CREDENTIALS, Env:REEVE_TEST_OUTPUT_DIR
 ```
 
 ## External client verification
@@ -174,7 +174,7 @@ uv run python -m tests.external_agent --inspector-only
 
 `--prepare-only` checks the installed Inspector without API calls. Acceptance creates a test member and saves its credentials in `.secrets/demo-member.json`, or alongside the selected deployment credentials. `--inspector-only` checks tool discovery and an order read without calling a model. Run these against an idle test installation.
 
-For the natural-language workflow, save a Gemini key in `.secrets/gemini-api-key.txt` for local testing. If `HARBOR_TEST_CREDENTIALS` selects another deployment's credential file, save `gemini-api-key.txt` beside that file instead, such as `.secrets/staging/gemini-api-key.txt`. Then run:
+For the natural-language workflow, save a Gemini key in `.secrets/gemini-api-key.txt` for local testing. If `REEVE_TEST_CREDENTIALS` selects another deployment's credential file, save `gemini-api-key.txt` beside that file instead, such as `.secrets/staging/gemini-api-key.txt`. Then run:
 
 ```powershell
 uv run python -m tests.external_agent

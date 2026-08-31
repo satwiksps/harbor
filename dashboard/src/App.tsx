@@ -32,7 +32,7 @@ import { Team } from "./Team";
 import { AuditPage } from "./Audit";
 
 type Page = "chat" | "connections" | "team" | "audit";
-const sessionChangeKey = "harbor:session-change";
+const sessionChangeKey = "reeve:session-change";
 function announceSessionChange() {
   try {
     localStorage.setItem(sessionChangeKey, crypto.randomUUID());

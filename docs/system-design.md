@@ -175,7 +175,7 @@ The confirmation flow is part of dashboard chat. External administrator clients 
 
 ### Large tool catalogs in chat
 
-Small catalogs go directly to Gemini. If the permitted catalog exceeds 40 tools or 48 KiB of serialized function declarations, chat starts with one internal `harbor_search_tools` function. These are Harbor's application budgets, not Gemini's advertised limits.
+Small catalogs go directly to Gemini. If the permitted catalog exceeds 40 tools or 48 KiB of serialized function declarations, chat starts with one internal `reeve_search_tools` function. These are Harbor's application budgets, not Gemini's advertised limits.
 
 Search ranks the permitted tool names, server names and descriptions locally. It returns at most five matches and enables their complete schemas for the next model round. A new search replaces the selection; pagination and query refinement let the model reach later tools without accumulating the whole catalog. A schema that cannot fit is reported explicitly and remains unavailable in chat. It is never truncated to make execution possible.
 

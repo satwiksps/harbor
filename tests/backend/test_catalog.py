@@ -350,7 +350,7 @@ async def test_discovery_rechecks_identity_after_model_wait(environment, monkeyp
     app, http = environment
     seed_many(app)
     identity = authenticate(
-        app.state.db, app.state.settings, cookie=http.cookies.get("harbor_session")
+        app.state.db, app.state.settings, cookie=http.cookies.get("reeve_session")
     )
 
     def step(number, kwargs):

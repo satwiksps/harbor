@@ -98,7 +98,7 @@ The default model is `gemini-3.1-flash-lite`. To use another compatible model, p
 
 The agent accepts up to 40 read-only tools and 48 KiB of function declarations. It follows MCP pagination and rejects incomplete or malformed catalogs. Larger catalogs fail before a model request; use console chat's [bounded tool discovery](system-design.md#large-tool-catalogs-in-chat) or a client with its own tool-selection strategy.
 
-An agent run has a 120-second deadline, 45 seconds per model request, at most six model rounds and eight tool calls. Only explicitly read-only tools are offered to the model. Requests include `X-Harbor-Read-Only: true`, so the gateway also rejects a tool reclassified as a write during the run, even if the key belongs to an administrator.
+An agent run has a 120-second deadline, 45 seconds per model request, at most six model rounds and eight tool calls. Only explicitly read-only tools are offered to the model. Requests include `X-Reeve-Read-Only: true`, so the gateway also rejects a tool reclassified as a write during the run, even if the key belongs to an administrator.
 
 ## Troubleshooting
 

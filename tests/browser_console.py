@@ -1,6 +1,6 @@
 """Exercise console reading, navigation and access controls with isolated fixtures.
 
-Run against a dashboard preview with HARBOR_URL=http://127.0.0.1:4173.
+Run against a dashboard preview with REEVE_URL=http://127.0.0.1:4173.
 Every API request is intercepted. No credentials, provider calls or real changes.
 """
 

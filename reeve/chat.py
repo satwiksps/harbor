@@ -119,9 +119,9 @@ class ChatAgent:
         started = time.monotonic()
         headers = {"Authorization": f"Bearer {token}"}
         if expected_target:
-            headers["X-Harbor-Target"] = expected_target
+            headers["X-Reeve-Target"] = expected_target
         if require_read:
-            headers["X-Harbor-Read-Only"] = "true"
+            headers["X-Reeve-Read-Only"] = "true"
         try:
             async with asyncio.timeout(self.settings.tool_timeout_seconds + 8):
                 async with httpx2.AsyncClient(
@@ -182,7 +182,7 @@ class ChatAgent:
                 "Do not ask for verbal confirmation instead of preparing the review card. "
                 "Only the user's approval through that card allows the approval endpoint to execute "
                 "the write. Ask for clarification when required arguments are missing. Clearly explain errors. "
-                "If harbor_search_tools is available, search for the task and server first, then "
+                "If reeve_search_tools is available, search for the task and server first, then "
                 "call an enabled tool on the next turn. Search again to change the selected tools. "
                 "Never guess a tool's arguments or bypass a tool that is unavailable for chat. "
                 f"Current UTC timestamp: {now().isoformat()}Z. User role: {principal.role}."

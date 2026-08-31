@@ -452,7 +452,7 @@ async def test_chat_overload_fails_fast_and_cancel_releases_slots(environment, m
     app, http = environment
     app.state.settings.gemini_api_key = "synthetic-provider-key"
     principal = authenticate(
-        app.state.db, app.state.settings, cookie=http.cookies.get("harbor_session")
+        app.state.db, app.state.settings, cookie=http.cookies.get("reeve_session")
     )
     messages = [ChatMessage(role="user", content="Read today's orders")]
     started = asyncio.Event()

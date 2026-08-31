@@ -1,6 +1,6 @@
 """Chat recovery and integration checks against browser-local API fixtures.
 
-Run with HARBOR_URL pointed at the local dashboard. All API requests are
+Run with REEVE_URL pointed at the local dashboard. All API requests are
 intercepted, including authentication; no provider quota or real writes are used.
 """
 

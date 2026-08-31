@@ -106,7 +106,7 @@ async def test_gateway_validates_pinned_output_schema(environment, monkeypatch, 
             },
         }]
     principal = authenticate(
-        app.state.db, app.state.settings, cookie=http.cookies.get("harbor_session")
+        app.state.db, app.state.settings, cookie=http.cookies.get("reeve_session")
     )
     calls = []
 
@@ -153,7 +153,7 @@ async def test_hostile_output_schema_is_bounded_and_does_not_block_api(environme
             },
         }]
     principal = authenticate(
-        app.state.db, app.state.settings, cookie=http.cookies.get("harbor_session")
+        app.state.db, app.state.settings, cookie=http.cookies.get("reeve_session")
     )
 
     class Client:

@@ -177,7 +177,7 @@ Deploy and test the replacement before changing DNS, so the current host keeps s
 3. Deploy without waiting for certificates. Pass the variable after `sudo`, which otherwise drops it:
 
     ```sh
-    sudo HARBOR_DEFER_CERTIFICATES=1 bash scripts/deploy-vps.sh CONSOLE_HOST STORE_HOST ADMIN_EMAIL "$tag"
+    sudo REEVE_DEFER_CERTIFICATES=1 bash scripts/deploy-vps.sh CONSOLE_HOST STORE_HOST ADMIN_EMAIL "$tag"
     ```
 
 4. Test the new host by address while DNS still points at the old one. `--resolve` sends the real hostname; `-k` is needed until the certificate exists. Check sign-in and the store the same way, or with a temporary hosts-file entry on the test machine.
@@ -305,7 +305,7 @@ Install the job from the repository checkout, replacing `BUCKET` and `REGION`:
 sudo install -m 0750 scripts/backup-offsite.sh /usr/local/sbin/harbor-offsite-backup
 sudo install -m 0644 deploy/vps/harbor-backup.service deploy/vps/harbor-backup.timer /etc/systemd/system/
 sudo install -d -m 0700 /etc/harbor
-printf 'HARBOR_REPO=%s\nHARBOR_BACKUP_BUCKET=%s\nHARBOR_BACKUP_REGION=%s\n' "$PWD" BUCKET REGION |
+printf 'REEVE_REPO=%s\nREEVE_BACKUP_BUCKET=%s\nREEVE_BACKUP_REGION=%s\n' "$PWD" BUCKET REGION |
   sudo tee /etc/harbor/backup.env > /dev/null
 sudo systemctl daemon-reload
 sudo systemctl start harbor-backup.service
@@ -314,7 +314,7 @@ sudo systemctl enable --now harbor-backup.timer
 
 The `start` command takes a backup immediately. Check `journalctl -u harbor-backup` for the `Uploaded` line and confirm the object in the bucket. The timer then runs at 21:30 UTC (03:00 IST) with up to 10 minutes of random delay, at idle I/O priority, and runs a missed backup after the host comes back.
 
-The newest seven complete scheduled copies stay under `.secrets/backups/nightly`. Set `HARBOR_BACKUP_KEEP_LOCAL` in `backup.env` to change that count. Manual backups and incomplete directories without a finished `SHA256SUMS` file are excluded from pruning. After a failed run, inspect any partial files and clear them when you no longer need them.
+The newest seven complete scheduled copies stay under `.secrets/backups/nightly`. Set `REEVE_BACKUP_KEEP_LOCAL` in `backup.env` to change that count. Manual backups and incomplete directories without a finished `SHA256SUMS` file are excluded from pruning. After a failed run, inspect any partial files and clear them when you no longer need them.
 
 Archives contain the application Secrets and credential files. Treat the bucket as secret storage: default encryption protects objects at rest, not from an account that can read them. To restore, download an archive with an operator account, extract it, run `sha256sum -c SHA256SUMS` in the backup directory and follow [Restore data](#restore-data).
 

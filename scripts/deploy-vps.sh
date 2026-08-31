@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # Run on the single k3s VPS after importing the three versioned application images.
-# HARBOR_DEFER_CERTIFICATES=1 skips the final certificate wait, for a replacement host
+# REEVE_DEFER_CERTIFICATES=1 skips the final certificate wait, for a replacement host
 # that is deployed and tested before DNS points at it.
 set -euo pipefail
 umask 077
 
 if [[ $# -ne 4 || $EUID -ne 0 ]]; then
-  echo 'Usage: sudo [HARBOR_DEFER_CERTIFICATES=1] bash scripts/deploy-vps.sh CONSOLE_HOST STORE_HOST ADMIN_EMAIL IMAGE_TAG' >&2
+  echo 'Usage: sudo [REEVE_DEFER_CERTIFICATES=1] bash scripts/deploy-vps.sh CONSOLE_HOST STORE_HOST ADMIN_EMAIL IMAGE_TAG' >&2
   exit 2
 fi
-defer_certificates=${HARBOR_DEFER_CERTIFICATES:-0}
+defer_certificates=${REEVE_DEFER_CERTIFICATES:-0}
 if [[ $defer_certificates != 0 && $defer_certificates != 1 ]]; then
-  echo 'HARBOR_DEFER_CERTIFICATES must be 0 or 1.' >&2
+  echo 'REEVE_DEFER_CERTIFICATES must be 0 or 1.' >&2
   exit 2
 fi
 console_host=$1

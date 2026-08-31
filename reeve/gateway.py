@@ -158,7 +158,7 @@ class Gateway:
         return None, None
 
     async def list_handler(self, ctx, params):
-        principal = ctx.request.scope["harbor.principal"]
+        principal = ctx.request.scope["reeve.principal"]
         tools = self.list_for(principal)
         try:
             offset = int(params.cursor or "0") if params else 0
@@ -176,12 +176,12 @@ class Gateway:
     async def call_handler(self, ctx, params):
         headers = ctx.request.headers
         return await self.execute(
-            ctx.request.scope["harbor.principal"],
+            ctx.request.scope["reeve.principal"],
             params.name,
             params.arguments or {},
             str(ctx.request_id or uid()),
-            expected_target=headers.get("x-harbor-target"),
-            require_read=headers.get("x-harbor-read-only") == "true",
+            expected_target=headers.get("x-reeve-target"),
+            require_read=headers.get("x-reeve-read-only") == "true",
         )
 
     async def execute(

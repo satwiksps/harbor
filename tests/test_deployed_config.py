@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.mark.parametrize("public_target", [False, True])
 def test_harness_targets_and_private_files_stay_together(tmp_path, public_target):
     environment = {
-        name: value for name, value in os.environ.items() if not name.startswith("HARBOR_")
+        name: value for name, value in os.environ.items() if not name.startswith("REEVE_")
     }
     secret_root = tmp_path / "private-vps" if public_target else ROOT / ".secrets"
     output_root = tmp_path / "vps-evidence" if public_target else ROOT / ".runtime"
@@ -22,10 +22,10 @@ def test_harness_targets_and_private_files_stay_together(tmp_path, public_target
     store = "https://store.example.test" if public_target else "http://store.localhost:8080"
     if public_target:
         environment.update(
-            HARBOR_URL=console + "/",
-            HARBOR_STORE_URL=store + "/",
-            HARBOR_TEST_CREDENTIALS=str(secret_root / "credentials.json"),
-            HARBOR_TEST_OUTPUT_DIR=str(output_root),
+            REEVE_URL=console + "/",
+            REEVE_STORE_URL=store + "/",
+            REEVE_TEST_CREDENTIALS=str(secret_root / "credentials.json"),
+            REEVE_TEST_OUTPUT_DIR=str(output_root),
         )
     # Import the actual entry points in a clean process, without opening a browser
     # or contacting any deployment. No credential file is read by this check.

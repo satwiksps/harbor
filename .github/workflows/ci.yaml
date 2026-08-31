@@ -59,27 +59,27 @@ jobs:
       - name: Check console interactions and responsive accessibility
         shell: bash
         env:
-          HARBOR_URL: http://127.0.0.1:5175
-          HARBOR_TEST_OUTPUT_DIR: .runtime/browser-checks
+          REEVE_URL: http://127.0.0.1:5175
+          REEVE_TEST_OUTPUT_DIR: .runtime/browser-checks
         run: |
-          mkdir -p "$HARBOR_TEST_OUTPUT_DIR"
-          preview_log="$HARBOR_TEST_OUTPUT_DIR/preview.log"
+          mkdir -p "$REEVE_TEST_OUTPUT_DIR"
+          preview_log="$REEVE_TEST_OUTPUT_DIR/preview.log"
           ./dashboard/node_modules/.bin/vite preview dashboard --host 127.0.0.1 --port 5175 --strictPort > "$preview_log" 2>&1 &
           preview_pid=$!
           trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 30); do
             if ! kill -0 "$preview_pid" 2>/dev/null; then break; fi
-            if curl -fs "$HARBOR_URL" > /dev/null; then break; fi
+            if curl -fs "$REEVE_URL" > /dev/null; then break; fi
             sleep 1
           done
-          if ! kill -0 "$preview_pid" || ! curl -fsS "$HARBOR_URL" > /dev/null; then
+          if ! kill -0 "$preview_pid" || ! curl -fsS "$REEVE_URL" > /dev/null; then
             cat "$preview_log"
-            echo "::error::Dashboard preview failed to start at $HARBOR_URL"
+            echo "::error::Dashboard preview failed to start at $REEVE_URL"
             exit 1
           fi
           for suite in observability accessibility console auth_resilience chat_resilience management_resilience activity_resilience; do
             echo "::group::tests.browser_$suite"
-            if ! uv run python -m "tests.browser_$suite" 2>&1 | tee "$HARBOR_TEST_OUTPUT_DIR/$suite.log"; then
+            if ! uv run python -m "tests.browser_$suite" 2>&1 | tee "$REEVE_TEST_OUTPUT_DIR/$suite.log"; then
               echo "::endgroup::"
               echo "::error::tests.browser_$suite failed. See the browser-check-evidence artifact."
               exit 1

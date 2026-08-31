@@ -55,7 +55,7 @@ from reeve.security import (
     refresh_principal,
 )
 
-COOKIE = "harbor_session"
+COOKIE = "reeve_session"
 logger = logging.getLogger(__name__)
 
 
@@ -186,7 +186,7 @@ class BoundaryMiddleware:
                     authenticate, self.db, self.settings, bearer=bearer
                 )
                 self.limiter.check("mcp:" + principal.id, 120)
-                scope["harbor.principal"] = principal
+                scope["reeve.principal"] = principal
             except HTTPException as exc:
                 # Revoked keys can still be attributed, but they never authorize execution.
                 if bearer and not bearer.startswith("chat.") and request.method == "POST":
@@ -560,7 +560,7 @@ def create_app(settings: Settings | None = None):
             user = session.get(User, user_id)
             if not user or not user.active:
                 raise HTTPException(404, "Active member not found")
-            token = "harbor_" + random_token()
+            token = "reeve_" + random_token()
             key = ApiKey(
                 user_id=user_id, name=body.name.strip(), prefix=token[:12], token_hash=digest(token)
             )

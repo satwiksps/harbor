@@ -88,7 +88,7 @@ Tool permissions are `read` or `write`. New tools default to administrator-only.
 | `GET /api/invites` | Lists `{id, email, role, expires_at, accepted_at}` | Administrator |
 | `POST /api/invites` | `{email, role}` returns invitation details and `invite_url` | Administrator |
 
-Key records contain `id`, `name`, `prefix`, `user_id`, `created_at`, `last_used_at` and `revoked_at`. Only creation returns the full key. Issued keys use the `harbor_` prefix. The final active administrator cannot be demoted or deactivated. Invitation links must be copied and shared privately; there is no email provider.
+Key records contain `id`, `name`, `prefix`, `user_id`, `created_at`, `last_used_at` and `revoked_at`. Only creation returns the full key. Issued keys use the `reeve_` prefix. The final active administrator cannot be demoted or deactivated. Invitation links must be copied and shared privately; there is no email provider.
 
 ## Activity
 
@@ -175,7 +175,7 @@ Each upstream serves MCP at `/mcp`. `UPSTREAM_KIND` selects `woo`, `policies` or
 
 Gateway readiness checks PostgreSQL connectivity. Upstream readiness checks the MCP process itself, not the downstream store, so a WooCommerce outage is reported by tool calls without restarting every dependent service.
 
-Tool-call guards use `X-Harbor-Read-Only` and `X-Harbor-Target`. A read-only header set to `true` rejects write tools. A target that no longer matches the reviewed connection, schema and permissions is denied and audited.
+Tool-call guards use `X-Reeve-Read-Only` and `X-Reeve-Target`. A read-only header set to `true` rejects write tools. A target that no longer matches the reviewed connection, schema and permissions is denied and audited.
 
 The Helm deployment adds trusted proxy handling to the gateway command. `FORWARDED_ALLOW_IPS` comes from the chart's narrowly configured ingress proxy CIDRs. Do not trust arbitrary forwarding headers; see [operations](operations.md).
 

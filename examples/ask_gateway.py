@@ -148,7 +148,7 @@ async def ask(prompt, gateway_url, gateway_key, provider_key, model="gemini-3.1-
         async with httpx2.AsyncClient(
             headers={
                 "Authorization": f"Bearer {gateway_key}",
-                "X-Harbor-Read-Only": "true",
+                "X-Reeve-Read-Only": "true",
             },
             timeout=20,
             trust_env=False,

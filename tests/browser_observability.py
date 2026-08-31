@@ -1,6 +1,6 @@
 """Exercise Activity metrics with isolated browser fixtures and no live backend.
 
-Run a dashboard dev server, then HARBOR_URL=http://127.0.0.1:5175
+Run a dashboard dev server, then REEVE_URL=http://127.0.0.1:5175
 uv run python -m tests.browser_observability. All API calls are intercepted.
 """
 

@@ -1,7 +1,7 @@
 """Management failure and concurrency checks using intercepted browser-local APIs.
 
 No upstream, credentials, or real workspace mutations are used. Run with
-HARBOR_URL=http://127.0.0.1:5176 uv run python -m tests.browser_management_resilience.
+REEVE_URL=http://127.0.0.1:5176 uv run python -m tests.browser_management_resilience.
 """
 
 import asyncio
@@ -148,7 +148,7 @@ async def main():
                     status=201,
                     json={}
                     if state["key_mode"] == "missing"
-                    else {"key": "harbor_fixture_only_do_not_use", "record": {"id": "new"}},
+                    else {"key": "reeve_fixture_only_do_not_use", "record": {"id": "new"}},
                 )
             return
         if path == "/api/keys":
@@ -325,7 +325,7 @@ async def main():
                 page.get_by_role("heading", name="Save your new API key", exact=True)
             ).to_be_visible()
             await expect(page.get_by_role("dialog")).to_contain_text(
-                "harbor_fixture_only_do_not_use"
+                "reeve_fixture_only_do_not_use"
             )
             await expect(page.get_by_role("alert")).to_contain_text(
                 "Key list temporarily unavailable"
