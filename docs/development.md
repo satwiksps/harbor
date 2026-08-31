@@ -32,7 +32,7 @@ Set-Location ..
 .tools/helm.exe lint deploy/chart -f deploy/values-prod.yaml
 ```
 
-Bootstrap or `scripts/install-tools.ps1` installs Helm under `.tools`. The frontend build type-checks before bundling. Its font preparation step downloads Switzer on a fresh installation; [asset attribution](brand-notes.md) describes its source and license.
+Bootstrap or `scripts/install-tools.ps1` installs Helm under `.tools`. The frontend build type-checks before bundling. [Assets and licenses](brand-notes.md) lists the bundled fonts and icons.
 
 PostgreSQL concurrency and activity-aggregation tests need `TEST_POSTGRES_URL` pointing to a disposable PostgreSQL database. They are skipped when it is absent. CI supplies its own database. Never point these fixtures at application data. Linux-specific schema memory checks run on Linux; Windows still exercises input and deadline guards.
 
