@@ -6,7 +6,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from backend.models import Base
+from reeve.models import Base
 
 
 class Database:

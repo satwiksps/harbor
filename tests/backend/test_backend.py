@@ -11,10 +11,10 @@ from mcp import Client, types
 from mcp.client.streamable_http import streamable_http_client
 from sqlalchemy import select
 
-from backend.app import create_app
-from backend.config import Settings
-from backend.gateway import tool_alias
-from backend.models import (
+from reeve.app import create_app
+from reeve.config import Settings
+from reeve.gateway import tool_alias
+from reeve.models import (
     ApiKey,
     Audit,
     BootstrapState,
@@ -25,9 +25,9 @@ from backend.models import (
     User,
     now,
 )
-from backend.network import SafeNetworkBackend, validate_header, validate_url
-from backend.security import authenticate, delegate, digest
-from backend.tool_safety import schema_validator, target_hash
+from reeve.network import SafeNetworkBackend, validate_header, validate_url
+from reeve.security import authenticate, delegate, digest
+from reeve.tool_safety import schema_validator, target_hash
 
 
 @pytest.fixture
@@ -662,7 +662,7 @@ async def test_credentials_redacted_from_catalog_and_escaped_results(
 
 
 async def test_chat_prepares_reviewed_write_without_executing_it(environment, monkeypatch):
-    from backend import chat
+    from reeve import chat
 
     app, http = environment
     seed_upstream(app)
@@ -714,7 +714,7 @@ async def test_chat_prepares_reviewed_write_without_executing_it(environment, mo
 async def test_automatic_chat_read_cannot_change_authority_in_transit(
     environment, monkeypatch, change
 ):
-    from backend import chat
+    from reeve import chat
 
     app, http = environment
     upstream_id = seed_upstream(app)
@@ -964,7 +964,7 @@ async def test_chat_gateway_errors_are_safe_for_confirmation_paths(
 ):
     from fastapi import HTTPException
 
-    from backend import chat
+    from reeve import chat
 
     app, http = environment
     principal = authenticate(
@@ -1030,7 +1030,7 @@ async def test_unconfigured_chat_is_honest(environment):
 async def test_chat_provider_errors_are_bounded_and_redacted(
     environment, monkeypatch, caplog, provider_code, expected
 ):
-    from backend import chat
+    from reeve import chat
 
     app, http = environment
     app.state.settings.gemini_api_key = "private-provider-key"
@@ -1080,7 +1080,7 @@ async def test_chunked_body_limit_applies_before_json_parsing(environment):
 
 
 async def test_compressed_upstream_is_rejected_before_decompression():
-    from backend.network import SafeTransport
+    from reeve.network import SafeTransport
 
     transport = SafeTransport(set())
     await transport.pool.aclose()
@@ -1100,7 +1100,7 @@ async def test_compressed_upstream_is_rejected_before_decompression():
 
 
 def test_write_confirmation_summarizes_actual_structured_result():
-    from backend.chat import confirmed_message
+    from reeve.chat import confirmed_message
 
     result = {
         "is_error": False,
@@ -1172,13 +1172,13 @@ async def test_upgrade_marks_existing_installation_initialized_without_reseeding
     from alembic import command
     from alembic.config import Config
 
-    from backend.db import Database
+    from reeve.db import Database
 
     url = f"sqlite:///{tmp_path / 'existing.db'}"
     old = Database(url)
     config = Config()
     config.set_main_option(
-        "script_location", str(Path(__file__).resolve().parents[2] / "backend" / "migrations")
+        "script_location", str(Path(__file__).resolve().parents[2] / "reeve" / "migrations")
     )
     with old.engine.begin() as connection:
         config.attributes["connection"] = connection

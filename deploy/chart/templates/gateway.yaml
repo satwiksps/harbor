@@ -28,7 +28,7 @@ spec:
         - name: gateway
           image: {{ .Values.images.app }}
           imagePullPolicy: {{ .Values.imagePullPolicy }}
-          command: [/app/.venv/bin/uvicorn, backend.app:app, --host, 0.0.0.0, --port, "8000", --proxy-headers, --no-access-log]
+          command: [/app/.venv/bin/uvicorn, reeve.app:app, --host, 0.0.0.0, --port, "8000", --proxy-headers, --no-access-log]
           securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
           ports: [{containerPort: 8000, name: http}]
           env:

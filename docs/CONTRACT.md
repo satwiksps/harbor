@@ -168,7 +168,7 @@ Exceeding a limit returns `429` with `Retry-After`. These limits are separate fr
 
 | Service | Port | Entry point | Health routes |
 | --- | --- | --- | --- |
-| Gateway | 8000 | `uvicorn backend.app:app --host 0.0.0.0 --port 8000` | `/health/live`, `/health/ready` |
+| Gateway | 8000 | `uvicorn reeve.app:app --host 0.0.0.0 --port 8000` | `/health/live`, `/health/ready` |
 | MCP upstream | 8001 | `python -m upstreams.server` | `/health/live`, `/health/ready` |
 
 Each upstream serves MCP at `/mcp`. `UPSTREAM_KIND` selects `woo`, `policies` or `shipping`, and `UPSTREAM_TOKEN` is required. Commerce also needs `WOO_URL`, `WOO_KEY` and `WOO_SECRET`. Set `WOO_PUBLIC_URL` to the store's public origin for OAuth signing when it differs from the internal transport URL. `STORE_TIMEZONE` defaults to `Asia/Kolkata`.

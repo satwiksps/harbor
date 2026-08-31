@@ -6,7 +6,7 @@ Use Python 3.12 with uv for the backend and Node.js 24 for the dashboard. Run co
 
 | Directory | Responsibility |
 | --- | --- |
-| `backend/` | Gateway, sessions, permissions, registry, chat and migrations |
+| `reeve/` | Gateway, sessions, permissions, registry, chat and migrations |
 | `upstreams/` | WooCommerce adapter, policy service and shipping service |
 | `dashboard/` | React and TypeScript console |
 | `docker/wordpress/` | Store image, theme, product artwork and initialization |
@@ -23,7 +23,7 @@ Read the [architecture](system-design.md) before changing cross-service behavior
 ```powershell
 uv sync --frozen
 uv run pytest -q -n auto
-uv run ruff check backend upstreams tests scripts examples
+uv run ruff check reeve upstreams tests scripts examples
 Set-Location dashboard
 npm ci
 npm run build

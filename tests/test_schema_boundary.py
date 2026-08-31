@@ -9,10 +9,10 @@ import pytest
 from mcp import types
 from sqlalchemy import select
 
-from backend.gateway import tool_alias
-from backend.models import Audit, Upstream
-from backend.security import authenticate
-from backend.tool_safety import SchemaBoundary
+from reeve.gateway import tool_alias
+from reeve.models import Audit, Upstream
+from reeve.security import authenticate
+from reeve.tool_safety import SchemaBoundary
 from tests.backend import test_backend as backend_tests
 
 environment = backend_tests.environment

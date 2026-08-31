@@ -5,10 +5,10 @@ import pytest
 from sqlalchemy import event, select
 from sqlalchemy.exc import OperationalError
 
-from backend import app as app_module
-from backend.models import Audit, Upstream, User
-from backend.observability import OUTCOMES, audit_summary
-from backend.security import Principal
+from reeve import app as app_module
+from reeve.models import Audit, Upstream, User
+from reeve.observability import OUTCOMES, audit_summary
+from reeve.security import Principal
 from tests.backend.test_backend import environment as environment
 from tests.backend.test_backend import member_client, seed_upstream, use_client
 from tests.test_postgres_concurrency import postgres_app as postgres_app

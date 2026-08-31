@@ -90,13 +90,13 @@ def test_image_and_application_payload_must_both_change():
 
 
 def test_source_hash_ignores_line_endings_but_detects_schema_and_app_edits(tmp_path):
-    (tmp_path / "backend/migrations").mkdir(parents=True)
+    (tmp_path / "reeve/migrations").mkdir(parents=True)
     (tmp_path / "upstreams").mkdir()
-    for name in ("backend/db.py", "backend/migrate.py", "upstreams/server.py"):
+    for name in ("reeve/db.py", "reeve/migrate.py", "upstreams/server.py"):
         (tmp_path / name).write_text("# unchanged\n")
-    model = tmp_path / "backend/models.py"
+    model = tmp_path / "reeve/models.py"
     model.write_bytes(b"class Model:\n    pass\n")
-    app = tmp_path / "backend/app.py"
+    app = tmp_path / "reeve/app.py"
     app.write_bytes(b"version = 1\n")
     before = source_fingerprints(tmp_path)
     model.write_bytes(b"class Model:\r\n    pass\r\n")

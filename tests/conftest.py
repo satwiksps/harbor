@@ -1,7 +1,7 @@
 import pytest
 from argon2 import PasswordHasher
 
-from backend import security
+from reeve import security
 
 
 @pytest.fixture(autouse=True, scope="session")

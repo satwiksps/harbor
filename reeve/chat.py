@@ -16,11 +16,11 @@ from google.genai import types as genai_types
 from mcp.client.streamable_http import streamable_http_client
 from sqlalchemy import select
 
-from backend.catalog import SEARCH_NAME, ChatCatalog
-from backend.gateway import UpstreamClient, allowed
-from backend.models import Confirmation, now
-from backend.security import delegate, refresh_principal
-from backend.tool_safety import target_hash
+from reeve.catalog import SEARCH_NAME, ChatCatalog
+from reeve.gateway import UpstreamClient, allowed
+from reeve.models import Confirmation, now
+from reeve.security import delegate, refresh_principal
+from reeve.tool_safety import target_hash
 
 logger = logging.getLogger(__name__)
 

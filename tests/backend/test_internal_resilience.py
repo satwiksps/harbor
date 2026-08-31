@@ -12,9 +12,9 @@ from fastapi import HTTPException
 from sqlalchemy import event, select, text, update
 from sqlalchemy.exc import OperationalError
 
-from backend import app as app_module
-from backend.models import LoginSession, Upstream, User, now
-from backend.security import RateLimiter, authenticate, csrf, digest
+from reeve import app as app_module
+from reeve.models import LoginSession, Upstream, User, now
+from reeve.security import RateLimiter, authenticate, csrf, digest
 from tests.backend.test_backend import environment as environment
 from tests.backend.test_backend import seed_upstream
 from tests.test_postgres_concurrency import postgres_app as postgres_app

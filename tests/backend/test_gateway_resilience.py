@@ -12,10 +12,10 @@ from mcp.client.session import ClientSession
 from mcp.server import Server
 from sqlalchemy import select
 
-from backend.gateway import UpstreamClient, tool_alias
-from backend.models import Audit, Upstream
-from backend.network import SafeNetworkBackend
-from backend.security import authenticate
+from reeve.gateway import UpstreamClient, tool_alias
+from reeve.models import Audit, Upstream
+from reeve.network import SafeNetworkBackend
+from reeve.security import authenticate
 from tests.backend.test_backend import environment as environment
 from tests.backend.test_backend import seed_upstream
 

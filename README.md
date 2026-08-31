@@ -97,9 +97,9 @@ flowchart TB
 | Component | Source |
 | --- | --- |
 | React/TypeScript dashboard | [dashboard/](dashboard/) |
-| Python/FastAPI backend and MCP gateway | [backend/](backend/), [gateway.py](backend/gateway.py) |
+| Python/FastAPI backend and MCP gateway | [reeve/](reeve/), [gateway.py](reeve/gateway.py) |
 | Custom WooCommerce MCP server | [commerce.py](upstreams/commerce.py), [server.py](upstreams/server.py) |
-| Chat agent and independent MCP client | [chat.py](backend/chat.py), [ask_gateway.py](examples/ask_gateway.py) |
+| Chat agent and independent MCP client | [chat.py](reeve/chat.py), [ask_gateway.py](examples/ask_gateway.py) |
 | Helm chart and environment values | [chart/](deploy/chart/), [local](deploy/values-local.yaml), [production](deploy/values-prod.yaml) |
 
 [Architecture](https://docs.harbor.satwiksps.site/system-design/#components) keeps identity, registry and chat together to simplify a single-team deployment. [PostgreSQL](https://docs.harbor.satwiksps.site/system-design/#technology-stack) stores application state; WooCommerce owns commerce data and exposes it through its [REST API](https://docs.harbor.satwiksps.site/system-design/#store-correctness). [Aggregation and routing](https://docs.harbor.satwiksps.site/system-design/#discovery-routing-and-failures) use collision-safe aliases, independent catalogs, deadlines and permission checks. Failed upstreams do not block others; uncertain writes are not retried automatically.

@@ -13,12 +13,12 @@ from google.genai import types as genai_types
 from mcp import types
 from sqlalchemy import select
 
-from backend import security
-from backend.gateway import tool_alias
-from backend.models import Audit, Invite, Upstream
-from backend.network import SafeNetworkBackend
-from backend.security import authenticate
 from examples import ask_gateway
+from reeve import security
+from reeve.gateway import tool_alias
+from reeve.models import Audit, Invite, Upstream
+from reeve.network import SafeNetworkBackend
+from reeve.security import authenticate
 from tests.backend.test_backend import environment as environment
 from tests.backend.test_backend import seed_upstream
 

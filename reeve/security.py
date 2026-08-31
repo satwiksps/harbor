@@ -15,7 +15,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from backend.models import ApiKey, LoginSession, User, now
+from reeve.models import ApiKey, LoginSession, User, now
 
 password_hasher = PasswordHasher()
 # Argon2 uses 64 MiB per operation. Two slots leave headroom within the

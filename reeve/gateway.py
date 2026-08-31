@@ -16,11 +16,11 @@ from mcp.server.caching import CacheHint
 from mcp.server.transport_security import TransportSecuritySettings
 from sqlalchemy import select
 
-from backend.catalog import CatalogEntry
-from backend.models import Audit, Upstream, now, uid
-from backend.network import SafeTransport, validate_url
-from backend.security import refresh_principal
-from backend.tool_safety import SchemaBoundary, redact_credential, target_hash
+from reeve.catalog import CatalogEntry
+from reeve.models import Audit, Upstream, now, uid
+from reeve.network import SafeTransport, validate_url
+from reeve.security import refresh_principal
+from reeve.tool_safety import SchemaBoundary, redact_credential, target_hash
 
 logger = logging.getLogger(__name__)
 

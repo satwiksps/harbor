@@ -9,8 +9,9 @@ from mcp import Client, types
 from mcp.client.streamable_http import streamable_http_client
 from sqlalchemy import select
 
-from backend import chat
-from backend.catalog import (
+from examples import ask_gateway
+from reeve import chat
+from reeve.catalog import (
     MAX_DECLARATION_BYTES,
     SEARCH_DECLARATION,
     SEARCH_NAME,
@@ -19,10 +20,9 @@ from backend.catalog import (
     declaration,
     declaration_bytes,
 )
-from backend.gateway import tool_alias
-from backend.models import Audit, Confirmation, LoginSession, Upstream, User
-from backend.security import authenticate
-from examples import ask_gateway
+from reeve.gateway import tool_alias
+from reeve.models import Audit, Confirmation, LoginSession, Upstream, User
+from reeve.security import authenticate
 from tests.backend.test_backend import environment as environment
 from tests.backend.test_backend import member_client, use_client
 

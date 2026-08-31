@@ -13,12 +13,12 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request as StarletteRequest
 
-from backend.chat import ChatAgent
-from backend.config import Settings
-from backend.credentials import CredentialStore
-from backend.db import Database
-from backend.gateway import Gateway
-from backend.models import (
+from reeve.chat import ChatAgent
+from reeve.config import Settings
+from reeve.credentials import CredentialStore
+from reeve.db import Database
+from reeve.gateway import Gateway
+from reeve.models import (
     ApiKey,
     Audit,
     BootstrapState,
@@ -29,9 +29,9 @@ from backend.models import (
     now,
     uid,
 )
-from backend.network import validate_header, validate_url
-from backend.observability import AuditWindow, audit_summary
-from backend.schemas import (
+from reeve.network import validate_header, validate_url
+from reeve.observability import AuditWindow, audit_summary
+from reeve.schemas import (
     AcceptInvite,
     ChatBody,
     ConfirmBody,
@@ -43,7 +43,7 @@ from backend.schemas import (
     ServerBody,
     ServerUpdate,
 )
-from backend.security import (
+from reeve.security import (
     Principal,
     RateLimiter,
     authenticate,
