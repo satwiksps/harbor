@@ -17,4 +17,4 @@ JetBrains Mono and Lucide are installed through npm. Their license files are inc
 
 ## Original artwork
 
-The Harbor mark and the storefront's tote, bottle and notebook illustrations are original SVG assets. The product illustrations live in `docker/wordpress/assets/` and do not depend on an external image service.
+The Reeve mark and the storefront's tote, bottle and notebook illustrations are original SVG assets. The product illustrations live in `docker/wordpress/assets/` and do not depend on an external image service.

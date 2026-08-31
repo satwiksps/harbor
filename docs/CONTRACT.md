@@ -199,8 +199,8 @@ Configuration is read from environment variables. The chart provides deployed va
 | `ALLOWED_INTERNAL_HOSTS` | Comma-separated exact service DNS names trusted as internal upstreams |
 | `SECRET_BACKEND` | `kubernetes` for deployment; `file` for local development only |
 | `SECRET_FILE` | Local file-mode path, default `.secrets/upstreams.json` |
-| `UPSTREAM_CREDENTIAL_SECRET` | Mutable credential Secret, default `harbor-upstream-credentials` |
-| `POD_NAMESPACE` | Kubernetes namespace, default `harbor` |
+| `UPSTREAM_CREDENTIAL_SECRET` | Mutable credential Secret, default `reeve-upstream-credentials` |
+| `POD_NAMESPACE` | Kubernetes namespace, default `reeve` |
 | `BOOTSTRAP_SERVERS_JSON` | Initial connections and their reviewed read tools |
 | `TOOL_TIMEOUT_SECONDS` | Upstream call deadline, default 15 seconds |
 | `DISCOVERY_TIMEOUT_SECONDS` | Discovery deadline, default 8 seconds |
@@ -212,8 +212,8 @@ Configuration is read from environment variables. The chart provides deployed va
 
 ## Deployment contract
 
-The local ingress serves `http://harbor.localhost:8080` and `http://store.localhost:8080`. The MCP endpoint uses `/mcp` on the console host. Host port bindings are restricted to loopback.
+The local ingress serves `http://reeve.localhost:8080` and `http://store.localhost:8080`. The MCP endpoint uses `/mcp` on the console host. Host port bindings are restricted to loopback.
 
-Local images are `harbor:dev` for the backend and upstreams, `harbor-dashboard:dev` for the frontend, and `harbor-wordpress:dev` for the store. Services are ClusterIP. Only dashboard, gateway and store traffic passes through ingress. The chart includes resource requests/limits, health probes, persistent volumes and NetworkPolicies.
+Local images are `reeve:dev` for the backend and upstreams, `reeve-dashboard:dev` for the frontend, and `reeve-wordpress:dev` for the store. Services are ClusterIP. Only dashboard, gateway and store traffic passes through ingress. The chart includes resource requests/limits, health probes, persistent volumes and NetworkPolicies.
 
 Scripts generate credentials; source and Helm values contain no deployed secrets. Use the [operations guide](operations.md) for complete installation, production configuration, backup and recovery instructions.

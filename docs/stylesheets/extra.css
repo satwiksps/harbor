@@ -36,12 +36,12 @@
   padding: 0.5rem;
 }
 
-.md-header__button.harbor-menu-button,
-.md-header__button.harbor-search-button {
+.md-header__button.reeve-menu-button,
+.md-header__button.reeve-search-button {
   display: none;
 }
 
-.md-header__button.harbor-wordmark {
+.md-header__button.reeve-wordmark {
   display: flex;
   align-items: center;
   min-height: 2.2rem;
@@ -52,7 +52,7 @@
   white-space: nowrap;
 }
 
-.md-header__button.harbor-wordmark:focus-visible {
+.md-header__button.reeve-wordmark:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
 }
@@ -132,13 +132,13 @@
   line-height: 1.5;
 }
 
-.harbor-drawer-heading {
+.reeve-drawer-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
-.harbor-drawer-close {
+.reeve-drawer-close {
   display: none;
   color: inherit;
 }
@@ -197,13 +197,13 @@
   border-radius: 4px;
 }
 
-.harbor-scrollable {
+.reeve-scrollable {
   border-bottom: 3px solid #8aaba0;
   scrollbar-color: #637f73 #e7ede6;
   scrollbar-width: auto;
 }
 
-.harbor-scrollable::before {
+.reeve-scrollable::before {
   content: "Scroll horizontally to see more";
   display: block;
   position: sticky;
@@ -224,17 +224,17 @@ label[tabindex]:focus-visible,
 }
 
 @media (max-width: 76.234375em) {
-  .md-header__button.harbor-menu-button {
+  .md-header__button.reeve-menu-button {
     display: inline-flex;
   }
-  .md-nav--primary > .harbor-drawer-heading {
+  .md-nav--primary > .reeve-drawer-heading {
     height: 2.8rem;
     padding: 0.3rem 0.6rem 0.3rem 0.8rem;
     background: #136b69;
     color: #fff;
   }
 
-  .harbor-drawer-close {
+  .reeve-drawer-close {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -255,7 +255,7 @@ label[tabindex]:focus-visible,
 }
 
 @media (max-width: 59.984375em) {
-  .md-header__button.harbor-search-button {
+  .md-header__button.reeve-search-button {
     display: inline-flex;
   }
 }

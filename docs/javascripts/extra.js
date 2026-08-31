@@ -1,9 +1,9 @@
 // Keep the custom header keyboard accessible while using Material's toggles.
 const drawer = document.getElementById("__drawer");
-const menu = document.querySelector('[data-harbor-toggle="__drawer"]');
+const menu = document.querySelector('[data-reeve-toggle="__drawer"]');
 const sidebar = document.querySelector(".md-sidebar--primary");
 const search = document.getElementById("__search");
-const searchButton = document.querySelector('[data-harbor-toggle="__search"]');
+const searchButton = document.querySelector('[data-reeve-toggle="__search"]');
 const mobileNavigation = window.matchMedia("(max-width: 76.234375em)");
 
 function syncDrawer() {
@@ -33,13 +33,13 @@ function panelControls() {
     .filter((element) => element.closest("nav") === panel && element.getClientRects().length && getComputedStyle(element).visibility !== "hidden");
 }
 
-document.querySelector(".harbor-drawer-close").addEventListener("click", () => {
+document.querySelector(".reeve-drawer-close").addEventListener("click", () => {
   if (drawer.checked) drawer.click();
   menu.focus();
 });
 
-document.querySelectorAll("[data-harbor-toggle]").forEach((button) => {
-  const toggle = document.getElementById(button.dataset.harborToggle);
+document.querySelectorAll("[data-reeve-toggle]").forEach((button) => {
+  const toggle = document.getElementById(button.dataset.reeveToggle);
   const isMenu = toggle === drawer;
   const sync = () => {
     button.setAttribute("aria-expanded", String(toggle.checked));
@@ -98,7 +98,7 @@ document.addEventListener("keydown", (event) => {
     event.preventDefault();
     event.stopImmediatePropagation();
     search.click();
-    (searchButton.getClientRects().length ? searchButton : document.querySelector(".harbor-wordmark")).focus();
+    (searchButton.getClientRects().length ? searchButton : document.querySelector(".reeve-wordmark")).focus();
     return;
   }
   if (!drawer.checked || !mobileNavigation.matches) return;
@@ -126,7 +126,7 @@ function updateRegions() {
       resizeObserver.observe(region);
     }
     const overflows = region.scrollWidth > region.clientWidth + 1;
-    region.classList.toggle("harbor-scrollable", overflows);
+    region.classList.toggle("reeve-scrollable", overflows);
     if (overflows) {
       region.tabIndex = 0;
       region.setAttribute("role", "region");

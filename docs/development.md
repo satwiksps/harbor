@@ -45,7 +45,7 @@ Set-Location dashboard
 npm run dev
 ```
 
-Vite proxies API requests to `http://harbor.localhost:8080`. Set `VITE_PROXY_TARGET` before starting Vite to use a different backend. The development server reloads frontend changes; the Kubernetes dashboard still serves its previously built image.
+Vite proxies API requests to `http://reeve.localhost:8080`. Set `VITE_PROXY_TARGET` before starting Vite to use a different backend. The development server reloads frontend changes; the Kubernetes dashboard still serves its previously built image.
 
 To update the local deployment, return to the repository root and run:
 

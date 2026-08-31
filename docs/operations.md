@@ -1,8 +1,8 @@
 # Operations and deployment
 
-Harbor runs on one Kubernetes node, with one replica of each service. Local development uses k3d and Docker Desktop; a Linux VPS uses K3s and the same Helm chart. Persistent volumes survive pod replacement, but local-path storage does not protect against node loss. Keep verified backups off the node.
+Reeve runs on one Kubernetes node, with one replica of each service. Local development uses k3d and Docker Desktop; a Linux VPS uses K3s and the same Helm chart. Persistent volumes survive pod replacement, but local-path storage does not protect against node loss. Keep verified backups off the node.
 
-Use [Getting started](getting-started.md) for a first installation. This guide covers maintenance, production configuration and recovery. Commands assume the fresh-install namespace and release `harbor`; retained installations must use their recorded names.
+Use [Getting started](getting-started.md) for a first installation. This guide covers maintenance, production configuration and recovery. Commands assume the fresh-install namespace and release `reeve`; retained installations must use their recorded names.
 
 ## Local lifecycle
 
@@ -13,7 +13,7 @@ Use PowerShell 7 from the repository root. Docker Desktop must be running Linux 
 ./scripts/bootstrap.ps1
 ```
 
-Helm 4.3.1 and k3d 5.9.0 are installed only in `.tools`, with SHA256 checks against official release files. Bootstrap selects the dedicated project cluster's kubectl context. Fresh installations use cluster `harbor`, context `k3d-harbor`, and namespace and release `harbor`. The server uses the tested `rancher/k3s:v1.35.5-k3s1` image and a 6 GiB memory cap. Existing Docker containers and clusters are not removed.
+Helm 4.3.1 and k3d 5.9.0 are installed only in `.tools`, with SHA256 checks against official release files. Bootstrap selects the dedicated project cluster's kubectl context. Fresh installations use cluster `reeve`, context `k3d-reeve`, and namespace and release `reeve`. The server uses the tested `rancher/k3s:v1.35.5-k3s1` image and a 6 GiB memory cap. Existing Docker containers and clusters are not removed.
 
 ### Preserve an existing installation
 
@@ -30,7 +30,7 @@ kubectl config get-contexts
 kubectl config current-context
 $projectContext = Read-Host 'Context created by the project bootstrap'
 kubectl config use-context $projectContext
-kubectl -n harbor get deployments
+kubectl -n reeve get deployments
 ```
 
 For the Docker diagnostics later in this guide, list k3d nodes and record the actual server and load-balancer names belonging to that same project cluster. Do not rename the cluster or infer names from the examples.
@@ -51,8 +51,8 @@ Local names use the `.localhost` domain, so an administrator hosts-file edit is 
 
 | Application | Address |
 | --- | --- |
-| Dashboard | `http://harbor.localhost:8080` |
-| Gateway | `http://harbor.localhost:8080/mcp` |
+| Dashboard | `http://reeve.localhost:8080` |
+| Gateway | `http://reeve.localhost:8080/mcp` |
 | Store | `http://store.localhost:8080` |
 | Store admin | `http://store.localhost:8080/wp-admin/` |
 
@@ -87,7 +87,7 @@ The tested store image pins WordPress 7.1.3, PHP 8.3, WooCommerce 11.2.1, Storef
 
 ## VPS configuration
 
-Use a dedicated Linux VM with enough capacity for the workloads in `deploy/chart/values.yaml`, persistent storage, a public address and two DNS names. The deployment helper supports a single K3s node. Choose CPU architecture, disk sizes and resource limits for your environment; cloud account and billing setup are outside Harbor.
+Use a dedicated Linux VM with enough capacity for the workloads in `deploy/chart/values.yaml`, persistent storage, a public address and two DNS names. The deployment helper supports a single K3s node. Choose CPU architecture, disk sizes and resource limits for your environment; cloud account and billing setup are outside Reeve.
 
 The commands below use Ubuntu, x86-64, K3s `v1.35.5+k3s1`, Helm `4.3.1` and cert-manager `v1.21.2`. Use images and installer archives matching your host architecture.
 
@@ -144,7 +144,7 @@ sudo env KUBECONFIG=/etc/rancher/k3s/k3s.yaml helm upgrade --install cert-manage
   --verify --keyring /tmp/cert-manager.gpg --wait --timeout 5m
 ```
 
-The version and signature-verification options follow the [official cert-manager installation guide](https://cert-manager.io/docs/installation/helm/). Harbor's namespace uses default-deny networking. `networkPolicy.allowAcmeHttp01: true` permits only Traefik to reach temporary challenge pods on port 8089. The solver uses a ClusterIP Service, and its HTTP route takes precedence over the normal HTTPS redirect. Keep this allowance after the first certificate is issued so renewal can succeed.
+The version and signature-verification options follow the [official cert-manager installation guide](https://cert-manager.io/docs/installation/helm/). Reeve's namespace uses default-deny networking. `networkPolicy.allowAcmeHttp01: true` permits only Traefik to reach temporary challenge pods on port 8089. The solver uses a ClusterIP Service, and its HTTP route takes precedence over the normal HTTPS redirect. Keep this allowance after the first certificate is issued so renewal can succeed.
 
 ### Deploy a reviewed release
 
@@ -154,19 +154,19 @@ Build on the VM with a unique tag for this source revision, then import into k3s
 
 ```sh
 tag=release-YYYYMMDD-SHORTSHA
-sudo docker build -t "harbor:$tag" -f Dockerfile .
-sudo docker build -t "harbor-dashboard:$tag" -f dashboard/Dockerfile .
-sudo docker build -t "harbor-wordpress:$tag" -f docker/wordpress/Dockerfile docker/wordpress
+sudo docker build -t "reeve:$tag" -f Dockerfile .
+sudo docker build -t "reeve-dashboard:$tag" -f dashboard/Dockerfile .
+sudo docker build -t "reeve-wordpress:$tag" -f docker/wordpress/Dockerfile docker/wordpress
 set -o pipefail
-sudo docker save "harbor:$tag" "harbor-dashboard:$tag" "harbor-wordpress:$tag" | sudo k3s ctr images import -
+sudo docker save "reeve:$tag" "reeve-dashboard:$tag" "reeve-wordpress:$tag" | sudo k3s ctr images import -
 sudo bash scripts/deploy-vps.sh CONSOLE_HOST STORE_HOST ADMIN_EMAIL "$tag"
 ```
 
-The VPS helper operates only on `/etc/rancher/k3s/k3s.yaml`, requires one ready node, uses namespace and release `harbor`, discovers the node and pod addresses, and writes non-secret values to `.runtime/values-vps.json`. It creates private credentials, preserves existing application and upstream Secrets, applies the ingress configuration and deploys the same chart used locally. It refuses to generate passwords over existing data or proceed with credential files that differ from the deployed application Secret. Credential rotation remains a deliberate operation. It waits for WordPress bootstrap and every configured public certificate, but application acceptance testing remains a separate step. Keep `.secrets/development.json` and the Gemini key in a protected off-node backup.
+The VPS helper operates only on `/etc/rancher/k3s/k3s.yaml`, requires one ready node, uses namespace and release `reeve`, discovers the node and pod addresses, and writes non-secret values to `.runtime/values-vps.json`. It creates private credentials, preserves existing application and upstream Secrets, applies the ingress configuration and deploys the same chart used locally. It refuses to generate passwords over existing data or proceed with credential files that differ from the deployed application Secret. Credential rotation remains a deliberate operation. It waits for WordPress bootstrap and every configured public certificate, but application acceptance testing remains a separate step. Keep `.secrets/development.json` and the Gemini key in a protected off-node backup.
 
 On later releases, use the existing console and store hostnames. The helper preserves their current TLS configuration, including certificates retained for old-address redirects. It rejects hostname or service-role changes before touching credentials or cluster resources. A domain change requires a controlled migration: configure DNS, issue the new certificate, update the application and stored storefront URLs together, and verify redirects and authentication before publishing the new links.
 
-`deploy/vps/traefik.yaml` changes the cluster's ingress controller, so use it only on the dedicated Harbor node. `deploy/vps/tls.yaml` creates a namespace-scoped issuer. Neither file creates billable cloud infrastructure. For a different ingress controller, an existing certificate, or a different namespace, use the manual configuration below.
+`deploy/vps/traefik.yaml` changes the cluster's ingress controller, so use it only on the dedicated Reeve node. `deploy/vps/tls.yaml` creates a namespace-scoped issuer. Neither file creates billable cloud infrastructure. For a different ingress controller, an existing certificate, or a different namespace, use the manual configuration below.
 
 ### Move to a new host
 
@@ -188,10 +188,10 @@ Deploy and test the replacement before changing DNS, so the current host keeps s
     ```
 
 5. Point both A records at the new address and confirm the domain's authoritative nameservers return it, for example with `dig +short CONSOLE_HOST @NAMESERVER`.
-6. Wait for the certificate, then repeat the checks without `--resolve` or `-k`. `harbor-ingress-tls` is the fresh-install name; `sudo kubectl -n harbor get certificate` lists the actual ones.
+6. Wait for the certificate, then repeat the checks without `--resolve` or `-k`. `reeve-ingress-tls` is the fresh-install name; `sudo kubectl -n reeve get certificate` lists the actual ones.
 
     ```sh
-    sudo kubectl -n harbor wait --for=condition=Ready certificate/harbor-ingress-tls --timeout=600s
+    sudo kubectl -n reeve wait --for=condition=Ready certificate/reeve-ingress-tls --timeout=600s
     ```
 
 7. Keep the old host running until the old TTL has passed for all clients, then retire it.
@@ -222,14 +222,14 @@ Generate fresh production credentials on the target machine. `prepare-secrets.py
 
 ```sh
 umask 077
-python3 scripts/prepare-secrets.py --namespace harbor --admin-email operator@example.com --prompt-gemini
-kubectl create namespace harbor
+python3 scripts/prepare-secrets.py --namespace reeve --admin-email operator@example.com --prompt-gemini
+kubectl create namespace reeve
 kubectl apply -f .secrets/k8s-app-secret.json
 kubectl create -f .secrets/k8s-upstream-secret.json
 helm lint deploy/chart -f /secure/path/values-prod.yaml
-helm upgrade --install harbor deploy/chart -n harbor \
+helm upgrade --install reeve deploy/chart -n reeve \
   -f /secure/path/values-prod.yaml --wait --timeout 15m
-kubectl -n harbor wait --for=condition=complete job/wordpress-bootstrap --timeout=600s
+kubectl -n reeve wait --for=condition=complete job/wordpress-bootstrap --timeout=600s
 ```
 
 Set `gateway.adminEmail` to the same address passed to `prepare-secrets.py`. Set `wordpress.adminUser` if its generated name was changed. Namespace creation and the initial upstream Secret creation are first-install operations. On subsequent upgrades, **do not apply the seed upstream Secret again**: registry changes are stored in that mutable Secret. It is deliberately outside Helm release content so rollback cannot restore old upstream credentials.
@@ -250,13 +250,13 @@ Keep Traefik's `forwardedHeaders.insecure` disabled and leave `forwardedHeaders.
 
 ### Credential storage and rotation
 
-The gateway Role can get and patch only `harbor-upstream-credentials`. It cannot list Secrets, read `harbor-app-secrets`, or create deployments. Each bundled upstream reads its own service authentication token from `harbor-app-secrets`; the gateway keeps a separate mutable copy. Editing or deleting a registry credential therefore cannot remove a token required for an upstream pod to start. To rotate a bundled service token, update its protected application Secret value, restart that service, and update its gateway credential. Application credentials are referenced through Secrets instead of being embedded in Helm values or release manifests. Kubernetes Secrets are not encryption by themselves; the cluster must enable encryption at rest. The local creation script includes the K3s encryption flag. For an existing unencrypted cluster, follow the [K3s migration procedure](https://docs.k3s.io/cli/secrets-encrypt#enable-secrets-encryption-on-an-existing-cluster).
+The gateway Role can get and patch only `reeve-upstream-credentials`. It cannot list Secrets, read `reeve-app-secrets`, or create deployments. Each bundled upstream reads its own service authentication token from `reeve-app-secrets`; the gateway keeps a separate mutable copy. Editing or deleting a registry credential therefore cannot remove a token required for an upstream pod to start. To rotate a bundled service token, update its protected application Secret value, restart that service, and update its gateway credential. Application credentials are referenced through Secrets instead of being embedded in Helm values or release manifests. Kubernetes Secrets are not encryption by themselves; the cluster must enable encryption at rest. The local creation script includes the K3s encryption flag. For an existing unencrypted cluster, follow the [K3s migration procedure](https://docs.k3s.io/cli/secrets-encrypt#enable-secrets-encryption-on-an-existing-cluster).
 
 ```powershell
 docker exec $projectServer k3s secrets-encrypt status
-kubectl auth can-i get secret/harbor-upstream-credentials --as=system:serviceaccount:harbor:harbor-gateway -n harbor
-kubectl auth can-i get secret/harbor-app-secrets --as=system:serviceaccount:harbor:harbor-gateway -n harbor
-kubectl auth can-i list secrets --as=system:serviceaccount:harbor:harbor-gateway -n harbor
+kubectl auth can-i get secret/reeve-upstream-credentials --as=system:serviceaccount:reeve:reeve-gateway -n reeve
+kubectl auth can-i get secret/reeve-app-secrets --as=system:serviceaccount:reeve:reeve-gateway -n reeve
+kubectl auth can-i list secrets --as=system:serviceaccount:reeve:reeve-gateway -n reeve
 ```
 
 Expected results are encryption enabled, then `yes`, `no`, `no`. Encryption protects persisted API data, not an operator who already controls the node and encryption keys. Local backup files contain sensitive data and remain in `.secrets`.
@@ -302,17 +302,17 @@ The role cannot list, read or delete backups, so a compromised node cannot erase
 Install the job from the repository checkout, replacing `BUCKET` and `REGION`:
 
 ```sh
-sudo install -m 0750 scripts/backup-offsite.sh /usr/local/sbin/harbor-offsite-backup
-sudo install -m 0644 deploy/vps/harbor-backup.service deploy/vps/harbor-backup.timer /etc/systemd/system/
-sudo install -d -m 0700 /etc/harbor
+sudo install -m 0750 scripts/backup-offsite.sh /usr/local/sbin/reeve-offsite-backup
+sudo install -m 0644 deploy/vps/reeve-backup.service deploy/vps/reeve-backup.timer /etc/systemd/system/
+sudo install -d -m 0700 /etc/reeve
 printf 'REEVE_REPO=%s\nREEVE_BACKUP_BUCKET=%s\nREEVE_BACKUP_REGION=%s\n' "$PWD" BUCKET REGION |
-  sudo tee /etc/harbor/backup.env > /dev/null
+  sudo tee /etc/reeve/backup.env > /dev/null
 sudo systemctl daemon-reload
-sudo systemctl start harbor-backup.service
-sudo systemctl enable --now harbor-backup.timer
+sudo systemctl start reeve-backup.service
+sudo systemctl enable --now reeve-backup.timer
 ```
 
-The `start` command takes a backup immediately. Check `journalctl -u harbor-backup` for the `Uploaded` line and confirm the object in the bucket. The timer then runs at 21:30 UTC (03:00 IST) with up to 10 minutes of random delay, at idle I/O priority, and runs a missed backup after the host comes back.
+The `start` command takes a backup immediately. Check `journalctl -u reeve-backup` for the `Uploaded` line and confirm the object in the bucket. The timer then runs at 21:30 UTC (03:00 IST) with up to 10 minutes of random delay, at idle I/O priority, and runs a missed backup after the host comes back.
 
 The newest seven complete scheduled copies stay under `.secrets/backups/nightly`. Set `REEVE_BACKUP_KEEP_LOCAL` in `backup.env` to change that count. Manual backups and incomplete directories without a finished `SHA256SUMS` file are excluded from pruning. After a failed run, inspect any partial files and clear them when you no longer need them.
 
@@ -334,15 +334,15 @@ Create a private JSON credential file containing `admin_email`, `admin_password`
 
 ```sh
 # Label only the already-provisioned, disposable verification namespace.
-kubectl --context k3d-harbor-release label namespace harbor-release \
-  harbor.local/release-verification=isolated
+kubectl --context k3d-reeve-release label namespace reeve-release \
+  reeve.local/release-verification=isolated
 
 # Read-only preflight. Replace every example target and image with your prepared values.
 uv run python scripts/verify_application_release.py \
-  --context k3d-harbor-release --namespace harbor-release --release harbor-release \
+  --context k3d-reeve-release --namespace reeve-release --release reeve-release \
   --base http://release.localhost:8080 \
-  --a-app harbor:baseline-v1 --a-dashboard harbor-dashboard:baseline-v1 \
-  --b-app harbor:candidate-v2 --b-dashboard harbor-dashboard:candidate-v2 \
+  --a-app reeve:baseline-v1 --a-dashboard reeve-dashboard:baseline-v1 \
+  --b-app reeve:candidate-v2 --b-dashboard reeve-dashboard:candidate-v2 \
   --candidate-source . --credentials .secrets/release-drill.json \
   --report .runtime/application-release.json
 ```
@@ -354,10 +354,10 @@ The same two temporary personal keys and browser sessions must work at A, B and 
 Once an upgrade is attempted, the script attempts rollback in `finally`, including after a failed Helm upgrade or failed B checks, then revokes its temporary keys and sessions. It writes failure evidence even when recovery fails and exits nonzero; inspect `rollback_verified` before treating a failed drill as recovered. Forced process termination or host loss cannot execute cleanup. Preserve the isolated environment and report for diagnosis in that case. A passed result verifies compatible application binaries were replaced and restored with retained data. Database downgrades and backup restoration require separate checks. Retain the private report with the release artifacts.
 
 ```sh
-helm history harbor -n harbor
-helm upgrade harbor deploy/chart -n harbor -f /secure/path/values-prod.yaml --wait --timeout 15m
+helm history reeve -n reeve
+helm upgrade reeve deploy/chart -n reeve -f /secure/path/values-prod.yaml --wait --timeout 15m
 # Choose an actually compatible revision from history after reviewing migrations.
-helm rollback harbor PREVIOUS_REVISION -n harbor --wait --timeout 15m
+helm rollback reeve PREVIOUS_REVISION -n reeve --wait --timeout 15m
 ```
 
 ### Restore data
@@ -366,7 +366,7 @@ Restore into a separate recovery cluster or namespace first. Use database and ap
 
 1. Restore the saved Secrets into the recovery namespace. The Windows backup's `kubernetes-secrets.json` already strips server-generated metadata; change its namespace before applying it. A raw Linux export also needs resource versions, UIDs and timestamps removed.
 2. Create deliberately empty PVCs and start only the database workloads. Keep the gateway, MCP upstreams, WordPress and the `wordpress-bootstrap` Job stopped until imports finish. A normal bootstrap is not a restore command.
-3. Import `gateway.dump` with `pg_restore -U harbor -d harbor --clean --if-exists`, using the retained PostgreSQL identity if different. Import `wordpress.sql` through `mariadb --user=wordpress --password="$MARIADB_PASSWORD" wordpress` inside the database container.
+3. Import `gateway.dump` with `pg_restore -U reeve -d reeve --clean --if-exists`, using the retained PostgreSQL identity if different. Import `wordpress.sql` through `mariadb --user=wordpress --password="$MARIADB_PASSWORD" wordpress` inside the database container.
 4. Extract `wordpress-content.tar.gz` into the mounted WordPress PVC using a temporary recovery pod with UID/GID 33. Preserve file contents and ownership. Transfer the PostgreSQL dump and archive as binary streams; do not decode them through a text pipeline.
 5. Start compatible application workloads and validate user and store record counts, login, checkout and MCP calls before switching traffic. Keep the original volumes and backup until recovery is verified.
 
@@ -411,10 +411,10 @@ docker restart $projectLoadBalancer
 On a resource-constrained development host, serialize image builds and browser runs. Severe host memory pressure can delay the whole Docker VM even when individual workload limits are respected. The probes allow 3 to 5 seconds and require sustained liveness failures before restarting; they do not make an overloaded host reliable.
 
 ```powershell
-kubectl -n harbor get pods,pvc,ingress
-kubectl -n harbor get events --sort-by=.metadata.creationTimestamp
-kubectl -n harbor logs deployment/gateway --tail=80
-kubectl -n harbor logs job/wordpress-bootstrap --tail=80
+kubectl -n reeve get pods,pvc,ingress
+kubectl -n reeve get events --sort-by=.metadata.creationTimestamp
+kubectl -n reeve logs deployment/gateway --tail=80
+kubectl -n reeve logs job/wordpress-bootstrap --tail=80
 ```
 
 An upstream can report Connected while the WooCommerce REST call itself fails; MCP service health and store health are separate boundaries. Tool errors surface that failure and are audited. A live pod with an unreachable dependency should not trigger a restart cascade. Check the dashboard's last-error field, the relevant workload logs, namespace policies and readiness before changing credentials. Do not paste Secret contents into issues or screenshots.

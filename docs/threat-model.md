@@ -1,8 +1,8 @@
 # Security model
 
-Harbor protects dashboard sessions, API keys, upstream credentials, the model-provider key and store data. Its main boundary is between a member and an administrator. It also treats registered MCP servers and their tool descriptions, schemas and results as untrusted input.
+Reeve protects dashboard sessions, API keys, upstream credentials, the model-provider key and store data. Its main boundary is between a member and an administrator. It also treats registered MCP servers and their tool descriptions, schemas and results as untrusted input.
 
-Cluster administrators and the host owner are trusted operators. A compromised gateway process can access the upstream credentials assigned to it. Harbor is designed for one team sharing one store, not mutually isolated tenants.
+Cluster administrators and the host owner are trusted operators. A compromised gateway process can access the upstream credentials assigned to it. Reeve is designed for one team sharing one store, not mutually isolated tenants.
 
 ## Identity and permissions
 
@@ -10,7 +10,7 @@ Members can use tools explicitly classified as read operations. Administrators c
 
 The same permission check filters MCP discovery and rejects direct calls. Hiding a button or tool name is not the authorization boundary. Database authentication runs on each request, including requests on an existing transport, so revoked keys and role changes take effect on the next request. An operation already dispatched may still finish.
 
-Members see their own Activity and keys. They can read any store records exposed by their permitted tools; Harbor does not provide per-customer or per-order access rules.
+Members see their own Activity and keys. They can read any store records exposed by their permitted tools; Reeve does not provide per-customer or per-order access rules.
 
 Dashboard sessions use opaque tokens stored as hashes, HttpOnly cookies, origin checks and CSRF protection. Passwords use Argon2. API keys have sufficient random entropy for SHA-256 storage and are shown in full only when created.
 
@@ -61,7 +61,7 @@ The member authenticates with their own key. The gateway allows the call only if
 - They cannot reach the upstream directly. NetworkPolicies admit only the gateway, and bundled upstreams also require their own bearer token.
 - Every call is recorded under their name, and revoking their key stops the next request.
 
-Harbor has no per-record rules, so a permitted order tool returns any order in the store.
+Reeve has no per-record rules, so a permitted order tool returns any order in the store.
 
 ### Why client tokens are not forwarded to upstreams
 
@@ -69,7 +69,7 @@ The gateway never sends a user's API key, session cookie or chat delegation toke
 
 - any upstream could replay that token against the gateway, and act as the user on every other server;
 - an upstream would have to trust a token issued for a different service, which makes it a confused deputy;
-- a third-party server would receive a credential for Harbor itself.
+- a third-party server would receive a credential for Reeve itself.
 
 Each upstream instead receives only the credential an administrator configured for it, and the gateway records who made the call. The MCP authorization specification also forbids passing client tokens through to upstream APIs.
 
@@ -90,7 +90,7 @@ What remains: a user can still approve an unwanted action that their role allows
 
 A member sees only their own keys and Activity. They cannot list or revoke other users' keys, change roles, invite users or manage connections. Each member has their own request limits, but chat shares one provider quota, so one member can use up chat capacity for the team until the cooldown ends.
 
-An administrator can revoke any key, change roles, deactivate accounts and read the team's Activity. They still cannot recover another user's key or password, because Harbor stores only hashes, and a full key is shown only when it is created. The last active administrator cannot be demoted or deactivated.
+An administrator can revoke any key, change roles, deactivate accounts and read the team's Activity. They still cannot recover another user's key or password, because Reeve stores only hashes, and a full key is shown only when it is created. The last active administrator cannot be demoted or deactivated.
 
 ## Deployment boundaries
 

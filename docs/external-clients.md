@@ -1,14 +1,14 @@
 # External MCP clients
 
-Connect a compatible MCP client to Harbor to use the same tools as console chat under your own identity. You need the gateway URL ending in `/mcp` and a personal API key. You do not need WooCommerce keys or upstream credentials.
+Connect a compatible MCP client to Reeve to use the same tools as console chat under your own identity. You need the gateway URL ending in `/mcp` and a personal API key. You do not need WooCommerce keys or upstream credentials.
 
-Use **Streamable HTTP** as the transport. The client must support a bearer `Authorization` header. Harbor does not provide an MCP OAuth browser-login flow or a locally launched stdio endpoint.
+Use **Streamable HTTP** as the transport. The client must support a bearer `Authorization` header. Reeve does not provide an MCP OAuth browser-login flow or a locally launched stdio endpoint.
 
 ## Connect a client
 
-1. Sign in to the Harbor instance you want to use, preferably as a member for read-only access.
+1. Sign in to the Reeve instance you want to use, preferably as a member for read-only access.
 2. In **My API keys** (or **Team & keys** for administrators), create a named key and copy it while it is displayed.
-3. Configure the client with URL `http://harbor.localhost:8080/mcp` and header `Authorization: Bearer <MEMBER_GATEWAY_KEY>`, replacing the placeholder with your key.
+3. Configure the client with URL `http://reeve.localhost:8080/mcp` and header `Authorization: Bearer <MEMBER_GATEWAY_KEY>`, replacing the placeholder with your key.
 4. Connect and list tools. The default setup exposes seven member tools across three upstreams. Tool names include a connection identifier and a stable suffix, so identically named tools remain distinct.
 5. Call the discovered `list_products` tool using its complete returned name, then check **Activity** for the call under your identity.
 
@@ -20,7 +20,7 @@ Use a member key for read-only clients. An administrator key can invoke write to
 
 ## MCP Inspector
 
-MCP Inspector can list and call tools without a model provider or access to Harbor's source. With Node.js 24 installed, open PowerShell in a private working directory and install Inspector 2.11.0:
+MCP Inspector can list and call tools without a model provider or access to Reeve's source. With Node.js 24 installed, open PowerShell in a private working directory and install Inspector 2.11.0:
 
 ```powershell
 npm.cmd install --prefix .tools/external-client --no-audit --no-fund @modelcontextprotocol/inspector@2.11.0
@@ -28,14 +28,14 @@ New-Item -ItemType Directory -Force .secrets | Out-Null
 notepad .secrets/inspector.json
 ```
 
-Save the following configuration in `.secrets/inspector.json`, replacing the key placeholder and gateway URL. Keep it private. Harbor's repository excludes `.secrets` from Git; in another directory, arrange equivalent exclusion before using version control. Inspector 2.11 uses `type: "http"` for Streamable HTTP:
+Save the following configuration in `.secrets/inspector.json`, replacing the key placeholder and gateway URL. Keep it private. Reeve's repository excludes `.secrets` from Git; in another directory, arrange equivalent exclusion before using version control. Inspector 2.11 uses `type: "http"` for Streamable HTTP:
 
 ```json
 {
   "mcpServers": {
-    "harbor": {
+    "reeve": {
       "type": "http",
-      "url": "http://harbor.localhost:8080/mcp",
+      "url": "http://reeve.localhost:8080/mcp",
       "protocolEra": "auto",
       "headers": {"Authorization": "Bearer <MEMBER_GATEWAY_KEY>"},
       "connectionTimeout": 15000,
@@ -50,7 +50,7 @@ List the available tools:
 ```powershell
 node --dns-result-order=ipv4first `
   .tools/external-client/node_modules/@modelcontextprotocol/inspector/clients/launcher/build/index.js `
-  --cli --config .secrets/inspector.json --server harbor `
+  --cli --config .secrets/inspector.json --server reeve `
   --format json --quiet --stored-auth-only --method tools/list
 ```
 
@@ -60,12 +60,12 @@ The response includes each tool's complete `name` and `inputSchema`. Find the to
 $toolName = Read-Host 'Complete list_products tool name'
 node --dns-result-order=ipv4first `
   .tools/external-client/node_modules/@modelcontextprotocol/inspector/clients/launcher/build/index.js `
-  --cli --config .secrets/inspector.json --server harbor `
+  --cli --config .secrets/inspector.json --server reeve `
   --format json --quiet --stored-auth-only --method tools/call `
   --tool-name $toolName --tool-args-json '{"per_page":3}'
 ```
 
-Check the result's `isError` field as well as the command's exit status: a valid MCP request can return a tool error. The call also appears in Harbor's **Activity** page.
+Check the result's `isError` field as well as the command's exit status: a valid MCP request can return a tool error. The call also appears in Reeve's **Activity** page.
 
 The Node flag prefers IPv4 because local ingress binds to `127.0.0.1`. `--stored-auth-only` prevents Inspector from starting an interactive OAuth flow. Keep the key in the private configuration file rather than putting it in command-line arguments.
 
@@ -73,14 +73,14 @@ After disabling a connection or changing permissions, refresh the catalog or rec
 
 ## Ask a question with the reference agent
 
-Run the reference agent from a clone of the [repository](https://github.com/satwiksps/harbor), which includes `examples/ask_gateway.py`, a standalone client using the official MCP and Google Gen AI SDKs. It discovers tools over HTTP without importing Harbor's backend. The model can use only those tools, with no shell, filesystem, browser or direct upstream access.
+Run the reference agent from a clone of the [repository](https://github.com/satwiksps/harbor), which includes `examples/ask_gateway.py`, a standalone client using the official MCP and Google Gen AI SDKs. It discovers tools over HTTP without importing Reeve's backend. The model can use only those tools, with no shell, filesystem, browser or direct upstream access.
 
-Run `uv sync --frozen` first. Use the member's gateway key and your Gemini provider key. They serve different purposes: the gateway key identifies your Harbor account; the provider key authorizes the model request.
+Run `uv sync --frozen` first. Use the member's gateway key and your Gemini provider key. They serve different purposes: the gateway key identifies your Reeve account; the provider key authorizes the model request.
 
 These PowerShell commands keep the gateway secret out of command history and clear credential environment variables even if the agent fails:
 
 ```powershell
-$env:GATEWAY_URL = 'http://harbor.localhost:8080/mcp'
+$env:GATEWAY_URL = 'http://reeve.localhost:8080/mcp'
 try {
     $env:GATEWAY_API_KEY = Read-Host -MaskInput 'Member gateway key'
     $env:GEMINI_API_KEY = (Get-Content -Raw .secrets/gemini-api-key.txt).Trim()
