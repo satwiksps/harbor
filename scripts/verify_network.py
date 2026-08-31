@@ -72,7 +72,7 @@ def main():
             stdin=socket_probe([("wordpress", 80, True), ("mariadb", 3306, False)]),
         ).stdout
     )
-    kube("exec", "deployment/wordpress", "--", "php", "/opt/harbor/database-ready.php")
+    kube("exec", "deployment/wordpress", "--", "php", "/opt/reeve/database-ready.php")
     reports["wordpress_database_health"] = "passed"
     reports["policy_service_denials"] = json.loads(
         kube(

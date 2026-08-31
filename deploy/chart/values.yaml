@@ -45,7 +45,7 @@ dashboard:
 wordpress:
   adminUser: storeadmin
   adminEmail: storeadmin@harbor.local
-  title: Harbor Supply
+  title: Reeve Supply
   resources:
     requests: {cpu: 200m, memory: 256Mi}
     limits: {cpu: "1", memory: 768Mi}

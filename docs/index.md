@@ -18,7 +18,7 @@ The bundled services are:
 | Store policies | Read and search the sample store's shipping, returns and fulfillment policies |
 | Shipping | Estimate delivery charges from the sample store's rate table |
 
-The **Harbor Supply** storefront lets customers browse products, manage a cart and place a sample cash-on-delivery order. Its products and orders are the same records exposed through the WooCommerce tools.
+The **Reeve Supply** storefront lets customers browse products, manage a cart and place a sample cash-on-delivery order. Its products and orders are the same records exposed through the WooCommerce tools.
 
 ## Choose a starting point
 

@@ -123,7 +123,7 @@ uv run python -m tests.browser_acceptance
 
 `tests.live_order_journey` places five synthetic cash-on-delivery orders, then retrieves each through administrator and member chat and MCP Inspector. It checks order amounts, quantities, shipping, write approvals and cancellation, hidden member write tools, direct-call denial, and Activity attribution. It also exercises desktop and narrow layouts.
 
-Install the [pinned MCP Inspector](#external-client-verification) first. The selected deployment needs an active member's `demo-member.json` beside `development.json`, as created by `tests.acceptance`, and these published starter products: `HARBOR-NOTEBOOK-01`, `HARBOR-BOTTLE-01` and `HARBOR-TOTE-01`. Keep their standard prices and 0.5 kg weight. For a hosted test installation, set the [deployment URLs, credentials and evidence directory](#testing-a-public-deployment) before running:
+Install the [pinned MCP Inspector](#external-client-verification) first. The selected deployment needs an active member's `demo-member.json` beside `development.json`, as created by `tests.acceptance`, and these published starter products: `REEVE-NOTEBOOK-01`, `REEVE-BOTTLE-01` and `REEVE-TOTE-01`. Keep their standard prices and 0.5 kg weight. For a hosted test installation, set the [deployment URLs, credentials and evidence directory](#testing-a-public-deployment) before running:
 
 ```powershell
 uv run python -m tests.live_order_journey

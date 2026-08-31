@@ -41,11 +41,11 @@ from tests.deployed_config import (
 ROOT = Path(__file__).resolve().parents[1]
 BASE, STORE = console_url(), store_url()
 CASES = [
-    (1440, "KA", [("HARBOR-NOTEBOOK-01", 1)]),
-    (390, "KA", [("HARBOR-NOTEBOOK-01", 2)]),
-    (768, "AS", [("HARBOR-NOTEBOOK-01", 1)]),
-    (320, "KA", [("HARBOR-NOTEBOOK-01", 4)]),
-    (1440, "KA", [("HARBOR-BOTTLE-01", 1), ("HARBOR-TOTE-01", 1)]),
+    (1440, "KA", [("REEVE-NOTEBOOK-01", 1)]),
+    (390, "KA", [("REEVE-NOTEBOOK-01", 2)]),
+    (768, "AS", [("REEVE-NOTEBOOK-01", 1)]),
+    (320, "KA", [("REEVE-NOTEBOOK-01", 4)]),
+    (1440, "KA", [("REEVE-BOTTLE-01", 1), ("REEVE-TOTE-01", 1)]),
 ]
 
 

@@ -21,7 +21,7 @@ spec:
         - name: sync-packaged-wordpress
           image: {{ .Values.images.wordpress }}
           imagePullPolicy: {{ .Values.imagePullPolicy }}
-          command: [sh, /opt/harbor/sync-packaged.sh]
+          command: [sh, /opt/reeve/sync-packaged.sh]
           securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
           volumeMounts: [{name: wordpress, mountPath: /var/www/html}]
           resources: {requests: {cpu: 100m, memory: 64Mi}, limits: {cpu: 500m, memory: 192Mi}}
@@ -83,7 +83,7 @@ spec:
         - name: bootstrap
           image: {{ .Values.images.wordpress }}
           imagePullPolicy: {{ .Values.imagePullPolicy }}
-          command: [sh, /opt/harbor/bootstrap.sh]
+          command: [sh, /opt/reeve/bootstrap.sh]
           securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
           env:
             - {name: WORDPRESS_DB_HOST, value: "mariadb:3306"}
