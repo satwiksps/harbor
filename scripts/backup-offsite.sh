@@ -9,7 +9,7 @@ if [[ $EUID -ne 0 || $# -ne 0 ]]; then
   echo 'Usage: sudo REEVE_REPO=... REEVE_BACKUP_BUCKET=... REEVE_BACKUP_REGION=... bash scripts/backup-offsite.sh' >&2
   exit 2
 fi
-: "${REEVE_REPO:?Set REEVE_REPO to the Harbor checkout.}"
+: "${REEVE_REPO:?Set REEVE_REPO to the Reeve checkout.}"
 : "${REEVE_BACKUP_BUCKET:?Set REEVE_BACKUP_BUCKET.}"
 : "${REEVE_BACKUP_REGION:?Set REEVE_BACKUP_REGION.}"
 keep=${REEVE_BACKUP_KEEP_LOCAL:-7}

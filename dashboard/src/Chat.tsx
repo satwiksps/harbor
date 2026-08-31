@@ -339,7 +339,7 @@ export function Chat({
     <div className="chat-layout">
       <div className="chat-workspace">
         <div className="chat-heading">
-          <h1>Your Harbor assistant.</h1>
+          <h1>Your Reeve assistant.</h1>
           <button
             className="button secondary small"
             disabled={messages.length === 0 || busy || !!confirmation}
@@ -435,7 +435,7 @@ export function Chat({
                   <div className="message-body">
                     <div className="message-label">
                       {message.role === "assistant"
-                        ? "Harbor assistant"
+                        ? "Reeve assistant"
                         : user.name}
                       {message.role === "assistant" && (
                         <span>via your gateway</span>
@@ -597,7 +597,7 @@ export function Chat({
           )}
           <form className="composer" onSubmit={send}>
             <label className="sr-only" htmlFor="chat-message">
-              Message the Harbor assistant
+              Message the Reeve assistant
             </label>
             <textarea
               id="chat-message"

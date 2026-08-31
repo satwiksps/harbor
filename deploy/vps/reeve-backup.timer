@@ -1,5 +1,5 @@
 [Unit]
-Description=Nightly Harbor backup to S3
+Description=Nightly Reeve backup to S3
 
 [Timer]
 # 03:00 India Standard Time.

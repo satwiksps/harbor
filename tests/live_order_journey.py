@@ -165,7 +165,7 @@ class Journey:
         assert response.status == 200, f"{role} sign-in HTTP {response.status}"
         self.identities[role] = await response.json()
         assert self.identities[role]["user"]["role"] == role
-        await expect(page.get_by_label("Message the Harbor assistant")).to_be_enabled()
+        await expect(page.get_by_label("Message the Reeve assistant")).to_be_enabled()
 
     async def issue_key(self, role, cycle):
         self.stage = f"cycle {cycle['number']} {role} create key"
@@ -278,7 +278,7 @@ class Journey:
             await expect(page.locator("form.checkout")).to_be_visible()
             remote = cycle["state"] == "AS"
             for identifier, value in {
-                "billing_first_name": "Harbor",
+                "billing_first_name": "Reeve",
                 "billing_last_name": f"Test {self.report['run']} {cycle['number']}",
                 "billing_address_1": "12 Example Road",
                 "billing_city": "Guwahati" if remote else "Bengaluru",
@@ -385,7 +385,7 @@ class Journey:
             await page.goto(BASE + "/#chat")
             # Reload discards earlier in-memory conversations, not server sessions.
             await page.reload()
-        composer = page.get_by_label("Message the Harbor assistant")
+        composer = page.get_by_label("Message the Reeve assistant")
         await expect(composer).to_be_enabled(timeout=30000)
         await composer.fill(prompt)
         for attempt in range(3):

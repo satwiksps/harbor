@@ -40,7 +40,7 @@ async def main():
             await page.get_by_label("Password", exact=True).fill(credentials["admin_password"])
             await page.get_by_role("button", name="Sign in", exact=True).click()
             await page.locator(".main-shell").wait_for(timeout=45000)
-            composer = page.get_by_label("Message the Harbor assistant", exact=True)
+            composer = page.get_by_label("Message the Reeve assistant", exact=True)
             payloads = []
             mode = "failure"
 

@@ -475,7 +475,7 @@ async def test_external_example_reads_beyond_first_page_and_reports_model_budget
     assert requested == [None, "100"]
     assert list(catalog) == ["last_page_read"]
     assert len(ask_gateway.model_declarations(catalog)) == 1
-    with pytest.raises(ask_gateway.CatalogError, match="Harbor chat"):
+    with pytest.raises(ask_gateway.CatalogError, match="Reeve chat"):
         ask_gateway.model_declarations({str(i): entry(str(i)).tool for i in range(41)})
     with pytest.raises(ask_gateway.CatalogError, match="48 KiB"):
         ask_gateway.model_declarations(

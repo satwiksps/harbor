@@ -185,7 +185,7 @@ async def main():
             initial_scroll = await page.locator(".conversation").evaluate("node => node.scrollTop")
             assert initial_scroll == 0, f"Empty chat scrolled down by {initial_scroll}px"
             await page.screenshot(path=str(OUT / "chat-short-desktop.png"))
-            composer = page.get_by_label("Message the Harbor assistant", exact=True)
+            composer = page.get_by_label("Message the Reeve assistant", exact=True)
             await composer.fill("\n".join(["Check the store catalog."] * 30))
             await page.get_by_role("button", name="Send message", exact=True).click()
             await expect(page.get_by_role("heading", name="Review this action")).to_be_visible()
@@ -212,7 +212,7 @@ async def main():
                 await expect(store).to_be_visible()
                 await expect(store).to_have_attribute("href", "http://store.example.test")
                 report["checks"].append({"width": width, "accessible_name": "Open store"})
-                composer = page.get_by_label("Message the Harbor assistant", exact=True)
+                composer = page.get_by_label("Message the Reeve assistant", exact=True)
                 await check_contrast(page, ".composer textarea", width, "::placeholder")
                 await composer.fill("Prepare the fixture product.")
                 await page.get_by_role("button", name="Send message", exact=True).click()

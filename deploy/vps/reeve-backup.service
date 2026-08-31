@@ -1,5 +1,5 @@
 [Unit]
-Description=Harbor application backup to S3
+Description=Reeve application backup to S3
 Wants=network-online.target
 After=network-online.target k3s.service
 

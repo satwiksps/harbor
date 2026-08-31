@@ -87,7 +87,7 @@ async def main():
         await context.route("**/api/**", fixture)
         page = await context.new_page()
         page.on("pageerror", lambda error: errors.append(str(error)))
-        composer = page.get_by_label("Message the Harbor assistant", exact=True)
+        composer = page.get_by_label("Message the Reeve assistant", exact=True)
         send_button = page.get_by_role("button", name="Send message", exact=True)
         retry = page.get_by_role("button", name="Retry message", exact=True)
 

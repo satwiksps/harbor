@@ -282,7 +282,7 @@ def create_app(settings: Settings | None = None):
         db.engine.dispose()
 
     app = FastAPI(
-        title="Harbor API",
+        title="Reeve API",
         version="0.1.0",
         lifespan=lifespan,
         docs_url="/api/docs",

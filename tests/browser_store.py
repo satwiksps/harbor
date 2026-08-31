@@ -2,7 +2,7 @@
 
 Default: use isolated carts at desktop and mobile widths, validate checkout, and
 leave every cart empty. No products or orders are created. Requires the published
-Harbor bottle and notebook starter products with their standard shipping weights.
+Reeve bottle and notebook starter products with their standard shipping weights.
 
 Optional: ``uv run python -m tests.browser_store --checkout`` places exactly one
 synthetic cash-on-delivery order after the cart checks. Use only the demonstration
@@ -286,7 +286,7 @@ class StoreAudit:
             self.record("Invalid checkout exposes field errors without placing an order", width)
 
         for identifier, value in {
-            "billing_first_name": "Harbor",
+            "billing_first_name": "Reeve",
             "billing_last_name": "UI review",
             "billing_address_1": "12 Example Road",
             "billing_city": "Bengaluru",

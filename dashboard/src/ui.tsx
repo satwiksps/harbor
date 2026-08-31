@@ -363,7 +363,7 @@ export function Logo({ small = false }: { small?: boolean }) {
           strokeLinecap="round"
         />
       </svg>
-      <span>Harbor</span>
+      <span>Reeve</span>
     </span>
   );
 }

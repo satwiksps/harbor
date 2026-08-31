@@ -559,7 +559,7 @@ function AuthLayout({ children }: { children: React.ReactNode }) {
           </div>
         </div>
         <div className="auth-footnote">
-          Independent engineering project <span>Harbor</span>
+          Independent engineering project <span>Reeve</span>
         </div>
       </div>
       <main className="auth-form-side">
@@ -619,7 +619,7 @@ function Login({
         <p className="muted">
           {switchingAccount
             ? "Sign in with the account you want to use in this browser. Other open workspace tabs will use this account too."
-            : "Sign in to your Harbor workspace."}
+            : "Sign in to your Reeve workspace."}
         </p>
         {(error || initialError) && (
           <ErrorBox

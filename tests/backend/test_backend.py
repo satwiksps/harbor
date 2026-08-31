@@ -1003,14 +1003,14 @@ async def test_edit_server_only_resets_permissions_when_endpoint_changes(
 
         monkeypatch.setattr(app.state.gateway, "refresh", refresh)
         response = await http.patch(
-            f"/api/servers/{server_id}", json={"name": "Renamed Harbor", "url": url}
+            f"/api/servers/{server_id}", json={"name": "Renamed Reeve", "url": url}
         )
         assert response.status_code == 200
         assert refreshed == [server_id]
         endpoint_changed = url == "http://policies:8001/mcp"
         with app.state.db.session() as session:
             server = session.get(Upstream, server_id)
-            assert server.name == "Renamed Harbor"
+            assert server.name == "Renamed Reeve"
             assert server.url == (url or "http://woo:8001/mcp")
             assert server.tools == ([] if endpoint_changed else original_tools)
             assert server.permissions == ({} if endpoint_changed else {"list_orders": "read"})
