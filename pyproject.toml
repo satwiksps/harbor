@@ -17,6 +17,7 @@ dependencies = [
   "psycopg[binary]>=3.2,<4",
   "alembic>=1.16,<2",
   "argon2-cffi>=25,<26",
+  "cryptography>=50,<51",
   "google-genai==2.31.0",
   "kubernetes>=33,<36",
   "pydantic-settings>=2.10,<3",
