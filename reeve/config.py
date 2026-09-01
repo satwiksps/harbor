@@ -20,10 +20,6 @@ class Settings(BaseSettings):
     internal_gateway_url: str = "http://127.0.0.1:8000/mcp"
     allowed_origins: str = "http://reeve.localhost:8080"
     allowed_internal_hosts: str = ""
-    secret_backend: str = "kubernetes"
-    secret_file: str = ".secrets/upstreams.json"
-    upstream_credential_secret: str = "reeve-upstream-credentials"
-    pod_namespace: str = "reeve"
     bootstrap_servers_json: str = "[]"
     tool_timeout_seconds: float = 15
     discovery_timeout_seconds: float = 8

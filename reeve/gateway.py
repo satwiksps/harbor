@@ -21,14 +21,22 @@ from reeve.models import Audit, Upstream, now, uid
 from reeve.network import SafeTransport, validate_url
 from reeve.security import refresh_principal
 from reeve.tool_safety import SchemaBoundary, redact_credential, target_hash
+from reeve.vault import VaultError
 
 logger = logging.getLogger(__name__)
+UNREADABLE_CREDENTIAL = (
+    "The saved credential cannot be read with the current secret key. Enter it again."
+)
 
 
 def tool_alias(slug: str, original: str) -> str:
     readable = re.sub(r"[^A-Za-z0-9_]", "_", original)[:24]
     suffix = hashlib.sha256(original.encode()).hexdigest()[:8]
     return f"{slug[:24]}__{readable}_{suffix}"
+
+
+def credential_owner(upstream_id: str) -> str:
+    return f"connection:{upstream_id}"
 
 
 def allowed(principal, upstream, original: str) -> bool:
@@ -58,10 +66,9 @@ class UpstreamClient(Client):
 
 
 class Gateway:
-    def __init__(self, db, settings, credentials):
-        self.db, self.settings, self.credentials = db, settings, credentials
+    def __init__(self, db, settings, vault):
+        self.db, self.settings, self.vault = db, settings, vault
         self.refresh_slots = asyncio.Semaphore(4)
-        self.registry_lock = asyncio.Lock()
         self.call_slots = {}
         self.refresh_locks = {}
         self.schema_checks = SchemaBoundary()
@@ -94,15 +101,15 @@ class Gateway:
 
     @asynccontextmanager
     async def connect(self, upstream):
-        async with self.registry_lock:
-            # A Secret update and its database revision form one application mutation.
-            # Never mix a newly written credential with the previous registry snapshot.
-            with self.db.session() as session:
-                current = session.get(Upstream, upstream.id)
-                if not current or not current.enabled or current.revision != upstream.revision:
-                    raise ValueError("Connection changed before credential retrieval")
-            validate_url(upstream.url, self.settings.internal_hosts)
-            credential = await self.credentials.get(upstream.credential_key)
+        # The URL, revision and credential come from one row, so a call can never pair
+        # a new credential with the endpoint it replaced.
+        with self.db.session() as session:
+            current = session.get(Upstream, upstream.id)
+            if not current or not current.enabled or current.revision != upstream.revision:
+                raise ValueError("Connection changed before the call could start")
+            sealed = current.credential
+        validate_url(upstream.url, self.settings.internal_hosts)
+        credential = self.vault.open(sealed, credential_owner(upstream.id)) if sealed else None
         headers = {}
         if upstream.auth_type != "none":
             if not credential:
@@ -313,6 +320,9 @@ class Gateway:
         except asyncio.CancelledError:
             outcome, error = "cancelled", failure("Client disconnected or request was cancelled.")
             raise
+        except VaultError:
+            error = UNREADABLE_CREDENTIAL
+            return tool_error(error)
         except Exception as exc:
             # Exception messages can contain URLs, headers or response data. Do not persist them.
             error = failure(
@@ -364,10 +374,14 @@ class Gateway:
                             raise ValueError("Upstream catalog is too large")
             except TimeoutError:
                 error = "Discovery timed out"
+            except VaultError:
+                error = UNREADABLE_CREDENTIAL
             except Exception as exc:
                 error = f"Discovery failed ({type(exc).__name__}); verify endpoint, credentials and protocol"
             with self.db.session() as session:
-                current = session.get(Upstream, server_id)
+                current = session.scalar(
+                    select(Upstream).where(Upstream.id == server_id).with_for_update()
+                )
                 if not current or not current.enabled or current.revision != revision:
                     return
                 current.last_checked_at = now()

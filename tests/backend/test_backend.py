@@ -4,6 +4,7 @@ import secrets
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import httpx2
 import pytest
@@ -13,7 +14,7 @@ from sqlalchemy import select
 
 from reeve.app import create_app
 from reeve.config import Settings
-from reeve.gateway import tool_alias
+from reeve.gateway import credential_owner, tool_alias
 from reeve.models import (
     ApiKey,
     Audit,
@@ -28,6 +29,7 @@ from reeve.models import (
 from reeve.network import SafeNetworkBackend, validate_header, validate_url
 from reeve.security import authenticate, delegate, digest
 from reeve.tool_safety import schema_validator, target_hash
+from reeve.vault import Vault
 
 
 @pytest.fixture
@@ -41,8 +43,6 @@ async def environment(tmp_path, request):
         ),
         testing=True,
         session_secret=secrets.token_urlsafe(48),
-        secret_backend="file",
-        secret_file=str(tmp_path / "credentials.json"),
         bootstrap_admin_email="admin@example.test",
         bootstrap_admin_password=password,
         gateway_url="http://testserver/mcp",
@@ -1128,8 +1128,6 @@ async def test_deleted_bootstrap_servers_stay_deleted_after_fresh_start(tmp_path
         database_url=f"sqlite:///{tmp_path / 'persistent.db'}",
         testing=True,
         session_secret=secrets.token_urlsafe(48),
-        secret_backend="file",
-        secret_file=str(tmp_path / "credentials.json"),
         bootstrap_admin_email="admin@example.test",
         bootstrap_admin_password=secrets.token_urlsafe(24),
         allowed_internal_hosts="woo,policies,shipping",
@@ -1197,8 +1195,6 @@ async def test_upgrade_marks_existing_installation_initialized_without_reseeding
         Settings(
             database_url=url,
             session_secret=secrets.token_urlsafe(48),
-            secret_backend="file",
-            secret_file=str(tmp_path / "credentials.json"),
             allowed_internal_hosts="woo",
             bootstrap_servers_json='[{"name":"Woo","slug":"woo","url":"http://woo:8001/mcp"}]',
         )
@@ -1258,213 +1254,92 @@ async def test_dns_rebinding_is_blocked_at_connect(monkeypatch):
     assert connections == ["8.8.8.8"]
 
 
-async def test_named_secret_storage_only(environment):
-    app, _ = environment
+async def test_credential_is_encrypted_at_rest_and_never_returned(environment, monkeypatch):
+    app, http = environment
+    monkeypatch.setattr(app.state.gateway, "refresh", AsyncMock())
     token = secrets.token_urlsafe(32)
-    await app.state.credentials.put("woo", token)
-    assert await app.state.credentials.get("woo") == token
-    await app.state.credentials.put("woo", None)
-    assert await app.state.credentials.get("woo") is None
+    created = await http.post(
+        "/api/servers",
+        json={
+            "name": "Woo",
+            "slug": "woo",
+            "url": "http://woo:8001/mcp",
+            "auth_type": "bearer",
+            "credential": token,
+        },
+    )
+    assert created.status_code == 201
+    assert created.json()["has_credential"] and token not in created.text
+    assert token not in (await http.get("/api/servers")).text
+    server_id = created.json()["id"]
+    with app.state.db.session() as session:
+        sealed = session.get(Upstream, server_id).credential
+    assert token not in sealed
+    assert app.state.vault.open(sealed, credential_owner(server_id)) == token
+    cleared = await http.patch(
+        f"/api/servers/{server_id}", json={"clear_credential": True, "auth_type": "none"}
+    )
+    assert not cleared.json()["has_credential"]
+    with app.state.db.session() as session:
+        assert session.get(Upstream, server_id).credential is None
 
 
-async def test_concurrent_delete_and_edit_do_not_leave_orphaned_credential(
-    environment, monkeypatch
+async def test_duplicate_connection_saves_no_credential(environment):
+    app, http = environment
+    seed_upstream(app)
+    response = await http.post(
+        "/api/servers",
+        json={
+            "name": "Woo",
+            "slug": "woo",
+            "url": "http://woo:8001/mcp",
+            "auth_type": "bearer",
+            "credential": "synthetic-private-credential",
+        },
+    )
+    assert response.status_code == 409
+    assert "synthetic-private-credential" not in response.text
+    with app.state.db.session() as session:
+        assert [row.credential for row in session.scalars(select(Upstream))] == [None]
+
+
+@pytest.mark.parametrize("operation", ["credential", "url", "remove"])
+async def test_waiting_call_never_uses_a_replaced_connection(
+    environment, monkeypatch, operation
 ):
     app, http = environment
+    monkeypatch.setattr(app.state.gateway, "refresh", AsyncMock())
     upstream_id = seed_upstream(app)
-    with app.state.db.session() as session:
-        row = session.get(Upstream, upstream_id)
-        row.auth_type, row.credential_key = "bearer", "upstream-secret"
-    secret_data = {"upstream-secret": "old synthetic credential"}
-    secret_lock = asyncio.Lock()
-    deleting, release = asyncio.Event(), asyncio.Event()
-
-    async def put(key, value):
-        async with secret_lock:
-            if value is None:
-                deleting.set()
-                await release.wait()
-                secret_data.pop(key, None)
-            else:
-                secret_data[key] = value
-
-    async def refresh(server_id):
-        pass
-
-    monkeypatch.setattr(app.state.credentials, "put", put)
-    monkeypatch.setattr(app.state.gateway, "refresh", refresh)
-    deletion = asyncio.create_task(http.delete(f"/api/servers/{upstream_id}"))
-    await asyncio.wait_for(deleting.wait(), 2)
-    editing = asyncio.create_task(
-        http.patch(f"/api/servers/{upstream_id}", json={"credential": "new synthetic credential"})
-    )
-    await asyncio.sleep(0)
-    release.set()
-    removed, edited = await asyncio.gather(deletion, editing)
-    assert removed.status_code == 200
-    assert edited.status_code == 404
-    assert secret_data == {}
-    with app.state.db.session() as session:
-        assert session.get(Upstream, upstream_id) is None
-
-
-async def test_credential_snapshot_waits_for_secret_write_and_registry_revision(
-    environment, monkeypatch
-):
-    app, http = environment
-    upstream_id = seed_upstream(app)
-    with app.state.db.session() as session:
-        row = session.get(Upstream, upstream_id)
-        row.auth_type, row.credential_key = "bearer", "tenant"
-    upstream, _ = app.state.gateway.lookup(tool_alias("woo", "list_orders"))
-    applied, release = asyncio.Event(), asyncio.Event()
-    reads = []
-
-    async def put(key, value):
-        applied.set()  # The Kubernetes write applied, but its response has not returned.
-        await release.wait()
-
-    async def get(key):
-        reads.append(key)
-        raise AssertionError("A stale registry snapshot must never read the new credential")
-
-    async def refresh(server_id):
-        pass
-
-    monkeypatch.setattr(app.state.credentials, "put", put)
-    monkeypatch.setattr(app.state.credentials, "get", get)
-    monkeypatch.setattr(app.state.gateway, "refresh", refresh)
-    editing = asyncio.create_task(
-        http.patch(f"/api/servers/{upstream_id}", json={"credential": "synthetic-new-tenant"})
-    )
-    await asyncio.wait_for(applied.wait(), 2)
-
-    async def connect():
-        async with app.state.gateway.connect(upstream):
-            raise AssertionError("The old target must not connect after credential rotation")
-
-    connecting = asyncio.create_task(connect())
-    await asyncio.sleep(0)
-    assert not connecting.done() and reads == []
-    release.set()
-    changed, denied = await asyncio.gather(editing, connecting, return_exceptions=True)
-    assert changed.status_code == 200
-    assert isinstance(denied, ValueError) and reads == []
-
-
-@pytest.mark.parametrize("outcome", ["lost_response", "cancelled"])
-async def test_uncertain_credential_update_stays_disabled(environment, monkeypatch, outcome):
-    app, http = environment
-    upstream_id = seed_upstream(app)
-    with app.state.db.session() as session:
-        row = session.get(Upstream, upstream_id)
-        row.auth_type, row.credential_key = "bearer", "tenant"
-    upstream, tool = app.state.gateway.lookup(tool_alias("woo", "list_orders"))
-    original_target = target_hash(upstream, tool)
-    applied = asyncio.Event()
-
-    async def put(key, value):
-        applied.set()
-        if outcome == "lost_response":
-            raise TimeoutError("The remote write may already have applied")
-        await asyncio.Event().wait()
-
-    monkeypatch.setattr(app.state.credentials, "put", put)
-    editing = asyncio.create_task(
-        http.patch(f"/api/servers/{upstream_id}", json={"credential": "synthetic-new-tenant"})
-    )
-    await asyncio.wait_for(applied.wait(), 2)
-    if outcome == "cancelled":
-        editing.cancel()
-        await asyncio.gather(editing, return_exceptions=True)
+    waiting, _ = app.state.gateway.lookup(tool_alias("woo", "list_orders"))
+    if operation == "remove":
+        assert (await http.delete(f"/api/servers/{upstream_id}")).status_code == 200
     else:
-        assert (await editing).status_code == 503
-    upstream, tool = app.state.gateway.lookup(tool_alias("woo", "list_orders"))
-    assert not upstream.enabled and upstream.status == "Disabled"
-    assert target_hash(upstream, tool) != original_target
-    assert "incomplete" in upstream.last_error
-    assert not app.state.gateway.registry_lock.locked()
+        change = {
+            "credential": {"credential": "synthetic-new-tenant", "auth_type": "bearer"},
+            "url": {"url": "http://policies:8001/mcp"},
+        }[operation]
+        edited = await http.patch(f"/api/servers/{upstream_id}", json=change)
+        assert edited.status_code == 200
+    with pytest.raises(ValueError, match="Connection changed"):
+        async with app.state.gateway.connect(waiting):
+            raise AssertionError("A call prepared for the old connection must not connect")
 
 
-@pytest.mark.parametrize("worker_outcome", ["conflict_retry", "failure"])
-async def test_cancelled_kubernetes_worker_finishes_before_a_later_credential_edit(
-    environment, monkeypatch, worker_outcome
-):
-    import base64
-    import threading
-
-    from kubernetes.client.exceptions import ApiException
-
+async def test_credential_from_another_secret_key_is_reported_and_not_sent(environment):
     app, http = environment
     upstream_id = seed_upstream(app)
     with app.state.db.session() as session:
         row = session.get(Upstream, upstream_id)
-        row.auth_type, row.credential_key = "bearer", "tenant"
-    app.state.settings.secret_backend = "kubernetes"
-    loop = asyncio.get_running_loop()
-    started, release = asyncio.Event(), threading.Event()
-    writes, data = [], {}
-
-    class SecretAPI:
-        def read_namespaced_secret(self, *args, **kwargs):
-            assert kwargs["_request_timeout"] == 5
-            return SimpleNamespace(data=data.copy(), metadata=SimpleNamespace(resource_version="1"))
-
-        def patch_namespaced_secret(self, name, namespace, body, **kwargs):
-            assert kwargs["_request_timeout"] == 5
-            value = base64.b64decode(body["data"]["tenant"]).decode()
-            writes.append(value)
-            if len(writes) == 1:
-                loop.call_soon_threadsafe(started.set)
-                if not release.wait(timeout=5):
-                    raise TimeoutError("Test worker was not released")
-                raise ApiException(status=409 if worker_outcome == "conflict_retry" else 500)
-            data.update(body["data"])
-
-    app.state.credentials.api = SecretAPI()
-
-    async def refresh(server_id):
-        pass
-
-    monkeypatch.setattr(app.state.gateway, "refresh", refresh)
-    first = asyncio.create_task(
-        http.patch(f"/api/servers/{upstream_id}", json={"credential": "synthetic-first"})
-    )
-    second = None
-    try:
-        await asyncio.wait_for(started.wait(), 2)
-        first.cancel()
-        await asyncio.sleep(0)
-        first.cancel()  # Repeated cancellation must not release the worker's locks.
-        await asyncio.sleep(0)
-        assert not first.done()
-        assert app.state.credentials.lock.locked()
-        assert app.state.gateway.registry_lock.locked()
-        second = asyncio.create_task(
-            http.patch(
-                f"/api/servers/{upstream_id}",
-                json={"credential": "synthetic-latest", "enabled": True},
-            )
+        row.auth_type = "bearer"
+        row.credential = Vault("a-different-installation-secret-key").seal(
+            "synthetic-token", credential_owner(upstream_id)
         )
-        with pytest.raises(TimeoutError):
-            await asyncio.wait_for(asyncio.shield(second), 0.05)
-        assert writes == ["synthetic-first"]
-        with app.state.db.session() as session:
-            assert not session.get(Upstream, upstream_id).enabled
-    finally:
-        release.set()
-        results = await asyncio.wait_for(
-            asyncio.gather(first, *([second] if second else []), return_exceptions=True), 3
-        )
-    assert isinstance(results[0], asyncio.CancelledError)
-    assert results[1].status_code == 200
-    expected = ["synthetic-first"] * (2 if worker_outcome == "conflict_retry" else 1)
-    assert writes == [*expected, "synthetic-latest"]
-    assert await app.state.credentials.get("tenant") == "synthetic-latest"
-    assert not app.state.credentials.lock.locked()
-    assert not app.state.gateway.registry_lock.locked()
-    with app.state.db.session() as session:
-        assert session.get(Upstream, upstream_id).enabled
+    key = (await http.post("/api/keys", json={"name": "Client"})).json()["key"]
+    principal = authenticate(app.state.db, app.state.settings, bearer=key)
+    result = await app.state.gateway.execute(principal, tool_alias("woo", "list_orders"), {})
+    assert result.is_error and "Enter it again" in result.content[0].text
+    refreshed = (await http.post(f"/api/servers/{upstream_id}/refresh")).json()
+    assert refreshed["status"] == "Unreachable" and "Enter it again" in refreshed["last_error"]
 
 
 async def test_blank_names_are_rejected_before_mutations(environment):
@@ -1516,7 +1391,6 @@ async def test_real_network_transport_and_upstream_sdk(environment):
     app, http = environment
     credential = secrets.token_urlsafe(32)
     app.state.settings.internal_hosts.add("127.0.0.1")
-    await app.state.credentials.put("policies", credential)
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
     port = sock.getsockname()[1]
@@ -1532,11 +1406,14 @@ async def test_real_network_transport_and_upstream_sdk(environment):
                 await asyncio.sleep(0.01)
         with app.state.db.session() as session:
             upstream = Upstream(
+                id="policies-connection",
                 name="Policies",
                 slug="policies",
                 url=f"http://127.0.0.1:{port}/mcp",
                 auth_type="bearer",
-                credential_key="policies",
+                credential=app.state.vault.seal(
+                    credential, credential_owner("policies-connection")
+                ),
                 permissions={"get_policy": "read", "search": "read"},
             )
             session.add(upstream)

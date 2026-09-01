@@ -15,9 +15,8 @@ from starlette.requests import Request as StarletteRequest
 
 from reeve.chat import ChatAgent
 from reeve.config import Settings
-from reeve.credentials import CredentialStore
 from reeve.db import Database
-from reeve.gateway import Gateway
+from reeve.gateway import Gateway, credential_owner
 from reeve.models import (
     ApiKey,
     Audit,
@@ -54,6 +53,7 @@ from reeve.security import (
     random_token,
     refresh_principal,
 )
+from reeve.vault import Vault
 
 COOKIE = "reeve_session"
 logger = logging.getLogger(__name__)
@@ -87,7 +87,7 @@ def public_server(server):
         "status": server.status if server.enabled else "Disabled",
         "auth_type": server.auth_type,
         "header_name": server.header_name,
-        "has_credential": bool(server.credential_key),
+        "has_credential": bool(server.credential),
         "last_error": server.last_error,
         "last_checked_at": iso(server.last_checked_at),
         "tools": [
@@ -227,8 +227,8 @@ class BoundaryMiddleware:
 def create_app(settings: Settings | None = None):
     settings = settings or Settings()
     db = Database(settings.database_url)
-    credentials = CredentialStore(settings)
-    gateway = Gateway(db, settings, credentials)
+    vault = Vault(settings.session_secret)
+    gateway = Gateway(db, settings, vault)
     agent = ChatAgent(settings, db, gateway)
     limiter = RateLimiter()
 
@@ -258,13 +258,17 @@ def create_app(settings: Settings | None = None):
                         if session.scalar(select(Upstream).where(Upstream.slug == server["slug"])):
                             continue
                         validate_url(server["url"], settings.internal_hosts)
+                        server_id, credential = uid(), server.get("credential")
                         session.add(
                             Upstream(
+                                id=server_id,
                                 name=server["name"],
                                 slug=server["slug"],
                                 url=server["url"],
-                                auth_type="bearer" if server.get("credential_key") else "none",
-                                credential_key=server.get("credential_key"),
+                                auth_type="bearer" if credential else "none",
+                                credential=vault.seal(credential, credential_owner(server_id))
+                                if credential
+                                else None,
                                 permissions={name: "read" for name in server.get("read_tools", [])},
                             )
                         )
@@ -290,7 +294,7 @@ def create_app(settings: Settings | None = None):
         redoc_url=None,
     )
     app.state.db, app.state.gateway, app.state.settings = db, gateway, settings
-    app.state.credentials, app.state.agent = credentials, agent
+    app.state.vault, app.state.agent = vault, agent
     app.add_middleware(BoundaryMiddleware, db=db, settings=settings, limiter=limiter)
 
     @app.exception_handler(IntegrityError)
@@ -333,21 +337,16 @@ def create_app(settings: Settings | None = None):
             raise HTTPException(404, "Server not found")
         return server
 
-    async def discard_unregistered_credential(key):
-        # The remote write may have committed before a disconnect or cancellation.
-        # Finish its compensating delete before releasing the registry mutation lock.
-        worker = asyncio.create_task(credentials.put(key, None))
-        cancelled = False
-        while not worker.done():
-            try:
-                await asyncio.shield(worker)
-            except asyncio.CancelledError:
-                cancelled = True
-            except Exception:
-                break
-        worker.result()
-        if cancelled:
-            raise asyncio.CancelledError
+    def lock_server(session, server_id, principal):
+        """Serialize edits to one connection, including edits made by another process."""
+        server = session.scalar(
+            select(Upstream).where(Upstream.id == server_id).with_for_update()
+        )
+        # The row lock may have waited behind another administrator's change.
+        admin(refresh_principal(db, principal))
+        if not server:
+            raise HTTPException(404, "Server not found")
+        return server
 
     def validate_server(url, auth_type, header_name):
         try:
@@ -356,6 +355,11 @@ def create_app(settings: Settings | None = None):
                 validate_header(header_name)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
+
+    def seal_credential(server_id, credential):
+        if "\r" in credential or "\n" in credential:
+            raise HTTPException(422, "Credential must fit in one HTTP header")
+        return vault.seal(credential, credential_owner(server_id))
 
     def start_session(session, user, request, response):
         # Account changes replace this browser's authority in the same transaction.
@@ -588,141 +592,62 @@ def create_app(settings: Settings | None = None):
 
     @app.post("/api/servers", status_code=201)
     async def add_server(body: ServerBody, principal=Depends(admin)):
-        async with gateway.registry_lock:
-            admin(refresh_principal(db, principal))
-            validate_server(body.url, body.auth_type, body.header_name)
-            if body.auth_type != "none" and not body.credential:
-                raise HTTPException(422, "A credential is required for authenticated servers")
-            if body.credential and ("\r" in body.credential or "\n" in body.credential):
-                raise HTTPException(422, "Credential must fit in one HTTP header")
-            server_id = uid()
-            credential_key = f"upstream-{server_id}" if body.credential else None
-            database_attempted = False
-            try:
-                if credential_key:
-                    try:
-                        await credentials.put(credential_key, body.credential)
-                    except Exception:
-                        raise HTTPException(
-                            503, "Cannot update the upstream credential Secret"
-                        ) from None
-                database_attempted = True
-                with db.session() as session:
-                    server = Upstream(
-                        id=server_id,
-                        name=body.name,
-                        slug=body.slug,
-                        url=body.url,
-                        auth_type=body.auth_type,
-                        header_name=body.header_name,
-                        credential_key=credential_key,
-                        enabled=body.enabled,
-                    )
-                    session.add(server)
-                    session.flush()
-            except (Exception, asyncio.CancelledError):
-                if database_attempted:
-                    # A failed commit response does not prove the commit failed.
-                    # Never remove a credential that a saved connection may use.
-                    try:
-                        with db.session() as session:
-                            saved = session.get(Upstream, server_id) is not None
-                    except SQLAlchemyError:
-                        logger.warning("Connection save status is unknown; credential retained")
-                        raise HTTPException(
-                            503, "Connection save could not be confirmed. Refresh connections before retrying."
-                        ) from None
-                    if saved:
-                        raise HTTPException(
-                            503, "Connection was saved, but its response failed. Refresh connections before retrying."
-                        ) from None
-                if credential_key:
-                    try:
-                        await discard_unregistered_credential(credential_key)
-                    except Exception:
-                        logger.warning("Unused upstream credential cleanup was not confirmed")
-                        raise HTTPException(
-                            503, "Connection was not saved; credential cleanup could not be confirmed."
-                        ) from None
-                raise
+        validate_server(body.url, body.auth_type, body.header_name)
+        if body.auth_type != "none" and not body.credential:
+            raise HTTPException(422, "A credential is required for authenticated servers")
+        server_id = uid()
+        with db.session() as session:
+            session.add(
+                Upstream(
+                    id=server_id,
+                    name=body.name,
+                    slug=body.slug,
+                    url=body.url,
+                    auth_type=body.auth_type,
+                    header_name=body.header_name,
+                    credential=seal_credential(server_id, body.credential)
+                    if body.credential
+                    else None,
+                    enabled=body.enabled,
+                )
+            )
         await gateway.refresh(server_id)
         with db.session() as session:
             return public_server(require_server(session, server_id))
 
     @app.patch("/api/servers/{server_id}")
     async def edit_server(server_id: str, body: ServerUpdate, principal=Depends(admin)):
-        async with gateway.registry_lock:
-            admin(refresh_principal(db, principal))
-            with db.session() as session:
-                server = require_server(session, server_id)
-            values = body.model_dump(exclude_unset=True)
-            effective_url = values.get("url") or server.url
+        values = body.model_dump(exclude_unset=True)
+        with db.session() as session:
+            server = lock_server(session, server_id, principal)
+            url = values.get("url") or server.url
             validate_server(
-                effective_url,
+                url,
                 values.get("auth_type") or server.auth_type,
                 values.get("header_name", server.header_name),
             )
-            credential_key = server.credential_key
-            if body.credential and ("\r" in body.credential or "\n" in body.credential):
-                raise HTTPException(422, "Credential must fit in one HTTP header")
-            credential_change = bool(body.credential or (body.clear_credential and credential_key))
-            if credential_change:
-                # A remote Secret write can succeed even when its response is lost.
-                # Fail closed until both stores agree, including request cancellation.
-                with db.session() as session:
-                    changing = require_server(session, server_id)
-                    changing.enabled, changing.status = False, "Disabled"
-                    changing.revision += 1
-                    changing.last_error = "Credential update is incomplete. Re-enter the credential and enable the connection."
-            try:
-                if body.clear_credential and credential_key:
-                    await credentials.put(credential_key, None)
-                    credential_key = None
-                elif body.credential:
-                    credential_key = credential_key or f"upstream-{server_id}"
-                    await credentials.put(credential_key, body.credential)
-            except Exception:
-                raise HTTPException(
-                    503,
-                    "Credential update was not confirmed. Connection remains disabled; re-enter the credential and enable it.",
-                ) from None
-            with db.session() as session:
-                current_server = require_server(session, server_id)
-                for field in ("name", "url", "auth_type", "header_name", "enabled"):
-                    if field in values and (values[field] is not None or field == "header_name"):
-                        setattr(current_server, field, values[field])
-                if credential_change and values.get("enabled") is None:
-                    current_server.enabled = server.enabled
-                current_server.credential_key = credential_key
-                current_server.revision += 1
-                if effective_url != server.url:
-                    # An endpoint change is a new trust decision. Do not inherit read permissions.
-                    current_server.tools, current_server.permissions = [], {}
-                if not current_server.enabled:
-                    current_server.status, current_server.last_error = "Disabled", None
+            if url != server.url:
+                # An endpoint change is a new trust decision. Do not inherit read permissions.
+                server.tools, server.permissions = [], {}
+            for field in ("name", "url", "auth_type", "header_name", "enabled"):
+                if field in values and (values[field] is not None or field == "header_name"):
+                    setattr(server, field, values[field])
+            if body.clear_credential:
+                server.credential = None
+            elif body.credential:
+                server.credential = seal_credential(server_id, body.credential)
+            server.revision += 1
+            if not server.enabled:
+                server.status, server.last_error = "Disabled", None
         await gateway.refresh(server_id)
         with db.session() as session:
             return public_server(require_server(session, server_id))
 
     @app.delete("/api/servers/{server_id}")
     async def remove_server(server_id: str, principal=Depends(admin)):
-        async with gateway.registry_lock:
-            admin(refresh_principal(db, principal))
-            with db.session() as session:
-                server = require_server(session, server_id)
-                server.enabled, server.status = False, "Disabled"
-                server.revision += 1
-                credential_key = server.credential_key
-            if credential_key:
-                try:
-                    await credentials.put(credential_key, None)
-                except Exception:
-                    raise HTTPException(
-                        503, "Server disabled, but credential deletion failed. Retry deletion."
-                    ) from None
-            with db.session() as session:
-                session.delete(require_server(session, server_id))
-            return {"status": "removed"}
+        with db.session() as session:
+            session.delete(lock_server(session, server_id, principal))
+        return {"status": "removed"}
 
     @app.post("/api/servers/{server_id}/refresh")
     async def refresh_server(server_id: str, principal=Depends(admin)):
@@ -734,17 +659,13 @@ def create_app(settings: Settings | None = None):
 
     @app.patch("/api/servers/{server_id}/tools/permissions")
     async def tool_permissions(server_id: str, body: PermissionUpdate, principal=Depends(admin)):
-        async with gateway.registry_lock:
-            admin(refresh_principal(db, principal))
-            with db.session() as session:
-                server = require_server(session, server_id)
-                names = {tool["name"] for tool in server.tools}
-                if not set(body.permissions).issubset(names):
-                    raise HTTPException(
-                        422, "Permissions can only name tools in the current catalog"
-                    )
-                server.permissions = {**server.permissions, **body.permissions}
-                return public_server(server)
+        with db.session() as session:
+            server = lock_server(session, server_id, principal)
+            names = {tool["name"] for tool in server.tools}
+            if not set(body.permissions).issubset(names):
+                raise HTTPException(422, "Permissions can only name tools in the current catalog")
+            server.permissions = {**server.permissions, **body.permissions}
+            return public_server(server)
 
     @app.get("/api/audit/summary")
     def activity_summary(

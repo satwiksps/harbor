@@ -74,7 +74,8 @@ class Upstream(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     auth_type: Mapped[str] = mapped_column(String(16), default="none")
     header_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    credential_key: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # Sealed by reeve.vault and bound to this row's ID. Never holds plain text.
+    credential: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="Unreachable")
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     last_checked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

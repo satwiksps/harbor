@@ -47,8 +47,6 @@ async def postgres_app(tmp_path):
         database_url=scoped.render_as_string(hide_password=False),
         testing=True,
         session_secret=secrets.token_urlsafe(48),
-        secret_backend="file",
-        secret_file=str(tmp_path / "credentials.json"),
         bootstrap_admin_email="admin@example.test",
         bootstrap_admin_password=secrets.token_urlsafe(24),
         allowed_origins="http://testserver",
@@ -235,3 +233,45 @@ async def test_concurrent_confirmation_approval_dispatches_one_write(postgres_ap
     assert successful["tool_calls"][0]["is_error"] is False
     with app.state.db.session() as session:
         assert session.get(Confirmation, confirmation_id).used_at is not None
+
+
+async def test_concurrent_permission_edits_keep_both_changes(postgres_app):
+    app = postgres_app
+    token = secrets.token_urlsafe(32)
+    with app.state.db.session() as session:
+        admin = session.scalar(select(User))
+        login = LoginSession(
+            token_hash=digest(token), user_id=admin.id, expires_at=now() + timedelta(hours=1)
+        )
+        upstream = Upstream(
+            name="Woo",
+            slug="woo",
+            url="http://fixture-upstream:8001/mcp",
+            tools=[{"name": name, "inputSchema": {"type": "object"}} for name in ("one", "two")],
+        )
+        session.add_all([login, upstream])
+        session.flush()
+        headers = {"X-CSRF-Token": csrf(app.state.settings.session_secret, login.id)}
+        path = f"/api/servers/{upstream.id}/tools/permissions"
+        upstream_id = upstream.id
+
+    def allow(tool):
+        async def perform():
+            async with httpx2.AsyncClient(
+                transport=httpx2.ASGITransport(app=app),
+                base_url="http://testserver",
+                headers=headers,
+                cookies={"reeve_session": token},
+            ) as client:
+                return await client.patch(path, json={"permissions": {tool: "read"}})
+
+        return asyncio.run(perform())
+
+    with simultaneous_row_locks(app, "upstreams") as arrivals:
+        responses = await asyncio.wait_for(
+            asyncio.gather(asyncio.to_thread(allow, "one"), asyncio.to_thread(allow, "two")), 25
+        )
+    assert len(arrivals) == 2
+    assert [response.status_code for response in responses] == [200, 200]
+    with app.state.db.session() as session:
+        assert session.get(Upstream, upstream_id).permissions == {"one": "read", "two": "read"}
