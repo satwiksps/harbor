@@ -204,6 +204,6 @@ Publish only `.runtime/docs-site`, never the repository root, `.runtime` or the 
 
 ## Continuous integration
 
-CI checks locked dependencies, Python tests, disposable PostgreSQL cases, credential and recovery guards, the dashboard build, and the fixture-based browser suites. Separate jobs validate the documentation, lint/render Helm and build all three application images. Container checks cover authentication memory limits and preservation of store data during theme migration.
+CI checks locked dependencies, Python tests, disposable PostgreSQL cases, credential and recovery guards, the dashboard build, and the fixture-based browser suites. Separate jobs validate the documentation, lint/render Helm and build all three application images. A container check covers authentication memory limits. CodeQL scans the Python, TypeScript and workflow code.
 
 CI does not provision a cluster or exercise a live Gemini request. Run the relevant deployed checks for changes to networking, credentials, migrations or cross-service behavior. Keep credentials, customer data and raw runtime reports outside commits.
