@@ -41,6 +41,9 @@
 
 <p align="center"><sub>Login details for the hosted console are available on request.</sub></p>
 
+> [!NOTE]
+> Reeve was developed as Harbor and is being rebuilt into something any store team can install. The hosted console and store still run the last Harbor release. See the [roadmap](ROADMAP.md) for what is coming before 1.0 and the [changelog](CHANGELOG.md) for what has landed.
+
 ## Run locally
 
 Clone this repository, then open PowerShell at its root. [Prerequisites](https://docs.harbor.satwiksps.site/getting-started/#prerequisites): PowerShell 7, Docker Desktop with Linux containers and 8 GB allocated, Git, kubectl, Python 3.12 and uv.
@@ -120,3 +123,7 @@ The [deployment tradeoff](https://docs.harbor.satwiksps.site/system-design/#loca
 | Security hardening | [SSRF protection and NetworkPolicies](https://docs.harbor.satwiksps.site/threat-model/#registered-servers-and-network-access), [restricted RBAC and encrypted Secrets](https://docs.harbor.satwiksps.site/threat-model/#secrets-and-audit-data), [non-root containers](deploy/chart/templates/) |
 | Observability | [Per-server counts, failure rate, p50/p95 latency and attributed errors](https://docs.harbor.satwiksps.site/user-guide/#read-activity-and-recover-from-errors) |
 | Upgrade and rollback | [Application release checks](https://docs.harbor.satwiksps.site/operations/#test-an-application-upgrade-and-rollback); [data restoration is separate](https://docs.harbor.satwiksps.site/operations/#restore-data) |
+
+## Contributing
+
+Start with the [contributing guide](CONTRIBUTING.md). Report security problems [privately](SECURITY.md). Reeve is released under the [Apache License 2.0](LICENSE).
