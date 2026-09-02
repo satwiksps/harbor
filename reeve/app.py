@@ -236,7 +236,9 @@ def create_app(settings: Settings | None = None):
     async def lifespan(application):
         if len(settings.session_secret) < 32:
             raise RuntimeError("SESSION_SECRET must contain at least 32 random characters")
-        db.migrate(settings.testing)
+        # Off the event loop, so a stop signal still works while waiting.
+        await run_in_threadpool(db.wait_until_ready)
+        await run_in_threadpool(db.migrate, settings.testing)
         with db.session() as session:
             existing_installation = session.scalar(select(User).limit(1)) is not None
             if settings.bootstrap_admin_email and not existing_installation:

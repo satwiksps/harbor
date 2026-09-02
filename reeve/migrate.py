@@ -4,4 +4,6 @@ from reeve.config import Settings
 from reeve.db import Database
 
 if __name__ == "__main__":
-    Database(Settings().database_url).migrate()
+    database = Database(Settings().database_url)
+    database.wait_until_ready()
+    database.migrate()
