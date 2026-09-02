@@ -1,7 +1,6 @@
 import asyncio
 import secrets
 import threading
-import time
 from contextlib import contextmanager
 from datetime import timedelta
 from unittest.mock import AsyncMock
@@ -14,7 +13,7 @@ from sqlalchemy.exc import OperationalError
 
 from reeve import app as app_module
 from reeve.models import LoginSession, Upstream, User, now
-from reeve.security import RateLimiter, csrf, digest
+from reeve.security import csrf, digest
 from tests.backend.test_backend import environment as environment
 from tests.backend.test_backend import seed_upstream
 from tests.test_postgres_concurrency import postgres_app as postgres_app
@@ -153,37 +152,6 @@ async def test_slow_rejection_audit_does_not_block_event_loop(environment, monke
             release.set()
             response = await task
         assert response.status_code == 401
-
-
-def test_rate_limit_returns_remaining_cooldown(monkeypatch):
-    instant = [100.0]
-    monkeypatch.setattr(time, "monotonic", lambda: instant[0])
-    limiter = RateLimiter()
-    limiter.check("actor", 1)
-    instant[0] = 103.4
-    with pytest.raises(HTTPException) as error:
-        limiter.check("actor", 1)
-    assert error.value.status_code == 429
-    assert error.value.headers["Retry-After"] == "57"
-    instant[0] = 160
-    limiter.check("actor", 1)
-
-
-def test_rate_limit_memory_is_bounded_without_resetting_existing_limits(monkeypatch):
-    instant = [100.0]
-    monkeypatch.setattr(time, "monotonic", lambda: instant[0])
-    limiter = RateLimiter()
-    for index in range(4096):
-        limiter.check(str(index), 1)
-    with pytest.raises(HTTPException) as full:
-        limiter.check("new-actor", 1)
-    assert full.value.status_code == 429
-    assert len(limiter.buckets) == 4096
-    with pytest.raises(HTTPException):
-        limiter.check("0", 1)
-    instant[0] = 160
-    limiter.check("new-actor", 1)
-    assert len(limiter.buckets) == 1
 
 
 async def test_postgres_connection_limits_preserve_schema(postgres_app):

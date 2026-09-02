@@ -16,6 +16,7 @@ from starlette.requests import Request as StarletteRequest
 from reeve.chat import ChatAgent
 from reeve.config import Settings, check_secret_key, ensure_secret_key
 from reeve.console import Frontend, find_console
+from reeve.coordination import RateLimiter
 from reeve.db import Database
 from reeve.gateway import Gateway, credential_owner
 from reeve.models import (
@@ -46,7 +47,6 @@ from reeve.schemas import (
 )
 from reeve.security import (
     Principal,
-    RateLimiter,
     authenticate,
     check_password,
     csrf,
@@ -125,6 +125,11 @@ def renew_credentials(db, vault):
 class BoundaryMiddleware:
     def __init__(self, app, db, settings, limiter):
         self.app, self.db, self.settings, self.limiter = app, db, settings, limiter
+
+    def admit(self, bearer):
+        principal = authenticate(self.db, self.settings, bearer=bearer)
+        self.limiter.check("mcp:" + principal.id, 120)
+        return principal
 
     def record_rejected_call(self, bearer, body):
         if body.get("method") != "tools/call":
@@ -206,10 +211,7 @@ class BoundaryMiddleware:
             try:
                 # A slow database connect must not stop the event loop, including
                 # health probes and requests which already have database capacity.
-                principal = await run_in_threadpool(
-                    authenticate, self.db, self.settings, bearer=bearer
-                )
-                self.limiter.check("mcp:" + principal.id, 120)
+                principal = await run_in_threadpool(self.admit, bearer)
                 scope["reeve.principal"] = principal
             except HTTPException as exc:
                 # Revoked keys can still be attributed, but they never authorize execution.
@@ -255,7 +257,7 @@ def create_app(settings: Settings | None = None):
     vault = Vault(settings.secret_key, settings.retired_secret_keys)
     gateway = Gateway(db, settings, vault)
     agent = ChatAgent(settings, db, gateway)
-    limiter = RateLimiter()
+    limiter = RateLimiter(db)
 
     @asynccontextmanager
     async def lifespan(application):
@@ -781,7 +783,7 @@ def create_app(settings: Settings | None = None):
 
     @app.post("/api/chat")
     async def chat(body: ChatBody, principal=Depends(current)):
-        limiter.check("chat:" + principal.id, 12)
+        await run_in_threadpool(limiter.check, "chat:" + principal.id, 12)
         return await agent.run(principal, body.messages)
 
     @app.post("/api/chat/confirm")

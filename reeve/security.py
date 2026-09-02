@@ -2,13 +2,11 @@ import base64
 import hashlib
 import hmac
 import json
-import math
 import secrets
 import time
-from collections import defaultdict, deque
 from contextlib import contextmanager
 from dataclasses import dataclass
-from threading import BoundedSemaphore, Lock
+from threading import BoundedSemaphore
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
@@ -161,39 +159,3 @@ def refresh_principal(db, principal):
         return Principal(
             user.id, user.email, user.name, user.role, principal.session_id, principal.key_id
         )
-
-
-class RateLimiter:
-    """Bounded single-replica abuse guard, intentionally not a distributed quota system."""
-
-    def __init__(self):
-        self.buckets = defaultdict(deque)
-        self.lock = Lock()
-
-    def check(self, key: str, limit: int, window: int = 60):
-        # FastAPI's synchronous authentication handlers run in different threads.
-        with self.lock:
-            self._check(key, limit, window)
-
-    def _check(self, key: str, limit: int, window: int):
-        instant = time.monotonic()
-        if key not in self.buckets and len(self.buckets) >= 4096:
-            self.buckets = defaultdict(
-                deque, {k: q for k, q in self.buckets.items() if q and q[-1] > instant - window}
-            )
-            # Keep existing callers' limits intact under a flood of new identities.
-            # Evicting active buckets would let those callers reset their allowance.
-            if len(self.buckets) >= 4096:
-                raise HTTPException(
-                    429, "Too many requests. Retry shortly.", headers={"Retry-After": "1"}
-                )
-        bucket = self.buckets[key]
-        while bucket and bucket[0] <= instant - window:
-            bucket.popleft()
-        if len(bucket) >= limit:
-            retry_after = max(1, math.ceil(bucket[0] + window - instant))
-            raise HTTPException(
-                429, "Too many requests. Retry shortly.",
-                headers={"Retry-After": str(retry_after)},
-            )
-        bucket.append(instant)
