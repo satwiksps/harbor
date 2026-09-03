@@ -1,10 +1,14 @@
+import threading
 from types import SimpleNamespace
 
 import pytest
+from sqlalchemy import select, text
 from sqlalchemy.exc import OperationalError
 
 from reeve import db as db_module
 from reeve.db import Database
+from reeve.models import User
+from tests.test_postgres_concurrency import postgres_app as postgres_app
 
 
 def unavailable(message):
@@ -68,3 +72,30 @@ def test_wrong_connection_settings_fail_immediately(monkeypatch, clock, message)
     with pytest.raises(OperationalError):
         database.wait_until_ready()
     assert len(attempts) == 1 and clock.slept == []
+
+
+async def test_copies_starting_together_migrate_once(postgres_app):
+    url = postgres_app.state.settings.database_url
+    with postgres_app.state.db.engine.begin() as connection:
+        schema = connection.scalar(text("SELECT current_schema()"))
+        connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
+        connection.execute(text(f'CREATE SCHEMA "{schema}"'))
+    failures = []
+
+    def start():
+        database = Database(url)
+        try:
+            database.migrate()
+            with database.session() as session:
+                assert session.scalars(select(User)).all() == []
+        except Exception as exc:
+            failures.append(exc)
+        finally:
+            database.engine.dispose()
+
+    copies = [threading.Thread(target=start) for _ in range(3)]
+    for copy in copies:
+        copy.start()
+    for copy in copies:
+        copy.join(timeout=30)
+    assert failures == []
