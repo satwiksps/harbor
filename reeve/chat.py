@@ -115,7 +115,7 @@ class ChatAgent:
     ):
         if not principal.session_id:
             raise HTTPException(401, "Chat requires a dashboard session")
-        token = delegate(self.settings.session_secret, principal.session_id)
+        token = delegate(self.settings.secret_key, principal.session_id)
         started = time.monotonic()
         headers = {"Authorization": f"Bearer {token}"}
         if expected_target:
@@ -156,7 +156,7 @@ class ChatAgent:
     async def run(self, principal, messages):
         if not self.settings.gemini_api_key:
             raise HTTPException(
-                503, "Chat is not configured. Set GEMINI_API_KEY in the backend Kubernetes Secret."
+                503, "Chat is not configured. Set GEMINI_API_KEY and restart Reeve."
             )
         if not principal.session_id:
             raise HTTPException(401, "Chat requires a dashboard session")

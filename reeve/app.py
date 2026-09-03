@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request as StarletteRequest
 
 from reeve.chat import ChatAgent
-from reeve.config import Settings
+from reeve.config import Settings, check_secret_key, ensure_secret_key
 from reeve.db import Database
 from reeve.gateway import Gateway, credential_owner
 from reeve.models import (
@@ -131,7 +131,7 @@ class BoundaryMiddleware:
             return await self.app(scope, receive, send)
         request = StarletteRequest(scope, receive)
         origin = request.headers.get("origin")
-        if origin and origin.rstrip("/") not in self.settings.origins:
+        if origin and origin.rstrip("/") != self.settings.public_url:
             return await JSONResponse({"detail": "Origin is not allowed"}, 403)(
                 scope, receive, send
             )
@@ -227,36 +227,36 @@ class BoundaryMiddleware:
 def create_app(settings: Settings | None = None):
     settings = settings or Settings()
     db = Database(settings.database_url)
-    vault = Vault(settings.session_secret)
+    ensure_secret_key(settings)
+    vault = Vault(settings.secret_key, settings.retired_secret_keys)
     gateway = Gateway(db, settings, vault)
     agent = ChatAgent(settings, db, gateway)
     limiter = RateLimiter()
 
     @asynccontextmanager
     async def lifespan(application):
-        if len(settings.session_secret) < 32:
-            raise RuntimeError("SESSION_SECRET must contain at least 32 random characters")
+        check_secret_key(settings)
         # Off the event loop, so a stop signal still works while waiting.
         await run_in_threadpool(db.wait_until_ready)
         await run_in_threadpool(db.migrate, settings.testing)
         with db.session() as session:
             existing_installation = session.scalar(select(User).limit(1)) is not None
-            if settings.bootstrap_admin_email and not existing_installation:
-                if len(settings.bootstrap_admin_password) < 12:
-                    raise RuntimeError("BOOTSTRAP_ADMIN_PASSWORD must be at least 12 characters")
+            if settings.admin_email and not existing_installation:
+                if len(settings.admin_password) < 12:
+                    raise RuntimeError("REEVE_ADMIN_PASSWORD must be at least 12 characters")
                 session.add(
                     User(
-                        email=settings.bootstrap_admin_email.strip().lower(),
-                        name=settings.bootstrap_admin_name,
+                        email=settings.admin_email.strip().lower(),
+                        name=settings.admin_name,
                         role="admin",
-                        password_hash=hash_password(settings.bootstrap_admin_password),
+                        password_hash=hash_password(settings.admin_password),
                     )
                 )
             if not session.get(BootstrapState, "defaults"):
                 # Defaults are installation seeds. Deleting a registry entry must
                 # survive restarts, including an intentionally empty registry.
                 if not existing_installation:
-                    for server in json.loads(settings.bootstrap_servers_json):
+                    for server in json.loads(settings.initial_connections):
                         if session.scalar(select(Upstream).where(Upstream.slug == server["slug"])):
                             continue
                         validate_url(server["url"], settings.internal_hosts)
@@ -321,7 +321,7 @@ def create_app(settings: Settings | None = None):
     def current(request: Request) -> Principal:
         principal = authenticate(db, settings, cookie=request.cookies.get(COOKIE))
         if request.method not in {"GET", "HEAD", "OPTIONS"}:
-            expected = csrf(settings.session_secret, principal.session_id)
+            expected = csrf(settings.secret_key, principal.session_id)
             if not hmac.compare_digest(
                 request.headers.get("x-csrf-token", "").encode(), expected.encode()
             ):
@@ -386,13 +386,13 @@ def create_app(settings: Settings | None = None):
             token,
             httponly=True,
             samesite="lax",
-            secure=settings.secure_cookies or settings.gateway_url.startswith("https://"),
+            secure=settings.secure,
             max_age=settings.session_hours * 3600,
             path="/",
         )
         return {
             "user": public_user(user),
-            "csrf_token": csrf(settings.session_secret, login_session.id),
+            "csrf_token": csrf(settings.secret_key, login_session.id),
         }
 
     @app.get("/health/live")
@@ -432,7 +432,7 @@ def create_app(settings: Settings | None = None):
             user = session.get(User, principal.id)
             return {
                 "user": public_user(user),
-                "csrf_token": csrf(settings.session_secret, principal.session_id),
+                "csrf_token": csrf(settings.secret_key, principal.session_id),
             }
 
     @app.post("/api/auth/logout")
@@ -539,14 +539,13 @@ def create_app(settings: Settings | None = None):
             )
             session.add(invite)
             session.flush()
-            origin = settings.gateway_url.rsplit("/mcp", 1)[0]
             return {
                 "id": invite.id,
                 "email": invite.email,
                 "role": invite.role,
                 "expires_at": iso(invite.expires_at),
                 "accepted_at": None,
-                "invite_url": f"{origin}/invite/{token}",
+                "invite_url": f"{settings.public_url}/invite/{token}",
             }
 
     @app.get("/api/keys")

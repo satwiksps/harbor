@@ -42,12 +42,11 @@ async def environment(tmp_path, request):
             else "sqlite:///:memory:"
         ),
         testing=True,
-        session_secret=secrets.token_urlsafe(48),
-        bootstrap_admin_email="admin@example.test",
-        bootstrap_admin_password=password,
-        gateway_url="http://testserver/mcp",
-        allowed_origins="http://testserver",
-        internal_gateway_url="http://testserver/mcp",
+        secret_key=secrets.token_urlsafe(48),
+        admin_email="admin@example.test",
+        admin_password=password,
+        public_url="http://testserver",
+        internal_url="http://testserver",
         allowed_internal_hosts="woo,policies,shipping",
     )
     app = create_app(settings)
@@ -168,7 +167,7 @@ async def test_accept_invite_replaces_only_presented_admin_session(environment):
     old_cookie = http.cookies.get("reeve_session")
     old_csrf = http.headers["X-CSRF-Token"]
     old_principal = authenticate(app.state.db, app.state.settings, cookie=old_cookie)
-    old_delegation = delegate(app.state.settings.session_secret, old_principal.session_id)
+    old_delegation = delegate(app.state.settings.secret_key, old_principal.session_id)
     invitation = await http.post(
         "/api/invites", json={"email": "invited@example.test", "role": "member"}
     )
@@ -179,8 +178,8 @@ async def test_accept_invite_replaces_only_presented_admin_session(environment):
         other_login = await other_browser.post(
             "/api/auth/login",
             json={
-                "email": app.state.settings.bootstrap_admin_email,
-                "password": app.state.settings.bootstrap_admin_password,
+                "email": app.state.settings.admin_email,
+                "password": app.state.settings.admin_password,
             },
         )
         assert other_login.status_code == 200
@@ -298,8 +297,8 @@ async def test_successful_login_rotates_presented_session(environment):
     login = await http.post(
         "/api/auth/login",
         json={
-            "email": app.state.settings.bootstrap_admin_email,
-            "password": app.state.settings.bootstrap_admin_password,
+            "email": app.state.settings.admin_email,
+            "password": app.state.settings.admin_password,
         },
     )
     assert login.status_code == 200
@@ -452,7 +451,7 @@ async def test_delegation_dies_with_login_session(environment):
     principal = authenticate(
         app.state.db, app.state.settings, cookie=http.cookies.get("reeve_session")
     )
-    token = delegate(app.state.settings.session_secret, principal.session_id)
+    token = delegate(app.state.settings.secret_key, principal.session_id)
     assert authenticate(app.state.db, app.state.settings, bearer=token).id == principal.id
     await http.post("/api/auth/logout")
     from fastapi import HTTPException
@@ -1127,11 +1126,11 @@ async def test_deleted_bootstrap_servers_stay_deleted_after_fresh_start(tmp_path
     settings = Settings(
         database_url=f"sqlite:///{tmp_path / 'persistent.db'}",
         testing=True,
-        session_secret=secrets.token_urlsafe(48),
-        bootstrap_admin_email="admin@example.test",
-        bootstrap_admin_password=secrets.token_urlsafe(24),
+        secret_key=secrets.token_urlsafe(48),
+        admin_email="admin@example.test",
+        admin_password=secrets.token_urlsafe(24),
         allowed_internal_hosts="woo,policies,shipping",
-        bootstrap_servers_json=json.dumps(
+        initial_connections=json.dumps(
             [
                 {"name": slug, "slug": slug, "url": f"http://{slug}:8001/mcp"}
                 for slug in ("woo", "policies", "shipping")
@@ -1146,8 +1145,8 @@ async def test_deleted_bootstrap_servers_stay_deleted_after_fresh_start(tmp_path
             login = await http.post(
                 "/api/auth/login",
                 json={
-                    "email": settings.bootstrap_admin_email,
-                    "password": settings.bootstrap_admin_password,
+                    "email": settings.admin_email,
+                    "password": settings.admin_password,
                 },
             )
             assert login.status_code == 200
@@ -1194,9 +1193,9 @@ async def test_upgrade_marks_existing_installation_initialized_without_reseeding
     app = create_app(
         Settings(
             database_url=url,
-            session_secret=secrets.token_urlsafe(48),
+            secret_key=secrets.token_urlsafe(48),
             allowed_internal_hosts="woo",
-            bootstrap_servers_json='[{"name":"Woo","slug":"woo","url":"http://woo:8001/mcp"}]',
+            initial_connections='[{"name":"Woo","slug":"woo","url":"http://woo:8001/mcp"}]',
         )
     )
     async with app.router.lifespan_context(app):

@@ -95,7 +95,7 @@ class Gateway:
             transport_security=TransportSecuritySettings(
                 enable_dns_rebinding_protection=True,
                 allowed_hosts=sorted(hosts),
-                allowed_origins=sorted(settings.origins),
+                allowed_origins=[settings.public_url],
             ),
         )
 

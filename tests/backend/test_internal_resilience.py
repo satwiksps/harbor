@@ -225,7 +225,7 @@ async def test_member_edit_rechecks_authority_after_postgres_lock(postgres_app, 
                 transport=httpx2.ASGITransport(app=app),
                 base_url="http://testserver",
                 cookies={"reeve_session": cookie},
-                headers={"X-CSRF-Token": csrf(app.state.settings.session_secret, session_id)},
+                headers={"X-CSRF-Token": csrf(app.state.settings.secret_key, session_id)},
             ) as http:
                 return await http.patch(f"/api/members/{target_id}", json={"role": "admin"})
 

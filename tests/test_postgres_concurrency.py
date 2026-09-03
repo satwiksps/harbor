@@ -46,12 +46,12 @@ async def postgres_app(tmp_path):
     settings = Settings(
         database_url=scoped.render_as_string(hide_password=False),
         testing=True,
-        session_secret=secrets.token_urlsafe(48),
-        bootstrap_admin_email="admin@example.test",
-        bootstrap_admin_password=secrets.token_urlsafe(24),
-        allowed_origins="http://testserver",
+        secret_key=secrets.token_urlsafe(48),
+        admin_email="admin@example.test",
+        admin_password=secrets.token_urlsafe(24),
+        public_url="http://testserver",
         allowed_internal_hosts="fixture-upstream",
-        bootstrap_servers_json="[]",
+        initial_connections="[]",
     )
     app = create_app(settings)
     started, stopped = asyncio.Event(), asyncio.Event()
@@ -223,7 +223,7 @@ async def test_concurrent_confirmation_approval_dispatches_one_write(postgres_ap
             "/api/chat/confirm",
             {"id": confirmation_id, "approve": True},
             cookie=cookie,
-            headers={"X-CSRF-Token": csrf(app.state.settings.session_secret, login_id)},
+            headers={"X-CSRF-Token": csrf(app.state.settings.secret_key, login_id)},
         )
     assert len(arrivals) == 2 and arrivals[0] is not arrivals[1]
     assert sorted(result.status_code for result, _ in results) == [200, 404]
@@ -251,7 +251,7 @@ async def test_concurrent_permission_edits_keep_both_changes(postgres_app):
         )
         session.add_all([login, upstream])
         session.flush()
-        headers = {"X-CSRF-Token": csrf(app.state.settings.session_secret, login.id)}
+        headers = {"X-CSRF-Token": csrf(app.state.settings.secret_key, login.id)}
         path = f"/api/servers/{upstream.id}/tools/permissions"
         upstream_id = upstream.id
 
