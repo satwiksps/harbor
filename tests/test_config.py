@@ -1,9 +1,14 @@
 import pytest
 from pydantic import ValidationError
 
+from reeve.app import renew_credentials
 from reeve.config import Settings, check_secret_key, ensure_secret_key
+from reeve.db import Database
+from reeve.gateway import credential_owner
+from reeve.models import Upstream
+from reeve.vault import Vault
 
-NEW = "new-synthetic-secret-key-value-000000"
+OLD, NEW = "old-synthetic-secret-key-value-000000", "new-synthetic-secret-key-value-000000"
 
 
 @pytest.fixture(autouse=True)
@@ -57,3 +62,27 @@ def test_missing_or_weak_secret_key_stops_startup(value):
     ensure_secret_key(settings)
     with pytest.raises(RuntimeError, match="REEVE_SECRET_KEY"):
         check_secret_key(settings)
+
+
+def test_changing_the_secret_key_renews_readable_credentials(caplog):
+    database = Database("sqlite:///:memory:")
+    database.migrate(testing=True)
+    with database.session() as session:
+        for slug, key in (("kept", OLD), ("lost", "an-unknown-synthetic-secret-key-000000")):
+            session.add(
+                Upstream(
+                    id=slug,
+                    name=slug,
+                    slug=slug,
+                    url="https://store.example.com/mcp",
+                    credential=Vault(key).seal("token", credential_owner(slug)),
+                )
+            )
+    settings = Settings(secret_key=NEW, previous_secret_keys=f"{OLD}, ")
+    renew_credentials(database, Vault(settings.secret_key, settings.retired_secret_keys))
+    with database.session() as session:
+        kept = session.get(Upstream, "kept").credential
+        lost = session.get(Upstream, "lost").credential
+    assert Vault(NEW).open(kept, credential_owner("kept")) == "token"
+    assert not Vault(NEW).is_current(lost)
+    assert "connection lost" in caplog.text and "token" not in caplog.text
