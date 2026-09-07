@@ -41,6 +41,7 @@ from reeve.schemas import (
     PermissionUpdate,
     ServerBody,
     ServerUpdate,
+    SetupBody,
 )
 from reeve.security import (
     Principal,
@@ -53,10 +54,13 @@ from reeve.security import (
     random_token,
     refresh_principal,
 )
+from reeve.setup import code_matches, setup_code, setup_required
 from reeve.vault import Vault, VaultError
 
 COOKIE = "reeve_session"
 logger = logging.getLogger(__name__)
+# Uvicorn shows this logger by default; operators need these messages.
+console = logging.getLogger("uvicorn.error")
 
 
 def iso(value):
@@ -291,6 +295,13 @@ def create_app(settings: Settings | None = None):
                             )
                         )
                 session.add(BootstrapState(name="defaults"))
+        with db.session() as session:
+            if setup_required(session):
+                console.info(
+                    "Reeve has no administrator yet. Finish setup at %s/setup#%s",
+                    settings.public_url,
+                    setup_code(settings.secret_key),
+                )
         async with gateway.server.session_manager.run():
             task = asyncio.create_task(gateway.supervise()) if not settings.testing else None
             try:
@@ -432,6 +443,32 @@ def create_app(settings: Settings | None = None):
             "store_url": settings.store_url,
             "gateway_url": settings.gateway_url,
         }
+
+    @app.get("/api/setup")
+    def setup_status():
+        with db.session() as session:
+            return {"required": setup_required(session)}
+
+    @app.post("/api/setup", status_code=201)
+    def finish_setup(body: SetupBody, request: Request, response: Response):
+        limiter.check("setup:" + (request.client.host if request.client else "unknown"), 10)
+        with db.session() as session:
+            if not setup_required(session):
+                raise HTTPException(409, "Reeve already has an administrator. Sign in instead.")
+            if not code_matches(settings.secret_key, body.code):
+                raise HTTPException(403, "That setup code is not right. Copy it from the server log.")
+            # A primary key conflict stops two people from finishing setup at once.
+            session.add(BootstrapState(name="administrator"))
+            session.flush()
+            user = User(
+                email=body.email,
+                name=body.name,
+                role="admin",
+                password_hash=hash_password(body.password),
+            )
+            session.add(user)
+            session.flush()
+            return start_session(session, user, request, response)
 
     @app.post("/api/auth/login")
     def login(body: LoginBody, request: Request, response: Response):
