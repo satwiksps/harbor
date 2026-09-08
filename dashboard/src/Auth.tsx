@@ -284,3 +284,111 @@ export function InviteAcceptance({
     </AuthLayout>
   );
 }
+
+export function Setup({ onDone }: { onDone: (auth: AuthResponse) => void }) {
+  // The link in the server log carries the code in its fragment, which browsers never send.
+  const [code, setCode] = useState(() =>
+    location.pathname === "/setup" ? location.hash.slice(1) : "",
+  );
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [linked] = useState(!!code);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const response = authResponse(
+        await api<unknown>("/setup", {
+          method: "POST",
+          body: { code, name: name.trim(), email: email.trim(), password },
+        }),
+      );
+      setPassword("");
+      onDone(response);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <AuthLayout>
+      <form className="auth-form" onSubmit={submit}>
+        <div className="auth-icon">
+          <KeyRound size={22} />
+        </div>
+        <p className="eyebrow">FIRST-TIME SETUP</p>
+        <h2>Create the administrator.</h2>
+        <p className="muted">
+          This account connects stores, invites teammates and decides what AI
+          clients may do.
+        </p>
+        {error && <ErrorBox message={error} />}
+        <label>
+          Setup code
+          <input
+            required
+            autoComplete="off"
+            spellCheck={false}
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="xxxxx-xxxxx-xxxxx-xxxxx"
+            autoFocus={!linked}
+          />
+          <span className="field-hint">
+            Reeve prints it in the server log when it starts.
+          </span>
+        </label>
+        <label>
+          Your name
+          <input
+            required
+            maxLength={100}
+            autoComplete="name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            autoFocus={linked}
+          />
+        </label>
+        <label>
+          Email address
+          <input
+            type="email"
+            required
+            autoComplete="username"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@company.com"
+          />
+        </label>
+        <label>
+          Create a password
+          <input
+            type="password"
+            required
+            minLength={12}
+            maxLength={128}
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          <span className="field-hint">Use at least 12 characters.</span>
+        </label>
+        <button className="button primary full" disabled={busy}>
+          {busy ? (
+            <Spinner label="Creating account" />
+          ) : (
+            <>
+              Finish setup <ArrowRight size={17} />
+            </>
+          )}
+        </button>
+      </form>
+    </AuthLayout>
+  );
+}

@@ -22,7 +22,7 @@ import {
 } from "./api";
 import type { AuthResponse, Health, Server, User } from "./api";
 import { Badge, ErrorBox, Logo, Spinner, Toast, useResource } from "./ui";
-import { authResponse, InviteAcceptance, Login } from "./Auth";
+import { authResponse, InviteAcceptance, Login, Setup } from "./Auth";
 import { Chat } from "./Chat";
 import { Connections } from "./Connections";
 import { Team } from "./Team";
@@ -50,6 +50,7 @@ function currentPage(): Page {
 export function App() {
   const [auth, setAuth] = useState<AuthResponse | null>();
   const [authError, setAuthError] = useState("");
+  const [setupRequired, setSetupRequired] = useState(false);
   const [page, setPage] = useState<Page>(currentPage);
   const [toast, setToast] = useState<{
     message: string;
@@ -83,6 +84,13 @@ export function App() {
     } catch (e) {
       if (request !== authRequest.current) return;
       if (e instanceof ApiError && e.status === 401) {
+        // A new installation has nobody who could sign in yet.
+        const required = await api<{ required?: boolean }>("/setup").then(
+          (status) => status?.required === true,
+          () => false,
+        );
+        if (request !== authRequest.current) return;
+        setSetupRequired(required);
         setCsrf("");
         setAuth(null);
       } else {
@@ -157,6 +165,17 @@ export function App() {
         <Logo />
         <Spinner label="Opening your workspace" />
       </div>
+    );
+  if (!auth && setupRequired)
+    return (
+      <Setup
+        onDone={(response) => {
+          enterWorkspace(response);
+          setSetupRequired(false);
+          history.replaceState({}, "", "/#connections");
+          setPage("connections");
+        }}
+      />
     );
   if (!auth || isSignIn)
     return (
