@@ -58,6 +58,8 @@ class Settings(BaseSettings):
     discovery_timeout_seconds: float = 8
     health_interval_seconds: float = 15
     session_hours: int = 12
+    # How long Activity goes back. Zero keeps everything.
+    activity_retention_days: int = Field(default=90, ge=0, le=3650)
     testing: bool = False
 
     @field_validator("public_url")
