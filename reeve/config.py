@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     admin_name: str = "Administrator"
     initial_connections: str = "[]"
     store_url: str = ""
+    console_dir: str = ""
     internal_url: str = ""
     gemini_api_key: str = Field(default="", validation_alias=AliasChoices("GEMINI_API_KEY"))
     gemini_model: str = Field(

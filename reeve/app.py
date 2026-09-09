@@ -15,6 +15,7 @@ from starlette.requests import Request as StarletteRequest
 
 from reeve.chat import ChatAgent
 from reeve.config import Settings, check_secret_key, ensure_secret_key
+from reeve.console import Frontend, find_console
 from reeve.db import Database
 from reeve.gateway import Gateway, credential_owner
 from reeve.models import (
@@ -151,9 +152,13 @@ class BoundaryMiddleware:
         request = StarletteRequest(scope, receive)
         origin = request.headers.get("origin")
         if origin and origin.rstrip("/") != self.settings.public_url:
-            return await JSONResponse({"detail": "Origin is not allowed"}, 403)(
-                scope, receive, send
-            )
+            return await JSONResponse(
+                {
+                    "detail": f"Open Reeve at {self.settings.public_url}. This address does not "
+                    "match REEVE_PUBLIC_URL, so the request was refused."
+                },
+                403,
+            )(scope, receive, send)
         content_length = request.headers.get("content-length", "0")
         try:
             if int(content_length) > 256 * 1024:
@@ -231,12 +236,12 @@ class BoundaryMiddleware:
             if message["type"] == "http.response.start":
                 headers = list(message.get("headers", []))
                 headers.extend(
-                    [
-                        (b"x-content-type-options", b"nosniff"),
-                        (b"cache-control", b"no-store"),
-                        (b"referrer-policy", b"no-referrer"),
-                    ]
+                    [(b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"no-referrer")]
                 )
+                if not any(name.lower() == b"cache-control" for name, _ in headers):
+                    headers.append((b"cache-control", b"no-store"))
+                if self.settings.secure:
+                    headers.append((b"strict-transport-security", b"max-age=31536000"))
                 message["headers"] = headers
             await send(message)
 
@@ -783,8 +788,8 @@ def create_app(settings: Settings | None = None):
     async def confirm(body: ConfirmBody, principal=Depends(current)):
         return await agent.confirm(principal, body.id, body.approve)
 
-    # REST routes are matched first. The MCP child supplies the exact /mcp ASGI route.
-    app.mount("/", gateway.mcp_app)
+    # REST routes are matched first. Everything else is the MCP endpoint or the console.
+    app.mount("/", Frontend(gateway.mcp_app, find_console(settings.console_dir)))
     return app
 
 
