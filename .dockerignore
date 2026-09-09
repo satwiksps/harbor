@@ -13,3 +13,8 @@ projectdetails.txt
 **/.qa
 **/.ruff_cache
 **/*.tsbuildinfo
+examples
+tests
+docs
+scripts
+.github

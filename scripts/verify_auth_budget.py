@@ -41,26 +41,22 @@ def main():
             "--cpus",
             "1",
             "--publish",
-            "127.0.0.1::8000",
+            "127.0.0.1::8080",
             "--env",
             "DATABASE_URL=sqlite:////tmp/auth-budget.db",
             "--env",
-            "TESTING=true",
+            "REEVE_TESTING=true",
             "--env",
-            "SECRET_BACKEND=file",
+            "REEVE_SECRET_KEY=" + secrets.token_urlsafe(48),
             "--env",
-            "SECRET_FILE=/tmp/upstream-credentials.json",
+            "REEVE_ADMIN_EMAIL=budget@example.test",
             "--env",
-            "SESSION_SECRET=" + secrets.token_urlsafe(48),
-            "--env",
-            "BOOTSTRAP_ADMIN_EMAIL=budget@example.test",
-            "--env",
-            "BOOTSTRAP_ADMIN_PASSWORD=" + secrets.token_urlsafe(24),
+            "REEVE_ADMIN_PASSWORD=" + secrets.token_urlsafe(24),
             args.image,
         )
         created = True
         container = json.loads(docker("inspect", name))[0]
-        port = container["NetworkSettings"]["Ports"]["8000/tcp"][0]["HostPort"]
+        port = container["NetworkSettings"]["Ports"]["8080/tcp"][0]["HostPort"]
         base = "http://127.0.0.1:" + port
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
