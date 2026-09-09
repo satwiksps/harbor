@@ -19,6 +19,7 @@ from reeve.console import Frontend, find_console
 from reeve.coordination import RateLimiter
 from reeve.db import Database
 from reeve.gateway import Gateway, credential_owner
+from reeve.jobs import BackgroundJobs
 from reeve.models import (
     ApiKey,
     Audit,
@@ -310,7 +311,8 @@ def create_app(settings: Settings | None = None):
                     setup_code(settings.secret_key),
                 )
         async with gateway.server.session_manager.run():
-            task = asyncio.create_task(gateway.supervise()) if not settings.testing else None
+            jobs = BackgroundJobs(db, gateway, settings)
+            task = asyncio.create_task(jobs.run()) if not settings.testing else None
             try:
                 yield
             finally:

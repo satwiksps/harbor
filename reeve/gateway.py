@@ -1,7 +1,6 @@
 import asyncio
 import hashlib
 import json
-import logging
 import re
 import time
 from contextlib import asynccontextmanager
@@ -23,7 +22,6 @@ from reeve.security import refresh_principal
 from reeve.tool_safety import SchemaBoundary, redact_credential, target_hash
 from reeve.vault import VaultError
 
-logger = logging.getLogger(__name__)
 UNREADABLE_CREDENTIAL = (
     "The saved credential cannot be read with the current secret key. Enter it again."
 )
@@ -390,16 +388,8 @@ class Gateway:
                 if not error:
                     current.tools = tools
 
-    async def supervise(self):
-        while True:
-            try:
-                with self.db.session() as session:
-                    ids = list(
-                        session.scalars(select(Upstream.id).where(Upstream.enabled.is_(True)))
-                    )
-                await asyncio.gather(*(self.refresh(server_id) for server_id in ids))
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                logger.error("Registry health cycle failed; retrying on the next cycle")
-            await asyncio.sleep(self.settings.health_interval_seconds)
+    async def refresh_all(self):
+        """Check every enabled connection and read its current tools."""
+        with self.db.session() as session:
+            ids = list(session.scalars(select(Upstream.id).where(Upstream.enabled.is_(True))))
+        await asyncio.gather(*(self.refresh(server_id) for server_id in ids))
