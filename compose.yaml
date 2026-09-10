@@ -1,0 +1,55 @@
+# Start Reeve:            docker compose up -d
+# Get the setup link:     docker compose logs reeve
+# Try the sample store:   docker compose -f compose.yaml -f compose.sample-store.yaml up -d
+#
+# Settings can go in a .env file next to this one. See docs/configuration.md.
+name: reeve
+
+services:
+  reeve:
+    image: ghcr.io/satwiksps/reeve:${REEVE_VERSION:-latest}
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres: {condition: service_healthy}
+    ports:
+      # Only this computer can connect. To share Reeve, put it behind HTTPS first.
+      - "${REEVE_BIND:-127.0.0.1}:${REEVE_HOST_PORT:-8080}:8080"
+    environment:
+      REEVE_PUBLIC_URL: ${REEVE_PUBLIC_URL:-http://localhost:${REEVE_HOST_PORT:-8080}}
+      REEVE_SECRET_KEY: ${REEVE_SECRET_KEY:-}
+      REEVE_PREVIOUS_SECRET_KEYS: ${REEVE_PREVIOUS_SECRET_KEYS:-}
+      REEVE_TRUSTED_PROXIES: ${REEVE_TRUSTED_PROXIES:-127.0.0.1}
+      REEVE_ALLOWED_INTERNAL_HOSTS: ${REEVE_ALLOWED_INTERNAL_HOSTS:-}
+      REEVE_STORE_URL: ${REEVE_STORE_URL:-}
+      DATABASE_URL: postgresql://reeve:${POSTGRES_PASSWORD:-reeve}@postgres:5432/reeve
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.1-flash-lite}
+    volumes:
+      # Holds the generated secret key. Back it up together with the database.
+      - reeve-data:/data
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  postgres:
+    image: postgres:17.11
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: reeve
+      POSTGRES_DB: reeve
+      # The database is not published outside this Compose network. The password only
+      # applies when the volume is first created.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-reeve}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U reeve -d reeve"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  reeve-data:
+  postgres-data:
