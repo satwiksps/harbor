@@ -1,0 +1,123 @@
+# Adds a WooCommerce store with made-up products, already connected to Reeve:
+#
+#   docker compose -f compose.yaml -f compose.sample-store.yaml up -d --build
+#
+# Store:        http://localhost:8081
+# Store admin:  http://localhost:8081/wp-admin  (storekeeper / sample-store-only)
+#
+# Every password and key below is public. Use this on your own computer only.
+x-store-environment: &store-environment
+  WORDPRESS_DB_HOST: store-database:3306
+  WORDPRESS_DB_NAME: wordpress
+  WORDPRESS_DB_USER: wordpress
+  WORDPRESS_DB_PASSWORD: sample-store-only
+  STORE_PUBLIC_URL: http://localhost:8081
+  WORDPRESS_CONFIG_EXTRA: |
+    define('WP_HOME', getenv('STORE_PUBLIC_URL'));
+    define('WP_SITEURL', getenv('STORE_PUBLIC_URL'));
+    define('DISALLOW_FILE_EDIT', true);
+    define('AUTOMATIC_UPDATER_DISABLED', true);
+x-store-keys: &store-keys
+  WOO_KEY: ck_sample0000000000000000000000000000000000
+  WOO_SECRET: cs_sample0000000000000000000000000000000000
+x-connector: &connector
+  image: ghcr.io/satwiksps/reeve:${REEVE_VERSION:-latest}
+  build: .
+  command: [python, -m, upstreams.server]
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  healthcheck:
+    test: [CMD, python, -c, "import urllib.request as r; r.urlopen('http://127.0.0.1:8001/health/ready', timeout=3)"]
+    interval: 10s
+    timeout: 4s
+    start_period: 60s
+    start_interval: 2s
+
+services:
+  reeve:
+    environment:
+      REEVE_STORE_URL: http://localhost:8081
+      REEVE_ALLOWED_INTERNAL_HOSTS: woo-connector,policies-connector,shipping-connector
+      # Read on first start only. Later changes happen in the console.
+      REEVE_INITIAL_CONNECTIONS: >-
+        [{"name": "WooCommerce", "slug": "woo", "url": "http://woo-connector:8001/mcp",
+          "credential": "sample-store-connector-token",
+          "read_tools": ["list_products", "list_orders", "get_order"]},
+         {"name": "Store policies", "slug": "policies", "url": "http://policies-connector:8001/mcp",
+          "credential": "sample-store-connector-token", "read_tools": ["get_policy", "search"]},
+         {"name": "Shipping", "slug": "shipping", "url": "http://shipping-connector:8001/mcp",
+          "credential": "sample-store-connector-token", "read_tools": ["quote_shipping", "search"]}]
+
+  store:
+    build: docker/wordpress
+    restart: unless-stopped
+    depends_on:
+      store-files: {condition: service_completed_successfully}
+      store-database: {condition: service_healthy}
+    ports: ["127.0.0.1:8081:8080"]
+    environment: *store-environment
+    volumes: ["store-files:/var/www/html"]
+    healthcheck:
+      test: [CMD, curl, -fsS, -o, /dev/null, "http://127.0.0.1:8080/health.php"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  store-files:
+    build: docker/wordpress
+    entrypoint: [sh, /opt/reeve/sync-packaged.sh]
+    volumes: ["store-files:/var/www/html"]
+
+  store-setup:
+    build: docker/wordpress
+    entrypoint: [sh, /opt/reeve/bootstrap.sh]
+    restart: on-failure:3
+    depends_on:
+      store: {condition: service_healthy}
+    environment:
+      <<: [*store-environment, *store-keys]
+      WP_TITLE: Reeve Supply
+      WP_ADMIN_USER: storekeeper
+      WP_ADMIN_PASSWORD: sample-store-only
+      WP_ADMIN_EMAIL: storekeeper@example.com
+    volumes: ["store-files:/var/www/html"]
+
+  store-database:
+    image: mariadb:11.4.13
+    restart: unless-stopped
+    command: [--innodb-buffer-pool-size=96M, --max-connections=40]
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: sample-store-only
+      MARIADB_ROOT_PASSWORD: sample-store-only
+    volumes: ["store-database:/var/lib/mysql"]
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  woo-connector:
+    <<: *connector
+    depends_on:
+      store-setup: {condition: service_completed_successfully}
+    environment:
+      <<: *store-keys
+      UPSTREAM_KIND: woo
+      UPSTREAM_TOKEN: sample-store-connector-token
+      WOO_URL: http://store:8080
+      WOO_PUBLIC_URL: http://localhost:8081
+  policies-connector:
+    <<: *connector
+    environment: {UPSTREAM_KIND: policies, UPSTREAM_TOKEN: sample-store-connector-token}
+  shipping-connector:
+    <<: *connector
+    environment: {UPSTREAM_KIND: shipping, UPSTREAM_TOKEN: sample-store-connector-token}
+
+volumes:
+  store-files:
+  store-database:
