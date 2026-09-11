@@ -1,4 +1,6 @@
-"""Explicit targets for deployed checks, with unchanged local defaults.
+"""Targets for live checks. The defaults match the Compose setup with its sample store.
+
+tests.install_journey --sample-store saves the matching credentials file.
 
 Set REEVE_URL, REEVE_STORE_URL, REEVE_TEST_CREDENTIALS and
 REEVE_TEST_OUTPUT_DIR before starting a harness. The credentials setting points
@@ -10,16 +12,16 @@ import os
 from pathlib import Path
 
 
-def console_url(default="http://reeve.localhost:8080"):
+def console_url(default="http://localhost:8080"):
     return os.getenv("REEVE_URL", default).rstrip("/")
 
 
 def store_url():
-    return os.getenv("REEVE_STORE_URL", "http://store.localhost:8080").rstrip("/")
+    return os.getenv("REEVE_STORE_URL", "http://localhost:8081").rstrip("/")
 
 
 def credentials_path(root):
-    return Path(os.getenv("REEVE_TEST_CREDENTIALS", str(root / ".secrets/development.json")))
+    return Path(os.getenv("REEVE_TEST_CREDENTIALS", str(root / ".secrets/sample-store/credentials.json")))
 
 
 def private_path(root, name):
