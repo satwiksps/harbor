@@ -76,6 +76,7 @@ class MemberUpdate(Model):
 class NewKey(Model):
     name: str = Field(min_length=1, max_length=100)
     user_id: str | None = None
+    expires_in_days: int | None = Field(default=None, ge=1, le=365)
     normalize_name = field_validator("name")(clean_name)
 
 

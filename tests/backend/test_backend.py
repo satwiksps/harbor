@@ -2,12 +2,13 @@ import asyncio
 import json
 import secrets
 from contextlib import asynccontextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import httpx2
 import pytest
+from fastapi import HTTPException
 from mcp import Client, types
 from mcp.client.streamable_http import streamable_http_client
 from sqlalchemy import select
@@ -27,7 +28,7 @@ from reeve.models import (
     now,
 )
 from reeve.network import SafeNetworkBackend, validate_header, validate_url
-from reeve.security import authenticate, delegate, digest
+from reeve.security import authenticate, delegate, digest, refresh_principal
 from reeve.tool_safety import schema_validator, target_hash
 from reeve.vault import Vault
 
@@ -1339,6 +1340,42 @@ async def test_credential_from_another_secret_key_is_reported_and_not_sent(envir
     assert result.is_error and "Enter it again" in result.content[0].text
     refreshed = (await http.post(f"/api/servers/{upstream_id}/refresh")).json()
     assert refreshed["status"] == "Unreachable" and "Enter it again" in refreshed["last_error"]
+
+
+async def test_expired_key_is_refused_attributed_and_explained(environment):
+    app, http = environment
+    created = (
+        await http.post("/api/keys", json={"name": "Trial", "expires_in_days": 30})
+    ).json()
+    record = created["record"]
+    lifetime = datetime.fromisoformat(record["expires_at"]) - datetime.fromisoformat(
+        record["created_at"]
+    )
+    assert abs(lifetime - timedelta(days=30)) < timedelta(minutes=1)
+    headers = {"Authorization": f"Bearer {created['key']}"}
+    call = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "woo__x"}}
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app), base_url="http://testserver", headers=headers
+    ) as client:
+        assert (await client.post("/mcp", json=call)).status_code != 401
+        principal = authenticate(app.state.db, app.state.settings, bearer=created["key"])
+        with app.state.db.session() as session:
+            session.get(ApiKey, record["id"]).expires_at = now() - timedelta(seconds=1)
+        refused = await client.post("/mcp", json=call)
+    assert refused.status_code == 401 and "has expired" in refused.json()["detail"]
+    with pytest.raises(HTTPException, match="expired while the call was waiting"):
+        refresh_principal(app.state.db, principal)
+    latest = (await http.get("/api/audit")).json()["items"][0]
+    assert latest["outcome"] == "denied" and "has expired" in latest["error"]
+
+
+async def test_key_without_an_expiry_keeps_working(environment):
+    _, http = environment
+    record = (await http.post("/api/keys", json={"name": "Permanent"})).json()["record"]
+    assert record["expires_at"] is None
+    for days in (0, 366, -1):
+        response = await http.post("/api/keys", json={"name": "Odd", "expires_in_days": days})
+        assert response.status_code == 422
 
 
 async def test_blank_names_are_rejected_before_mutations(environment):

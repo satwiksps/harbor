@@ -100,6 +100,10 @@ def delegation_session(secret: str, token: str) -> str:
         raise HTTPException(401, "Invalid or expired chat credential") from None
 
 
+def has_expired(key: ApiKey) -> bool:
+    return key.expires_at is not None and key.expires_at <= now()
+
+
 def authenticate(db, settings, *, cookie=None, bearer=None) -> Principal:
     with db.session() as session:
         login = None
@@ -113,6 +117,8 @@ def authenticate(db, settings, *, cookie=None, bearer=None) -> Principal:
                 key = session.scalar(select(ApiKey).where(ApiKey.token_hash == digest(bearer)))
                 if not key or key.revoked_at:
                     raise HTTPException(401, "Invalid or revoked API key")
+                if has_expired(key):
+                    raise HTTPException(401, "This API key has expired. Create a new one in Reeve.")
         elif cookie:
             login = session.scalar(
                 select(LoginSession).where(LoginSession.token_hash == digest(cookie))
@@ -145,6 +151,8 @@ def refresh_principal(db, principal):
             key = session.get(ApiKey, principal.key_id)
             if not key or key.user_id != principal.id or key.revoked_at:
                 raise HTTPException(401, "API key was revoked while the call was waiting")
+            if has_expired(key):
+                raise HTTPException(401, "API key expired while the call was waiting")
         elif principal.session_id:
             login = session.get(LoginSession, principal.session_id)
             if (
