@@ -12,8 +12,8 @@ from sqlalchemy import event, select, text, update
 from sqlalchemy.exc import OperationalError
 
 from reeve import app as app_module
-from reeve.models import LoginSession, Upstream, User, now
-from reeve.security import csrf, digest
+from reeve.models import ApiKey, LoginSession, Upstream, User, now
+from reeve.security import authenticate, csrf, digest
 from tests.backend.test_backend import environment as environment
 from tests.backend.test_backend import seed_upstream
 from tests.test_postgres_concurrency import postgres_app as postgres_app
@@ -152,6 +152,22 @@ async def test_slow_rejection_audit_does_not_block_event_loop(environment, monke
             release.set()
             response = await task
         assert response.status_code == 401
+
+
+async def test_last_used_is_recorded_at_most_once_a_minute(environment):
+    app, http = environment
+    key = (await http.post("/api/keys", json={"name": "Client"})).json()["key"]
+
+    def use():
+        authenticate(app.state.db, app.state.settings, bearer=key)
+        with app.state.db.session() as session:
+            return session.scalar(select(ApiKey)).last_used_at
+
+    first = use()
+    assert first and use() == first
+    with app.state.db.session() as session:
+        session.scalar(select(ApiKey)).last_used_at = first - timedelta(seconds=61)
+    assert use() >= first
 
 
 async def test_postgres_connection_limits_preserve_schema(postgres_app):

@@ -6,6 +6,7 @@ import secrets
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import timedelta
 from threading import BoundedSemaphore
 
 from argon2 import PasswordHasher
@@ -19,6 +20,8 @@ password_hasher = PasswordHasher()
 # Argon2 uses 64 MiB per operation. Two slots leave headroom within the
 # single gateway's 512 MiB limit; overload must not create an unbounded queue.
 _password_slots = BoundedSemaphore(2)
+# Recording every use would make one client's simultaneous calls wait for each other.
+LAST_USED_PRECISION = timedelta(minutes=1)
 
 
 @contextmanager
@@ -121,7 +124,9 @@ def authenticate(db, settings, *, cookie=None, bearer=None) -> Principal:
         user = session.get(User, key.user_id if key else login.user_id)
         if not user or not user.active:
             raise HTTPException(401, "Account is inactive")
-        if key:
+        if key and (
+            not key.last_used_at or now() - key.last_used_at > LAST_USED_PRECISION
+        ):
             key.last_used_at = now()
         return Principal(
             user.id,
