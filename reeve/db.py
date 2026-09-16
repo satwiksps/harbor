@@ -13,7 +13,7 @@ from reeve.models import Base
 
 logger = logging.getLogger("uvicorn.error")
 # Any fixed number works, as long as every copy of Reeve uses the same one.
-MIGRATION_LOCK = 7_233_833
+STARTUP_LOCK = 7_233_833
 # The server answered, so waiting longer cannot help.
 PERMANENT_CONNECTION_ERRORS = ("authentication failed", "does not exist", "no pg_hba.conf entry")
 
@@ -57,6 +57,20 @@ class Database:
                 session.rollback()
                 raise
 
+    def _take_turns(self, connection):
+        """Copies that start together wait here; later ones find nothing left to do."""
+        if self.engine.dialect.name == "postgresql":
+            connection.execute(text("SET LOCAL lock_timeout = 0"))
+            connection.execute(text("SET LOCAL statement_timeout = 0"))
+            connection.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": STARTUP_LOCK})
+
+    @contextmanager
+    def startup_session(self):
+        """A session that only one starting copy can hold."""
+        with self.session() as session:
+            self._take_turns(session)
+            yield session
+
     def wait_until_ready(self, timeout=60.0):
         """Give a database that starts alongside Reeve time to accept connections."""
         deadline, delay = time.monotonic() + timeout, 0.5
@@ -90,12 +104,6 @@ class Database:
         config = Config()
         config.set_main_option("script_location", str(Path(__file__).parent / "migrations"))
         with self.engine.begin() as connection:
-            if self.engine.dialect.name == "postgresql":
-                # Copies that start together take turns; later ones find nothing to do.
-                connection.execute(text("SET LOCAL lock_timeout = 0"))
-                connection.execute(text("SET LOCAL statement_timeout = 0"))
-                connection.execute(
-                    text("SELECT pg_advisory_xact_lock(:key)"), {"key": MIGRATION_LOCK}
-                )
+            self._take_turns(connection)
             config.attributes["connection"] = connection
             command.upgrade(config, "head")

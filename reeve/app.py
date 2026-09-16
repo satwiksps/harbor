@@ -110,7 +110,7 @@ def public_server(server):
 
 def renew_credentials(db, vault):
     """After a secret key change, encrypt older credentials with the new key."""
-    with db.session() as session:
+    with db.startup_session() as session:
         rows = session.scalars(select(Upstream).where(Upstream.credential.is_not(None)))
         for row in rows:
             if vault.is_current(row.credential):
@@ -267,7 +267,7 @@ def create_app(settings: Settings | None = None):
         await run_in_threadpool(db.wait_until_ready)
         await run_in_threadpool(db.migrate, settings.testing)
         renew_credentials(db, vault)
-        with db.session() as session:
+        with db.startup_session() as session:
             existing_installation = session.scalar(select(User).limit(1)) is not None
             if settings.admin_email and not existing_installation:
                 if len(settings.admin_password) < 12:
