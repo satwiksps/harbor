@@ -27,15 +27,17 @@ nav:
   - Get started:
       - Installation: getting-started.md
       - Console guide: user-guide.md
-      - External MCP clients: external-clients.md
+      - AI clients: external-clients.md
+  - Operate:
+      - Configuration: configuration.md
+      - Running Reeve: operations.md
   - Reference:
       - Architecture: system-design.md
-      - API and configuration: CONTRACT.md
+      - API: CONTRACT.md
       - Security: threat-model.md
-  - Maintain:
+  - Contribute:
       - Development and testing: development.md
-      - Deployment and recovery: operations.md
-  - Assets and licenses: brand-notes.md
+      - Assets and licenses: brand-notes.md
 
 plugins:
   - search
