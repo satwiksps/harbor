@@ -8,7 +8,7 @@ import {
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
-import { ApiError, api, date, errorMessage } from "./api";
+import { ApiError, api, date, day, errorMessage } from "./api";
 import type { ApiKey, Health, Invite, Member, Role, User } from "./api";
 import {
   Badge,
@@ -304,6 +304,7 @@ export function Team({
                   {admin && <th>Owner</th>}
                   <th>Created</th>
                   <th>Last used</th>
+                  <th>Expires</th>
                   <th>Status</th>
                   <th>
                     <span className="sr-only">Actions</span>
@@ -328,33 +329,24 @@ export function Team({
                       </td>
                     )}
                     <td className="nowrap" data-label="Created">
-                      {date(key.created_at)}
+                      {day(key.created_at)}
                     </td>
                     <td className="nowrap" data-label="Last used">
-                      {key.last_used_at ? date(key.last_used_at) : "Never used"}
+                      {key.last_used_at ? day(key.last_used_at) : "Never used"}
+                    </td>
+                    <td className="nowrap" data-label="Expires">
+                      {key.expires_at ? day(key.expires_at) : "Never"}
                     </td>
                     <td data-label="Status">
-                      <Badge
-                        tone={
-                          key.revoked_at
-                            ? "neutral"
-                            : members.data?.some(
-                                  (member) =>
-                                    member.id === key.user_id && !member.active,
-                                )
-                              ? "warning-badge"
-                              : "good"
+                      <KeyStatus
+                        value={key}
+                        ownerInactive={
+                          members.data?.some(
+                            (member) =>
+                              member.id === key.user_id && !member.active,
+                          ) ?? false
                         }
-                      >
-                        {key.revoked_at
-                          ? "Revoked"
-                          : members.data?.some(
-                                (member) =>
-                                  member.id === key.user_id && !member.active,
-                              )
-                            ? "Owner inactive"
-                            : "Active"}
-                      </Badge>
+                      />
                     </td>
                     <td data-label="Access">
                       {!key.revoked_at && (
@@ -822,6 +814,24 @@ function InviteModal({
     </Modal>
   );
 }
+const DAY = 86_400_000;
+function KeyStatus({
+  value,
+  ownerInactive,
+}: {
+  value: ApiKey;
+  ownerInactive: boolean;
+}) {
+  const remaining = value.expires_at
+    ? new Date(value.expires_at).getTime() - Date.now()
+    : Infinity;
+  if (value.revoked_at) return <Badge tone="neutral">Revoked</Badge>;
+  if (remaining <= 0) return <Badge tone="bad">Expired</Badge>;
+  if (ownerInactive) return <Badge tone="warning-badge">Owner inactive</Badge>;
+  if (remaining <= 7 * DAY)
+    return <Badge tone="warning-badge">Expires soon</Badge>;
+  return <Badge tone="good">Active</Badge>;
+}
 function KeyModal({
   user,
   members,
@@ -837,6 +847,7 @@ function KeyModal({
 }) {
   const [name, setName] = useState("");
   const [owner, setOwner] = useState(String(user.id));
+  const [lifetime, setLifetime] = useState("90");
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
   const [error, setError] = useState("");
@@ -863,6 +874,7 @@ function KeyModal({
         method: "POST",
         body: {
           name: name.trim(),
+          ...(lifetime ? { expires_in_days: Number(lifetime) } : {}),
           ...(user.role === "admin" && owner !== String(user.id)
             ? { user_id: selectedOwner!.id }
             : {}),
@@ -914,6 +926,27 @@ function KeyModal({
             placeholder="My editor"
             autoFocus
           />
+        </label>
+        <label>
+          Expires after
+          <select
+            disabled={busy || uncertain}
+            value={lifetime}
+            onChange={(e) => setLifetime(e.target.value)}
+          >
+            <option value="7">7 days</option>
+            <option value="30">30 days</option>
+            <option value="90">90 days</option>
+            <option value="365">1 year</option>
+            <option value="">Never</option>
+          </select>
+          <span className="field-hint">
+            {lifetime
+              ? `Stops working on ${day(
+                  new Date(Date.now() + Number(lifetime) * DAY).toISOString(),
+                )}.`
+              : "Works until someone revokes it."}
+          </span>
         </label>
         {user.role === "admin" && (
           <label>
