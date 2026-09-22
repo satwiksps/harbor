@@ -1,8 +1,8 @@
 # Security model
 
-Reeve protects dashboard sessions, API keys, upstream credentials, the model-provider key and store data. Its main boundary is between a member and an administrator. It also treats registered MCP servers and their tool descriptions, schemas and results as untrusted input.
+Reeve protects dashboard sessions, API keys, connection credentials, the model provider key and store data. Its main boundary is between a member and an administrator. It also treats registered MCP servers and their tool descriptions, schemas and results as untrusted input.
 
-Cluster administrators and the host owner are trusted operators. A compromised gateway process can access the upstream credentials assigned to it. Reeve is designed for one team sharing one store, not mutually isolated tenants.
+Whoever operates the server is trusted: the secret key and the database together reveal every saved credential. A compromised Reeve process can use the credentials it holds. Reeve is designed for one team sharing one store, not mutually isolated tenants.
 
 ## Identity and permissions
 
@@ -30,13 +30,13 @@ Public upstreams must use HTTPS. URL validation blocks private, loopback, link-l
 
 Each upstream receives only its configured server credential. User API keys and session cookies are never forwarded. An upstream can see its own credential and the arguments of authorized calls, so register only services appropriate for that data.
 
-Kubernetes Services for upstreams and databases are internal. Default-deny NetworkPolicies allow only the required paths, and bundled upstreams also require bearer authentication. These controls require an enforcing network-policy controller; node or cluster-admin compromise defeats pod isolation.
+With Compose, only Reeve (or Caddy, in the HTTPS setup) is published. The database is reachable from other Compose services and nowhere else. Containers on the same Compose network can reach each other, so run MCP servers you do not trust on another network.
 
 ## Resource limits and failures
 
 Tool and discovery calls have deadlines, output limits and per-upstream concurrency limits. Untrusted schemas accept only in-document references and run in a killable worker. Validation has a two-second execution deadline, a separate five-second process readiness limit, structural input limits and a Linux memory limit. Both deadlines remain within the enclosing operation's timeout.
 
-Password hashing has two shared, non-queueing slots. Excess requests receive a temporary capacity error instead of allocating another Argon2 operation. Authentication and gateway traffic also have process-local rate limits. Trusted ingress configuration prevents clients from choosing an arbitrary source address through forwarded headers. Users behind the same NAT can still share a bucket.
+Password hashing has two shared, non-queueing slots. Excess requests receive a temporary capacity error instead of allocating another Argon2 operation. Authentication and gateway traffic also have process-local rate limits. Forwarded addresses are believed only from `REEVE_TRUSTED_PROXIES`, so clients cannot choose their own. Users behind the same NAT can still share a bucket.
 
 These controls bound ordinary application work; they do not provide distributed rate limiting, high availability or DDoS protection.
 
@@ -44,9 +44,9 @@ Writes are not automatically retried. A response can be lost after the store com
 
 ## Secrets and audit data
 
-The gateway's Kubernetes Role can get and patch one named mutable credential Secret. It cannot list other Secrets or create workloads. Bundled upstreams read separate service tokens from the application Secret, so deleting a registry credential does not prevent an upstream pod from starting.
+Connection credentials are encrypted with AES-256-GCM and stored with their connection. A copy of the database alone does not reveal them. A copy of the database and the secret key does, so keep their backups apart. Encryption does not protect against someone who controls the running server.
 
-Helm references existing Secrets instead of embedding values in releases. K3s Secret encryption protects datastore files at rest. It does not hide values from a running authorized process or an operator with the node's keys.
+A new installation can only be claimed with the setup code from its log. Attempts are rate limited, and the code is worthless once an account exists.
 
 Audit records identify the originating user, server, tool, duration and outcome without storing raw customer order payloads. Credential redaction covers raw and JSON-escaped values; invitation query strings are excluded from access logs and referrers. Local credentials, backups and runtime reports must remain outside source control.
 
@@ -94,8 +94,8 @@ An administrator can revoke any key, change roles, deactivate accounts and read 
 
 ## Deployment boundaries
 
-Use TLS and secure cookies for public access. Local HTTP is for development. Internal HTTP and database traffic are not encrypted by a service mesh.
+Use HTTPS for anything other than your own computer. Reeve then marks its cookies secure and tells browsers to use HTTPS only. Traffic between Compose services is not encrypted.
 
 The bundled store starts with synthetic products and sample policy/shipping rules. Before handling real customers, configure business policies and evaluate what data is sent to the model provider. Treat prompts and tool results as data disclosed to that provider.
 
-Keep dependencies locked, review newly discovered tools, rotate exposed credentials and back up databases, WordPress content and the corresponding Secrets together. The [operations guide](operations.md#boundaries-and-secret-storage) covers network configuration, credential rotation and recovery.
+Keep Reeve up to date, review newly discovered tools, replace exposed credentials and [back up](operations.md#back-up) the database and secret key. See [Configuration](configuration.md#share-reeve-with-a-team) before exposing an installation.
