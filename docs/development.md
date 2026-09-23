@@ -1,60 +1,59 @@
 # Development and testing
 
-Use Python 3.12 with uv for the backend and Node.js 24 for the dashboard. Run commands from the repository root unless a different directory is shown. The [installation guide](getting-started.md) covers the full local Kubernetes deployment.
+You need Python 3.12 through [uv](https://docs.astral.sh/uv/) and Node.js 24. Docker is needed only for the database tests and the live checks. Run commands from the repository root unless a directory is shown.
 
 ## Source map
 
 | Directory | Responsibility |
 | --- | --- |
-| `reeve/` | Gateway, sessions, permissions, registry, chat and migrations |
-| `upstreams/` | WooCommerce adapter, policy service and shipping service |
+| `reeve/` | Gateway, sessions, permissions, connections, chat and migrations |
 | `dashboard/` | React and TypeScript console |
-| `docker/wordpress/` | Store image, theme, product artwork and initialization |
-| `deploy/` | Helm resources and local/production values |
-| `scripts/` | Cluster, release, backup and verification commands |
-| `tests/` | Unit, protocol, browser and deployed acceptance checks |
-| `examples/` | Independent MCP reference agent |
-| `docs/` | Documentation pages, assets and dependency lockfiles |
+| `upstreams/` | Sample MCP services: WooCommerce, policies and shipping |
+| `docker/wordpress/` | Sample store image, theme, product artwork and setup |
+| `tests/` | Unit, protocol, browser and live checks |
+| `scripts/` | Documentation build and image checks |
+| `examples/` | A standalone MCP agent |
+| `docs/` | These pages |
 
-Read the [architecture](system-design.md) before changing cross-service behavior. The [API reference](CONTRACT.md) describes request schemas and configuration. Generated `.venv`, `.tools`, `.runtime`, build outputs and private `.secrets` are local support directories, not application source.
+Read the [architecture](system-design.md) before changing how the parts work together.
 
 ## Install and check
 
-```powershell
-uv sync --frozen
-uv run pytest -q -n auto
+```sh
+uv sync
 uv run ruff check reeve upstreams tests scripts examples
-Set-Location dashboard
-npm ci
-npm run build
-Set-Location ..
-.tools/helm.exe lint deploy/chart -f deploy/values-local.yaml
-.tools/helm.exe lint deploy/chart -f deploy/values-prod.yaml
+uv run python -m pytest -q -n auto
+npm ci --prefix dashboard
+npm run build --prefix dashboard
 ```
 
-Bootstrap or `scripts/install-tools.ps1` installs Helm under `.tools`. The frontend build type-checks before bundling. [Assets and licenses](brand-notes.md) lists the bundled fonts and icons.
+The console build checks types first. [Assets and licenses](brand-notes.md) lists the bundled fonts and icons.
 
-PostgreSQL concurrency and activity-aggregation tests need `TEST_POSTGRES_URL` pointing to a disposable PostgreSQL database. They are skipped when it is absent. CI supplies its own database. Never point these fixtures at application data. Linux-specific schema memory checks run on Linux; Windows still exercises input and deadline guards.
+Tests that need real row locks are skipped unless `TEST_POSTGRES_URL` points at a disposable PostgreSQL database. CI always runs them:
 
-## Work on the dashboard
-
-With the local deployment running:
-
-```powershell
-Set-Location dashboard
-npm run dev
+```sh
+docker run -d --rm --name reeve-test-db -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:17.11
+export TEST_POSTGRES_URL=postgresql+psycopg://test:test@127.0.0.1:55432/test
 ```
 
-Vite proxies API requests to `http://reeve.localhost:8080`. Set `VITE_PROXY_TARGET` before starting Vite to use a different backend. The development server reloads frontend changes; the Kubernetes dashboard still serves its previously built image.
+Never point it at real data. Memory limits on schema validation are checked on Linux only.
 
-To update the local deployment, return to the repository root and run:
+## Run Reeve from source
 
-```powershell
-pwsh -File scripts/build-images.ps1
-pwsh -File scripts/deploy.ps1
+Start only the database, then Reeve, then the console with live reload:
+
+```sh
+docker run -d --rm --name reeve-dev-db -e POSTGRES_USER=reeve -e POSTGRES_PASSWORD=reeve -p 127.0.0.1:5432:5432 postgres:17.11
+export DATABASE_URL=postgresql://reeve:reeve@127.0.0.1:5432/reeve
+export REEVE_DATA_DIR=.runtime/data
+uv run python -m reeve
 ```
 
-Use the complete deployment to verify changes across services. See [operations](operations.md) before changing stored data, database versions or release configuration.
+```sh
+npm run dev --prefix dashboard
+```
+
+Open [localhost:5173](http://localhost:5173) and enter the setup code from the log. Vite serves the console there and passes API calls to port 8080. Set `VITE_PROXY_TARGET` to use another installation.
 
 ## Browser checks without live mutations
 
@@ -83,16 +82,23 @@ Remove-Item Env:REEVE_URL
 
 They cover keyboard access, responsive layouts, Activity metrics and filters, formatted replies, unsafe Markdown, reading position, approval focus, unsaved permission edits and member controls. The resilience checks exercise expired sessions, account changes during pending requests, provider cooldowns, malformed replies, uncertain mutations and concurrent connection edits. CI runs all seven harnesses against a production frontend build. Browser fixtures cannot establish that a deployed backend or provider works.
 
-## Checks against a running application
+## Checks against a running installation
 
-Use a test installation with synthetic data and no other active clients. These harnesses use private credentials in `.secrets`; acceptance checks create users and keys, change registry state and call real services.
+These use the real API, browser and sample store. They create accounts, change connections and place test orders, so run them only on an installation you can throw away.
 
-```powershell
+Start one from nothing, set it up, then run any of the suites:
+
+```sh
+docker compose -f compose.yaml -f compose.sample-store.yaml up -d --build
+uv run playwright install chromium
+uv run python -m tests.install_journey --sample-store
 uv run python -m tests.acceptance
 uv run python -m tests.browser_ui
 uv run python -m tests.browser_invitation
 uv run python -m tests.browser_visual
 ```
+
+`tests.install_journey` follows the installation guide: it reads the setup link from the log, creates the administrator in a browser, connects an MCP client, restarts Reeve and checks that everything survived. It saves the test account under `.secrets/sample-store/` for the other suites.
 
 Acceptance covers all three MCP upstreams, hidden write tools, disabled connections, SSRF protection, revoked keys and audit isolation. UI regressions combine real sign-in with browser fixtures for failure and race conditions. The invitation check accepts real invitations and changes its browser session. Visual checks inspect widths from 320 to 1440 px. Reports and screenshots stay under `.runtime`; temporary API keys are revoked during cleanup.
 
@@ -141,12 +147,12 @@ Resume reuses a recorded successful checkout without placing that order again. I
 
 ### Testing a public deployment
 
-Set both application URLs and use that deployment's credentials. Copy its `development.json` into a protected, Git-excluded directory. Do not substitute local credentials or include the file in reports.
+Set both application URLs and use that deployment's credentials. Write a `credentials.json` with `admin_email` and `admin_password` in a private folder that Git ignores.
 
 ```powershell
 $env:REEVE_URL = 'https://console.example.com'
 $env:REEVE_STORE_URL = 'https://store.example.com'
-$env:REEVE_TEST_CREDENTIALS = (Resolve-Path '.secrets/staging/development.json').Path
+$env:REEVE_TEST_CREDENTIALS = (Resolve-Path '.secrets/staging/credentials.json').Path
 $env:REEVE_TEST_OUTPUT_DIR = Join-Path (Get-Location) ('.runtime/staging-' + (Get-Date -Format yyyyMMdd-HHmmss))
 uv run python -m tests.acceptance
 uv run python -m tests.browser_invitation
@@ -155,7 +161,7 @@ uv run python -m tests.browser_visual
 
 Replace the example hosts with the intended test deployment. Run suites sequentially, use synthetic data and inspect cleanup results. Failed reports are useful for diagnosis; retain them alongside successful reruns.
 
-These variables apply to deployed Python harnesses. Operational recovery and failure scripts have their own cluster selection; review it before using them. Clear the four variables when returning to local testing:
+Clear the four variables when returning to local testing:
 
 ```powershell
 Remove-Item Env:REEVE_URL, Env:REEVE_STORE_URL, Env:REEVE_TEST_CREDENTIALS, Env:REEVE_TEST_OUTPUT_DIR
@@ -174,7 +180,7 @@ uv run python -m tests.external_agent --inspector-only
 
 `--prepare-only` checks the installed Inspector without API calls. Acceptance creates a test member and saves its credentials in `.secrets/demo-member.json`, or alongside the selected deployment credentials. `--inspector-only` checks tool discovery and an order read without calling a model. Run these against an idle test installation.
 
-For the natural-language workflow, save a Gemini key in `.secrets/gemini-api-key.txt` for local testing. If `REEVE_TEST_CREDENTIALS` selects another deployment's credential file, save `gemini-api-key.txt` beside that file instead, such as `.secrets/staging/gemini-api-key.txt`. Then run:
+For the natural-language workflow, save a Gemini key as `gemini-api-key.txt` beside the credentials file, which is `.secrets/sample-store/` by default. Then run:
 
 ```powershell
 uv run python -m tests.external_agent
@@ -200,10 +206,16 @@ Open `http://127.0.0.1:8765`. On Linux or macOS, use `.runtime/docs-venv/bin/pyt
 
 The helper validates approved inputs, relative links, heading anchors and publication exclusions. New pages need entries in `mkdocs.yml` and `PUBLIC_DOCS` in `scripts/build-docs.py`. Use relative `.md` links and check changed pages on both desktop and narrow screens. Files under `docs/` can become public even when absent from navigation, so review assets as carefully as prose.
 
-Publish only `.runtime/docs-site`, never the repository root, `.runtime` or the raw source directory. The documentation build needs no application credentials or running cluster. `DOCS_SITE_URL` sets canonical links and should match the public documentation address. The site's indexing directives do not provide access control.
+Publish only `.runtime/docs-site`, never the repository root, `.runtime` or the raw source directory. `DOCS_SITE_URL` sets canonical links and should match the public documentation address.
 
 ## Continuous integration
 
-CI checks locked dependencies, Python tests, disposable PostgreSQL cases, credential and recovery guards, the dashboard build, and the fixture-based browser suites. Separate jobs validate the documentation, lint/render Helm and build all three application images. A container check covers authentication memory limits. CodeQL scans the Python, TypeScript and workflow code.
+Every push runs:
 
-CI does not provision a cluster or exercise a live Gemini request. Run the relevant deployed checks for changes to networking, credentials, migrations or cross-service behavior. Keep credentials, customer data and raw runtime reports outside commits.
+- the Python tests, including the PostgreSQL cases, and the seven browser suites with fixtures
+- a clean Compose installation with the sample store, set up through a real browser, followed by the acceptance suite
+- a check that password hashing stays inside its memory budget in the built image
+- the documentation build
+- CodeQL for the Python, TypeScript and workflow code
+
+CI never calls a model provider. Run the live chat checks yourself after changing `reeve/chat.py`.
