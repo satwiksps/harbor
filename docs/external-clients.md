@@ -1,73 +1,64 @@
-# External MCP clients
+# AI clients
 
-Connect a compatible MCP client to Reeve to use the same tools as console chat under your own identity. You need the gateway URL ending in `/mcp` and a personal API key. You do not need WooCommerce keys or upstream credentials.
+Connect any MCP client that supports Streamable HTTP and a request header. You need two things from Reeve: its address ending in `/mcp`, and a personal key. You never need store credentials.
 
-Use **Streamable HTTP** as the transport. The client must support a bearer `Authorization` header. Reeve does not provide an MCP OAuth browser-login flow or a locally launched stdio endpoint.
+## Create a key
 
-## Connect a client
+1. Sign in to Reeve and open **My API keys**, or **Team & keys** if you are an administrator.
+2. Create a key named after the client, and copy it. Reeve shows it once.
 
-1. Sign in to the Reeve instance you want to use, preferably as a member for read-only access.
-2. In **My API keys** (or **Team & keys** for administrators), create a named key and copy it while it is displayed.
-3. Configure the client with URL `http://reeve.localhost:8080/mcp` and header `Authorization: Bearer <MEMBER_GATEWAY_KEY>`, replacing the placeholder with your key.
-4. Connect and list tools. The default setup exposes seven member tools across three upstreams. Tool names include a connection identifier and a stable suffix, so identically named tools remain distinct.
-5. Call the discovered `list_products` tool using its complete returned name, then check **Activity** for the call under your identity.
+Use a member account for clients that should only read. An administrator's key can change data directly: the approval step in console chat does not apply to other clients.
 
-The local URL works only from the computer running the cluster. For the hosted deployment, replace it with `https://harbor.satwiksps.site/mcp` in the examples below and use a key created in that deployment. The documentation site is not an MCP endpoint.
+## Connect
 
-After a hostname change, update the client's configured URL directly. Existing gateway keys remain valid, but clients may drop Authorization headers when following redirects to another hostname.
+Replace the address if your installation has its own domain.
 
-Use a member key for read-only clients. An administrator key can invoke write tools directly; dashboard chat confirmations do not apply to external calls.
+### Claude Code
 
-## MCP Inspector
-
-MCP Inspector can list and call tools without a model provider or access to Reeve's source. With Node.js 24 installed, open PowerShell in a private working directory and install Inspector 2.11.0:
-
-```powershell
-npm.cmd install --prefix .tools/external-client --no-audit --no-fund @modelcontextprotocol/inspector@2.11.0
-New-Item -ItemType Directory -Force .secrets | Out-Null
-notepad .secrets/inspector.json
+```sh
+claude mcp add --transport http reeve http://localhost:8080/mcp --header "Authorization: Bearer YOUR_KEY"
 ```
 
-Save the following configuration in `.secrets/inspector.json`, replacing the key placeholder and gateway URL. Keep it private. Reeve's repository excludes `.secrets` from Git; in another directory, arrange equivalent exclusion before using version control. Inspector 2.11 uses `type: "http"` for Streamable HTTP:
+### Claude on the web and desktop
+
+Reeve needs a public HTTPS address for this, because Anthropic's servers make the connection. Add a custom connector with your `/mcp` address, and enter an `authorization` request header with the value `Bearer YOUR_KEY`. On a Team or Enterprise plan the key is shared by everyone who uses the connector, so Activity shows all of their calls under the key's owner.
+
+### Cursor
+
+Add this to `.cursor/mcp.json`:
 
 ```json
 {
   "mcpServers": {
     "reeve": {
-      "type": "http",
-      "url": "http://reeve.localhost:8080/mcp",
-      "protocolEra": "auto",
-      "headers": {"Authorization": "Bearer <MEMBER_GATEWAY_KEY>"},
-      "connectionTimeout": 15000,
-      "requestTimeout": 25000
+      "url": "http://localhost:8080/mcp",
+      "headers": {"Authorization": "Bearer YOUR_KEY"}
     }
   }
 }
 ```
 
-List the available tools:
+### VS Code
 
-```powershell
-node --dns-result-order=ipv4first `
-  .tools/external-client/node_modules/@modelcontextprotocol/inspector/clients/launcher/build/index.js `
-  --cli --config .secrets/inspector.json --server reeve `
-  --format json --quiet --stored-auth-only --method tools/list
+Add this to `.vscode/mcp.json`:
+
+```json
+{
+  "servers": {
+    "reeve": {
+      "type": "http",
+      "url": "http://localhost:8080/mcp",
+      "headers": {"Authorization": "Bearer YOUR_KEY"}
+    }
+  }
+}
 ```
 
-The response includes each tool's complete `name` and `inputSchema`. Find the tool whose name contains `list_products`, copy that complete name, then call it with a small page size:
+Keep files that contain a key out of version control.
 
-```powershell
-$toolName = Read-Host 'Complete list_products tool name'
-node --dns-result-order=ipv4first `
-  .tools/external-client/node_modules/@modelcontextprotocol/inspector/clients/launcher/build/index.js `
-  --cli --config .secrets/inspector.json --server reeve `
-  --format json --quiet --stored-auth-only --method tools/call `
-  --tool-name $toolName --tool-args-json '{"per_page":3}'
-```
+### Check it
 
-Check the result's `isError` field as well as the command's exit status: a valid MCP request can return a tool error. The call also appears in Reeve's **Activity** page.
-
-The Node flag prefers IPv4 because local ingress binds to `127.0.0.1`. `--stored-auth-only` prevents Inspector from starting an interactive OAuth flow. Keep the key in the private configuration file rather than putting it in command-line arguments.
+Ask the client to list its Reeve tools, then use one. The call appears in **Activity** under your name. Tool names look like `woo__list_products_1a2b3c4d`: the connection, the tool, and a short code that keeps equal names from different services apart.
 
 After disabling a connection or changing permissions, refresh the catalog or reconnect. Stale tool names are rejected even if a client caches them. Revocation takes effect on the next request, including an initialized transport; a call already dispatched may finish.
 
@@ -75,20 +66,18 @@ After disabling a connection or changing permissions, refresh the catalog or rec
 
 Run the reference agent from a clone of the [repository](https://github.com/satwiksps/harbor), which includes `examples/ask_gateway.py`, a standalone client using the official MCP and Google Gen AI SDKs. It discovers tools over HTTP without importing Reeve's backend. The model can use only those tools, with no shell, filesystem, browser or direct upstream access.
 
-Run `uv sync --frozen` first. Use the member's gateway key and your Gemini provider key. They serve different purposes: the gateway key identifies your Reeve account; the provider key authorizes the model request.
+Run `uv sync --frozen` first. It needs a member's Reeve key and your own Gemini key.
 
-These PowerShell commands keep the gateway secret out of command history and clear credential environment variables even if the agent fails:
+Put the two keys in your shell's environment. In Bash or Zsh:
 
-```powershell
-$env:GATEWAY_URL = 'http://reeve.localhost:8080/mcp'
-try {
-    $env:GATEWAY_API_KEY = Read-Host -MaskInput 'Member gateway key'
-    $env:GEMINI_API_KEY = (Get-Content -Raw .secrets/gemini-api-key.txt).Trim()
-    uv run python examples/ask_gateway.py --prompt "Read today's orders and the shipping policy. Which orders qualify for free shipping? Use both upstreams and cite actual order IDs and policy version."
-} finally {
-    Remove-Item Env:GATEWAY_API_KEY, Env:GEMINI_API_KEY -ErrorAction SilentlyContinue
-}
+```sh
+export GATEWAY_URL=http://localhost:8080/mcp
+read -rs GATEWAY_API_KEY && export GATEWAY_API_KEY
+read -rs GEMINI_API_KEY && export GEMINI_API_KEY
+uv run python examples/ask_gateway.py --prompt "Read today's orders and the shipping policy. Which orders qualify for free shipping? Cite order IDs and the policy version."
 ```
+
+In PowerShell, set `$env:GATEWAY_URL`, `$env:GATEWAY_API_KEY` and `$env:GEMINI_API_KEY` instead. The prompt needs the [sample store](getting-started.md#try-the-sample-store).
 
 If there are no orders today, an empty result is expected. Use an actual order ID in a follow-up prompt if you want to inspect an older order.
 
@@ -104,7 +93,7 @@ An agent run has a 120-second deadline, 45 seconds per model request, at most si
 
 | Problem | What to check |
 | --- | --- |
-| Connection refused | The instance is running, the URL ends in `/mcp`, and a local URL is being used on the cluster's computer |
+| Connection refused | Reeve is running, the address ends in `/mcp`, and a `localhost` address is used on the same computer |
 | Unauthorized | The full bearer key is present, belongs to this deployment and has not been revoked |
 | A tool is missing | Your role permits it and its connection is enabled; refresh the client catalog after changes |
 | A cached tool name fails | List tools again and use the complete current name |
