@@ -1,0 +1,12 @@
+# Two copies behind the real proxy settings, over plain HTTP on this computer only.
+# tests/two_copies.py explains how to use it.
+services:
+  reeve:
+    deploy:
+      replicas: 2
+    environment:
+      REEVE_PUBLIC_URL: http://localhost:8080
+  caddy:
+    environment:
+      SITE_ADDRESS: http://localhost:8080
+    ports: !override ["127.0.0.1:8080:8080"]

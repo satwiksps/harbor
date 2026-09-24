@@ -127,3 +127,27 @@ jobs:
           if-no-files-found: ignore
           include-hidden-files: true
           retention-days: 7
+  two-copies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      REEVE_DOMAIN: localhost
+      COMPOSE_FILE: compose.yaml:compose.sample-store.yaml:compose.https.yaml:tests/compose.two-copies.yaml
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          version: 0.12.23
+      - run: uv sync --frozen
+      - run: uv run playwright install --with-deps chromium
+      - name: Start two copies behind the proxy
+        run: docker compose up -d --build
+      - name: Set up the installation
+        run: uv run python -u -m tests.install_journey --sample-store
+      - name: Run the live checks across both copies
+        run: uv run python -u -m tests.acceptance
+      - name: Stop and crash copies while a client works
+        run: uv run python -u -m tests.two_copies
+      - name: Show container logs
+        if: failure()
+        run: docker compose logs --tail 100
