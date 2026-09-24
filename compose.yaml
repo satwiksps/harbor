@@ -12,6 +12,8 @@ services:
     # No image is published before 1.0, so build it here instead of looking for one.
     pull_policy: never
     restart: unless-stopped
+    # Running calls get to finish before a copy is replaced.
+    stop_grace_period: 30s
     depends_on:
       postgres: {condition: service_healthy}
     ports:
@@ -24,6 +26,7 @@ services:
       REEVE_TRUSTED_PROXIES: ${REEVE_TRUSTED_PROXIES:-127.0.0.1}
       REEVE_ALLOWED_INTERNAL_HOSTS: ${REEVE_ALLOWED_INTERNAL_HOSTS:-}
       REEVE_STORE_URL: ${REEVE_STORE_URL:-}
+      REEVE_ACTIVITY_RETENTION_DAYS: ${REEVE_ACTIVITY_RETENTION_DAYS:-90}
       DATABASE_URL: postgresql://reeve:${POSTGRES_PASSWORD:-reeve}@postgres:5432/reeve
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.1-flash-lite}
