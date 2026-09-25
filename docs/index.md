@@ -1,48 +1,36 @@
 # Reeve
 
-Reeve gives a team one place to access its WooCommerce tools. Connect services once, choose which tools members can use, then work through the web console or an external MCP client. Each tool call runs under the caller's identity and appears in Activity.
+Reeve sits between AI clients and the tools that run your store. Connect your services once, decide what each person may do, and let your team work from the AI client they already use. Every call runs under a person's own identity and appears in Activity.
 
-Use the [console](https://harbor.satwiksps.site/) with an invited account, browse the [sample store](https://store.harbor.satwiksps.site/), or [install Reeve locally](getting-started.md) from the [source repository](https://github.com/satwiksps/harbor).
+[Install Reeve](getting-started.md) with one command, or read [how it works](system-design.md). The source is on [GitHub](https://github.com/satwiksps/harbor) under the Apache License 2.0.
 
 ## How it works
 
-**Model Context Protocol (MCP)** lets a client discover tools and call them with structured arguments. Reeve is an MCP **gateway**: it checks the caller's permissions and forwards each call to the connected service that provides the tool. These connected services are called **upstreams**.
+The **Model Context Protocol (MCP)** lets an AI client discover tools and call them. Without something in between, every person needs every service's credentials, and nobody can see what an assistant did.
 
-For example, a member can ask for today's orders and a shipping estimate. An administrator can also create a product, after reviewing and approving the change in console chat. Both use the same gateway; members only receive tools they are allowed to use.
+Reeve is an MCP **gateway**. AI clients connect to one address with a personal key. Reeve checks what that person may do, adds the right credential, passes the call to the connected service and records the result. The person and the AI client never see the credential.
 
-The bundled services are:
-
-| Service | Tools and data |
+| Part | What it does |
 | --- | --- |
-| WooCommerce | Read products and orders; create products and update order status |
-| Store policies | Read and search the sample store's shipping, returns and fulfillment policies |
-| Shipping | Estimate delivery charges from the sample store's rate table |
+| **Connections** | The MCP servers your team can use, each with its own encrypted credential |
+| **Permissions** | Every new tool is administrator-only until you allow members to use it |
+| **Personal keys** | One per person and client. Revoking one takes effect on the next call |
+| **Activity** | Who called which tool, how long it took and how it ended |
+| **Chat** | An optional assistant in the console that asks before changing anything |
 
-The **Reeve Supply** storefront lets customers browse products, manage a cart and place a sample cash-on-delivery order. Its products and orders are the same records exposed through the WooCommerce tools.
-
-## Choose a starting point
+## Choose a guide
 
 | Your task | Guide |
 | --- | --- |
-| Run Reeve on your computer | [Installation](getting-started.md) |
-| Use chat, invite a member or manage access | [Using the console](user-guide.md) |
-| Connect your own MCP client | [External MCP clients](external-clients.md) |
-| Understand the components and request flow | [Architecture](system-design.md) |
-| Find API routes and environment settings | [API and configuration](CONTRACT.md) |
-| Change the code and run tests | [Development and testing](development.md) |
-| Deploy, back up or recover Reeve | [Deployment and recovery](operations.md) |
-| Understand permissions and security boundaries | [Security](threat-model.md) |
+| Run Reeve | [Installation](getting-started.md) |
+| Connect Claude, Cursor or another AI client | [AI clients](external-clients.md) |
+| Invite people and manage access | [Using the console](user-guide.md) |
+| Put it on a domain and change settings | [Configuration](configuration.md) |
+| Back up, upgrade and recover | [Running Reeve](operations.md) |
+| Understand permissions and limits | [Security](threat-model.md) |
+| Understand the design | [Architecture](system-design.md) |
+| Change the code | [Development](development.md) |
 
-## Technology
+## Current limits
 
-The console uses React and TypeScript. A Python and FastAPI gateway connects to MCP servers through the official MCP SDK. PostgreSQL stores users, connections and activity; WooCommerce uses MariaDB and a separate WordPress content volume. A Helm chart deploys the system to Kubernetes, using k3d locally or k3s on a server.
-
-Gemini powers optional console chat. The gateway, API keys, connection management and external MCP access work without a model provider key. Chat requires a configured key and available provider quota.
-
-## Scope
-
-Reeve supports one team, one WooCommerce store and one gateway replica. Tool access is role-based: administrators review and manage tools, while members use tools granted read access. Personal API keys identify each external client user. Browser OAuth for MCP clients and multi-replica operation are not implemented.
-
-The sample storefront does not process payments, send email or book shipments. Its shipping quotes use a local rate table. Use fictional customer details when placing sample orders. A single-node deployment with local storage does not provide high availability.
-
-These docs describe the application and its operation. The source code, Helm chart and tests are in the [GitHub repository](https://github.com/satwiksps/harbor), under the Apache License 2.0.
+Reeve has not reached 1.0. Today it serves one team per installation and runs as a single copy. External AI clients that use an administrator's key can change data without a separate approval, so give people member keys. Built-in store connectors, approval rules for every client and OAuth sign-in are on the [roadmap](https://github.com/satwiksps/harbor/blob/main/ROADMAP.md).
