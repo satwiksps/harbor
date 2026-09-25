@@ -58,11 +58,19 @@ Use the complete deployment to verify changes across services. See [operations](
 
 ## Browser checks without live mutations
 
-These console harnesses intercept API responses in the browser. They can target a frontend preview or a deployed dashboard, and do not send application mutations or provider requests:
+To match CI, build the dashboard first, then start a preview from the repository root.
+
+```powershell
+npm --prefix dashboard run preview -- --port 5175 --strictPort
+```
+
+If a browser check fails in CI, the Checks annotation names the failing suite or preview. Download `browser-check-evidence` within seven days for the preview log, suite output and any reports or screenshots written before the failure.
+
+Run the harnesses in another terminal. To check a deployed dashboard, replace the preview URL with its address. The harnesses intercept API responses in the browser and do not send application mutations or provider requests.
 
 ```powershell
 uv run playwright install chromium
-$env:HARBOR_URL = 'http://harbor.localhost:8080'
+$env:HARBOR_URL = 'http://127.0.0.1:5175'
 uv run python -m tests.browser_accessibility
 uv run python -m tests.browser_observability
 uv run python -m tests.browser_console
