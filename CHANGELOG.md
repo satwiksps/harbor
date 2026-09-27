@@ -4,13 +4,30 @@ Notable changes to Reeve. The format follows [Keep a Changelog](https://keepacha
 
 ## Unreleased
 
+### Added
+
+- Install with `docker compose up`. One container serves the console, the API and the MCP endpoint, next to PostgreSQL.
+- First-time setup in the browser, protected by a code from the server log.
+- An optional sample store, and automatic HTTPS for public installations.
+- `python -m reeve.admin reset-password` for lost passwords.
+- Changing the secret key without entering every credential again.
+
 ### Changed
 
 - The project is now called Reeve. It was developed as Harbor. Environment variables, request headers, the session cookie, key prefix, images and Kubernetes resources use the new name, so an existing Harbor installation cannot be upgraded in place.
 - The Python package moved from `backend` to `reeve`.
 - The console bundles Hanken Grotesk, and its build no longer downloads a font.
+- Connection credentials are encrypted in the database instead of a Kubernetes Secret.
+- One setting, `REEVE_PUBLIC_URL`, replaces separate settings for links, cookies and allowed origins.
+
+### Fixed
+
+- Reeve waits for the database instead of exiting during startup.
+- Tool calls no longer wait while an administrator edits another connection.
+- Opening Reeve at the wrong address explains which one to use.
 
 ### Removed
 
+- The Kubernetes chart and server scripts. A chart that works on any cluster is planned for 1.0.
 - `X-Commerce-Target` and `X-Commerce-Read-Only` request headers.
 - Sample store upgrades from unreleased versions.

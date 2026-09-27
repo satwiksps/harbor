@@ -1,15 +1,13 @@
 # Roadmap
 
-Reeve lets AI agents work in an online store while the people running it keep the final say. It currently runs as a gateway for one WooCommerce store. This page describes the path to 1.0. Order can change, and items are only done when they are in the [changelog](CHANGELOG.md).
+Reeve lets AI agents work in an online store while the people running it keep the final say. Today it is a gateway for the MCP servers you connect. This page describes the path to 1.0. Order can change, and items are only done when they are in the [changelog](CHANGELOG.md).
 
 ## Before 1.0
 
 **Install anywhere**
 
-- Start with Docker Compose and finish setup in the browser, without Kubernetes
-- Store connection credentials encrypted in PostgreSQL
-- Wait for the database instead of exiting at startup ([#23](https://github.com/satwiksps/harbor/issues/23))
 - Published images for x86-64 and ARM
+- A Helm chart for any Kubernetes cluster
 
 **Your own stores**
 
@@ -36,7 +34,7 @@ Reeve lets AI agents work in an online store while the people running it keep th
 
 **Running it for real**
 
-- More than one copy behind a load balancer ([#19](https://github.com/satwiksps/harbor/issues/19))
+- More than one copy behind a load balancer
 - Data retention settings ([#20](https://github.com/satwiksps/harbor/issues/20))
 - Metrics and traces
 - A redesigned console and a public demo that needs no account
