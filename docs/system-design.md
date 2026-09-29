@@ -161,7 +161,7 @@ Writes are not automatically retried. Any failure after write dispatch can mean 
 
 Upstream calls bypass the MCP client's automatic output-schema validation and retry behavior. The gateway validates successful structured results against the reviewed output schema in the same bounded worker used for input validation. A malformed or expensive output schema cannot occupy the API event loop. Tools must return a completed result; interactive continuations are reported as unsupported. The WooCommerce adapter also enforces a ten-second total request deadline, a two-megabyte response limit and strict JSON number parsing. It requests uncompressed responses and rejects compressed replies before decoding. It closes timed-out streams and reports an uncertain outcome for writes.
 
-Chat shares a provider-rate-limit cooldown across users in one gateway process. It honors structured retry hints and rejects excess concurrent requests immediately. The only automatic model retry is one explicit provider `503`; it retries that generation request without repeating completed tool calls. A quota error never triggers account switching or a write retry. See [provider rate limits](user-guide.md#provider-rate-limits) for user-facing recovery steps.
+Chat shares a provider-rate-limit cooldown across the users of one copy. It honors structured retry hints and rejects excess concurrent requests immediately. The only automatic model retry is one explicit provider `503`; it retries that generation request without repeating completed tool calls. A quota error never triggers account switching or a write retry. See [provider rate limits](user-guide.md#provider-rate-limits) for user-facing recovery steps.
 
 Password hashing and verification share two non-queueing slots. Each Argon2 operation retains its 64 MiB memory cost; excess requests receive 503 with Retry-After instead of allocating another hash. Rate-limit bucket updates are synchronized across authentication threads. The limits keep concurrent hashing within a 512 MiB container, which CI checks against the built image.
 
@@ -191,7 +191,17 @@ Prices remain decimal strings and Python Decimal values. The sample store uses I
 
 Reeve waits up to a minute for PostgreSQL, then applies its migrations under an advisory lock, so copies that start together take turns. A wrong password or database name stops startup at once instead of waiting.
 
-Run one copy for now. Sessions, keys, invitations, confirmations and connection edits are safe across copies, but rate limits, per-connection call slots and the model provider cooldown are held in memory, and each copy would run its own connection checks. Removing those limits is on the [roadmap](https://github.com/satwiksps/harbor/blob/main/ROADMAP.md).
+### Several copies
+
+Copies share nothing but the database, and coordinate through it in three ways:
+
+- **Row locks** serialize edits to one connection, member or approval.
+- **Rate limits** store one number per caller: the moment at which it would have used up its allowance. A request moves that moment forward in a single `INSERT ... ON CONFLICT` statement, or is refused. There is no list of past requests to keep, and no gap between checking and counting. Callers are stored as hashes, in an unlogged table, because losing these numbers in a crash costs nothing.
+- **A lease** decides which copy checks connections and deletes old records. The holder renews it every 15 seconds and it lasts 45. A copy that shuts down gives it up at once.
+
+All three use the database's clock, so copies on servers with different clocks agree. A lease row works through connection poolers, which session-level advisory locks do not. A copy that stalls past its lease could briefly overlap with its successor, so the jobs are written to be harmless when repeated.
+
+Call slots, chat slots and password checks stay per copy, because they protect that copy's memory and connections.
 
 Migrations only move forward. Going back to an earlier version means restoring a backup.
 
