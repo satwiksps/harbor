@@ -10,9 +10,9 @@ Two things matter, and each is useless without the other:
 - **The secret key** decrypts the credentials saved in it.
 
 ```sh
-docker compose exec postgres pg_dump -U reeve -Fc -f /tmp/reeve.dump reeve
-docker compose cp postgres:/tmp/reeve.dump reeve.dump
-docker compose cp reeve:/data/secret-key reeve-secret-key
+docker compose exec postgres pg_dump -U reeve -Fc -f tmp/reeve.dump reeve
+docker compose cp postgres:tmp/reeve.dump reeve.dump
+docker compose cp reeve:data/secret-key reeve-secret-key
 ```
 
 Skip the last line if you set `REEVE_SECRET_KEY` yourself, and keep that value instead. Store the key and the database copy in different places, so one leak does not expose your store credentials. Reeve keeps running during a backup.
@@ -31,8 +31,8 @@ Then load the database before starting Reeve:
 
 ```sh
 docker compose up -d --wait postgres
-docker compose cp reeve.dump postgres:/tmp/reeve.dump
-docker compose exec postgres pg_restore -U reeve -d reeve --clean --if-exists /tmp/reeve.dump
+docker compose cp reeve.dump postgres:tmp/reeve.dump
+docker compose exec postgres pg_restore -U reeve -d reeve --clean --if-exists tmp/reeve.dump
 docker compose up -d
 ```
 
@@ -70,7 +70,7 @@ REEVE_SECRET_KEY=the new key
 REEVE_PREVIOUS_SECRET_KEYS=the old key
 ```
 
-If Reeve created the old key, `docker compose exec reeve cat /data/secret-key` prints it.
+If Reeve created the old key, it is in the `reeve-secret-key` file from your [backup](#back-up).
 
 Run `docker compose up -d`. Reeve encrypts every saved credential again with the new key during startup. When the connections work, remove `REEVE_PREVIOUS_SECRET_KEYS` and apply that change too. If the old key leaked together with a copy of the database, also replace the credentials in your store and other services.
 
