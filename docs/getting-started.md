@@ -11,7 +11,7 @@ You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose 
 ```sh
 git clone https://github.com/satwiksps/harbor.git reeve
 cd reeve
-docker compose up -d
+docker compose up -d --wait
 ```
 
 The first start builds the image, which takes a few minutes. When it finishes, ask Reeve for the setup link:

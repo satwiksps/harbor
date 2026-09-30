@@ -23,6 +23,7 @@ x-store-keys: &store-keys
 x-connector: &connector
   image: ghcr.io/satwiksps/reeve:${REEVE_VERSION:-latest}
   build: .
+  pull_policy: never
   command: [python, -m, upstreams.server]
   restart: unless-stopped
   read_only: true

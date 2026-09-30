@@ -1,4 +1,4 @@
-# Start Reeve:            docker compose up -d
+# Start Reeve:            docker compose up -d --wait
 # Get the setup link:     docker compose logs reeve
 # Try the sample store:   docker compose -f compose.yaml -f compose.sample-store.yaml up -d
 #
@@ -9,6 +9,8 @@ services:
   reeve:
     image: ghcr.io/satwiksps/reeve:${REEVE_VERSION:-latest}
     build: .
+    # No image is published before 1.0, so build it here instead of looking for one.
+    pull_policy: never
     restart: unless-stopped
     depends_on:
       postgres: {condition: service_healthy}
