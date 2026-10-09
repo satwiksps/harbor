@@ -5,7 +5,7 @@ Connect any MCP client that supports Streamable HTTP and a request header. You n
 ## Create a key
 
 1. Sign in to Reeve and open **My API keys**, or **Team & keys** if you are an administrator.
-2. Create a key named after the client, and copy it. Reeve shows it once.
+2. Create a key named after the client, choose how long it should work, and copy it. Reeve shows it once.
 
 Use a member account for clients that should only read. An administrator's key can change data directly: the approval step in console chat does not apply to other clients.
 
@@ -94,7 +94,7 @@ An agent run has a 120-second deadline, 45 seconds per model request, at most si
 | Problem | What to check |
 | --- | --- |
 | Connection refused | Reeve is running, the address ends in `/mcp`, and a `localhost` address is used on the same computer |
-| Unauthorized | The full bearer key is present, belongs to this deployment and has not been revoked |
+| Unauthorized | The full key is present, belongs to this installation, and is neither revoked nor expired |
 | A tool is missing | Your role permits it and its connection is enabled; refresh the client catalog after changes |
 | A cached tool name fails | List tools again and use the complete current name |
 | The agent cannot access Gemini | The provider key is set, the configured model is available and the account has quota |
