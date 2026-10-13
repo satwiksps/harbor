@@ -439,6 +439,7 @@ async def main():
             await expect(
                 page.get_by_role("heading", name="No keys yet.", exact=True)
             ).to_be_visible()
+            await expect(page.get_by_role("link", name="Open store", exact=True)).to_be_visible()
             await expect(
                 page.get_by_role("button", name="Invite teammate", exact=True)
             ).to_have_count(0)
@@ -465,6 +466,13 @@ async def main():
             await expect(page.get_by_role("switch")).to_have_count(0)
             await assert_mobile_layout(page, "member-connections")
             await assert_mobile_header(page, "member-connections")
+
+            # Exercise wider text even on platforms where the default font just fits.
+            await page.add_style_tag(
+                content=".topbar strong, .topbar .badge { letter-spacing: 0.12em; }"
+            )
+            await assert_mobile_layout(page, "member-connections-spaced")
+            await assert_mobile_header(page, "member-connections-spaced")
 
         async def assert_mobile_header(page, view):
             for role, name in [("button", "Open navigation"), ("link", "Open store")]:
