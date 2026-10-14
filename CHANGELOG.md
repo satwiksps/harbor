@@ -11,6 +11,9 @@ Notable changes to Reeve. The format follows [Keep a Changelog](https://keepacha
 - An optional sample store, and automatic HTTPS for public installations.
 - `python -m reeve.admin reset-password` for lost passwords.
 - Changing the secret key without entering every credential again.
+- Expiry dates for personal keys. New keys last 90 days unless you choose otherwise.
+- Several copies behind the HTTPS proxy, with `REEVE_COPIES`. Limits count across all of them, and an AI client keeps working when one stops.
+- Old activity is deleted after 90 days, or as set in `REEVE_ACTIVITY_RETENTION_DAYS`.
 
 ### Changed
 
