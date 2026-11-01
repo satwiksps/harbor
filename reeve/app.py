@@ -212,6 +212,7 @@ class BoundaryMiddleware:
                         user_id=user.id,
                         user_name=user.name,
                         user_email=user.email,
+                        client=key.name,
                         server_name="Gateway",
                         tool_name=str(body.get("params", {}).get("name", "unknown"))[:150],
                         request_id=str(body.get("id", uid()))[:100],

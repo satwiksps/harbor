@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from reeve.models import ApiKey, Approval, User, now
-from reeve.security import Principal
+from reeve.security import CHAT, Principal
 from reeve.stores.toolbox import Preview
 
 MOST_WAITING = 25
@@ -119,7 +119,7 @@ class Approvals:
                 user_id=principal.id,
                 user_name=principal.name,
                 key_id=principal.key_id,
-                client=key.name if key else "Reeve chat",
+                client=key.name if key else CHAT,
                 server_id=upstream.id,
                 server_name=upstream.name,
                 tool=tool["name"],
@@ -224,4 +224,5 @@ class Approvals:
                 user.role,
                 key_id=approval.key_id,
                 read_only=bool(key and key.read_only),
+                client=approval.client,
             )

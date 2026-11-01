@@ -460,6 +460,7 @@ class Gateway:
                     changes=bool(tool) and not reads_only(upstream, tool),
                     approval_id=attempt.approval.id if attempt.approval else None,
                     approved_by=attempt.approval.decided_by_name if attempt.approval else None,
+                    client=attempt.principal.client,
                 )
             )
         # Until something else is known, an interrupted call counts as failed.
@@ -617,6 +618,8 @@ class Gateway:
         with self.db.session() as session:
             row = session.get(Audit, attempt.audit_id)
             row.amount, row.currency, row.percent = call.amount, call.currency, call.percent
+            if call.changes:
+                row.title = preview.title[:300]
         decision = self.policy.decide(call, upstream, attempt.audit_id)
         if decision.rules:
             with self.db.session() as session:
