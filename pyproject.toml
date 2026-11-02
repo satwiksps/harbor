@@ -26,9 +26,9 @@ dependencies = [
 
 [project.urls]
 Documentation = "https://docs.harbor.satwiksps.site/"
-Source = "https://github.com/satwiksps/harbor"
-Issues = "https://github.com/satwiksps/harbor/issues"
-Changelog = "https://github.com/satwiksps/harbor/blob/main/CHANGELOG.md"
+Source = "https://github.com/satwiksps/reeve"
+Issues = "https://github.com/satwiksps/reeve/issues"
+Changelog = "https://github.com/satwiksps/reeve/blob/main/CHANGELOG.md"
 
 [dependency-groups]
 dev = [

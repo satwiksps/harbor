@@ -64,7 +64,7 @@ After disabling a connection or changing permissions, refresh the catalog or rec
 
 ## Ask a question with the reference agent
 
-Run the reference agent from a clone of the [repository](https://github.com/satwiksps/harbor), which includes `examples/ask_gateway.py`, a standalone client using the official MCP and Google Gen AI SDKs. It discovers tools over HTTP without importing Reeve's backend. The model can use only those tools, with no shell, filesystem, browser or direct upstream access.
+Run the reference agent from a clone of the [repository](https://github.com/satwiksps/reeve), which includes `examples/ask_gateway.py`, a standalone client using the official MCP and Google Gen AI SDKs. It discovers tools over HTTP without importing Reeve's backend. The model can use only those tools, with no shell, filesystem, browser or direct upstream access.
 
 Run `uv sync --frozen` first. It needs a member's Reeve key and your own Gemini key.
 

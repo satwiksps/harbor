@@ -16,7 +16,7 @@ RUN uv sync --frozen --no-dev --no-cache
 FROM python:3.12-slim-bookworm
 LABEL org.opencontainers.image.title="Reeve" \
       org.opencontainers.image.description="Let AI agents work in your store and keep the final say" \
-      org.opencontainers.image.source="https://github.com/satwiksps/harbor" \
+      org.opencontainers.image.source="https://github.com/satwiksps/reeve" \
       org.opencontainers.image.licenses="Apache-2.0"
 RUN groupadd --gid 10001 reeve \
     && useradd --uid 10001 --gid reeve --no-create-home reeve \

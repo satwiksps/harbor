@@ -9,7 +9,7 @@ You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose 
 ## Start Reeve
 
 ```sh
-git clone https://github.com/satwiksps/harbor.git reeve
+git clone https://github.com/satwiksps/reeve.git
 cd reeve
 docker compose up -d --wait
 ```
@@ -50,7 +50,7 @@ The sample passwords and keys are public. Never expose this setup to the interne
 
 Open **Connections** and choose **Add connection**. Enter the address of any MCP server that uses Streamable HTTP, and its token if it needs one. New tools start as administrator-only. Review each tool, then allow members to use the ones that only read data.
 
-For a WooCommerce store, install the [WordPress MCP Adapter](https://developer.woocommerce.com/docs/features/mcp/) and add its address. A built-in WooCommerce connection that needs no plugin is on the [roadmap](https://github.com/satwiksps/harbor/blob/main/ROADMAP.md).
+For a WooCommerce store, install the [WordPress MCP Adapter](https://developer.woocommerce.com/docs/features/mcp/) and add its address. A built-in WooCommerce connection that needs no plugin is on the [roadmap](https://github.com/satwiksps/reeve/blob/main/ROADMAP.md).
 
 Then create a personal key under **Team & keys** and [connect an AI client](external-clients.md).
 

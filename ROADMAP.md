@@ -24,7 +24,7 @@ Reeve lets AI agents work in an online store while the people running it keep th
 
 **Access**
 
-- OAuth sign-in for MCP clients, so each person connects as themselves ([#21](https://github.com/satwiksps/harbor/issues/21))
+- OAuth sign-in for MCP clients, so each person connects as themselves ([#21](https://github.com/satwiksps/reeve/issues/21))
 
 **Assistant**
 

@@ -7,7 +7,7 @@ Bug reports, documentation fixes and code are all welcome. For anything larger t
 You need Git, [uv](https://docs.astral.sh/uv/getting-started/installation/) and Node.js 24. uv installs the right Python version for you.
 
 ```sh
-git clone https://github.com/satwiksps/harbor.git reeve
+git clone https://github.com/satwiksps/reeve.git
 cd reeve
 uv sync
 npm ci --prefix dashboard

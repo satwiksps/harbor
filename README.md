@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/satwiksps/harbor/actions/workflows/ci.yaml"><img src="https://github.com/satwiksps/harbor/actions/workflows/ci.yaml/badge.svg?branch=main" alt="Checks"></a>
+  <a href="https://github.com/satwiksps/reeve/actions/workflows/ci.yaml"><img src="https://github.com/satwiksps/reeve/actions/workflows/ci.yaml/badge.svg?branch=main" alt="Checks"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="License: Apache 2.0"></a>
   <a href="https://docs.harbor.satwiksps.site/"><img src="https://img.shields.io/badge/docs-read-136b69" alt="Documentation"></a>
 </p>
@@ -28,7 +28,7 @@ Your team wants Claude, Cursor or ChatGPT to look up orders and update products.
 With [Docker](https://docs.docker.com/get-started/get-docker/) and Git installed:
 
 ```sh
-git clone https://github.com/satwiksps/harbor.git reeve
+git clone https://github.com/satwiksps/reeve.git
 cd reeve
 docker compose -f compose.yaml -f compose.sample-store.yaml up -d
 docker compose logs reeve

@@ -2,7 +2,7 @@
 
 Reeve sits between AI clients and the tools that run your store. Connect your services once, decide what each person may do, and let your team work from the AI client they already use. Every call runs under a person's own identity and appears in Activity.
 
-[Install Reeve](getting-started.md) with one command, or read [how it works](system-design.md). The source is on [GitHub](https://github.com/satwiksps/harbor) under the Apache License 2.0.
+[Install Reeve](getting-started.md) with one command, or read [how it works](system-design.md). The source is on [GitHub](https://github.com/satwiksps/reeve) under the Apache License 2.0.
 
 ## How it works
 
@@ -33,4 +33,4 @@ Reeve is an MCP **gateway**. AI clients connect to one address with a personal k
 
 ## Current limits
 
-Reeve has not reached 1.0. Today it serves one team per installation. External AI clients that use an administrator's key can change data without a separate approval, so give people member keys. Built-in store connectors, approval rules for every client and OAuth sign-in are on the [roadmap](https://github.com/satwiksps/harbor/blob/main/ROADMAP.md).
+Reeve has not reached 1.0. Today it serves one team per installation. External AI clients that use an administrator's key can change data without a separate approval, so give people member keys. Built-in store connectors, approval rules for every client and OAuth sign-in are on the [roadmap](https://github.com/satwiksps/reeve/blob/main/ROADMAP.md).

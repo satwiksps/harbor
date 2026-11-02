@@ -2,7 +2,7 @@
 
 ## Report a vulnerability
 
-Please do not open a public issue. Use **Report a vulnerability** on the repository's [Security tab](https://github.com/satwiksps/harbor/security) to send a private report. Include:
+Please do not open a public issue. Use **Report a vulnerability** on the repository's [Security tab](https://github.com/satwiksps/reeve/security) to send a private report. Include:
 
 - the version or commit you tested
 - the steps, request or configuration that triggers the problem
