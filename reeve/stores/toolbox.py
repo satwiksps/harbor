@@ -7,6 +7,7 @@ what an AI client reads cannot drift from the code that runs.
 import inspect
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, ValidationError, create_model
@@ -26,6 +27,27 @@ class StoreError(Exception):
 
 
 @dataclass(frozen=True)
+class Preview:
+    """What a change would do, for the person who decides about it."""
+
+    title: str
+    # Each has a label and the values before and after. An empty "from" means it is new.
+    changes: tuple[dict[str, str | None], ...] = ()
+    notes: tuple[str, ...] = ()
+    # The only parts that rules see and that Activity keeps.
+    amount: Decimal | None = None
+    percent: Decimal | None = None
+
+
+def change(label: str, before, after) -> dict[str, str | None]:
+    return {
+        "label": label,
+        "from": None if before in (None, "") else str(before),
+        "to": None if after in (None, "") else str(after),
+    }
+
+
+@dataclass(frozen=True)
 class StoreTool:
     name: str
     description: str
@@ -34,6 +56,7 @@ class StoreTool:
     changes: bool
     personal: bool
     one_per: tuple[str, ...]
+    preview: Callable[..., Awaitable[Preview]] | None
 
     def listing(self) -> dict[str, Any]:
         """The tool as MCP describes it."""
@@ -75,10 +98,18 @@ class Toolbox:
             result._tools |= group._tools
         return result
 
-    def tool(self, *, changes: bool = False, personal: bool = False, one_per: tuple[str, ...] = ()):
+    def tool(
+        self,
+        *,
+        changes: bool = False,
+        preview: Callable[..., Awaitable[Preview]] | None = None,
+        personal: bool = False,
+        one_per: tuple[str, ...] = (),
+    ):
         """Register a function whose first parameter is the store.
 
-        `changes` marks tools that alter the store. `personal` marks tools that return
+        `changes` marks tools that alter the store. `preview` takes the same arguments, checks
+        them, and describes the result without changing anything. `personal` marks tools that return
         names, contact details or addresses. `one_per` names the arguments that identify
         what is being changed, so that two calls for the same thing never overlap.
         """
@@ -97,9 +128,10 @@ class Toolbox:
                 description=inspect.cleandoc(function.__doc__),
                 arguments=arguments,
                 run=function,
-                changes=changes,
+                changes=changes or preview is not None,
                 personal=personal,
                 one_per=one_per,
+                preview=preview,
             )
             return function
 
@@ -115,7 +147,7 @@ class Toolbox:
         """Tools that neither change the store nor reveal who its customers are."""
         return [tool.name for tool in self if not tool.changes and not tool.personal]
 
-    async def call(self, store, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    def _read(self, name: str, arguments: dict[str, Any]) -> tuple[StoreTool, dict[str, Any]]:
         tool = self._tools.get(name)
         if tool is None:
             raise StoreError("This tool is no longer available")
@@ -125,7 +157,15 @@ class Toolbox:
             first = error.errors()[0]
             field = ".".join(str(part) for part in first["loc"])
             raise StoreError("Tool arguments are invalid", f"{field}: {first['msg']}") from None
-        given = {field: getattr(values, field) for field in type(values).model_fields}
+        return tool, {field: getattr(values, field) for field in type(values).model_fields}
+
+    async def preview(self, store, name: str, arguments: dict[str, Any]) -> Preview | None:
+        """Describe a change. None means the tool only looks something up."""
+        tool, given = self._read(name, arguments)
+        return await tool.preview(store, **given) if tool.preview else None
+
+    async def call(self, store, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        tool, given = self._read(name, arguments)
         if not tool.one_per:
             return await tool.run(store, **given)
         async with store.one_at_a_time(
