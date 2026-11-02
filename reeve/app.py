@@ -43,6 +43,7 @@ from reeve.network import validate_header, validate_url
 from reeve.oauth import AppSignIn, client_owner
 from reeve.oauth_routes import OPEN_TO_OTHER_SITES, challenge, console_routes, protocol_routes
 from reeve.observability import AuditWindow, audit_summary
+from reeve.overview import overview
 from reeve.schemas import (
     AcceptInvite,
     ChatBody,
@@ -904,6 +905,14 @@ def create_app(settings: Settings | None = None):
                 raise HTTPException(422, "Permissions can only name tools in the current catalog")
             server.permissions = {**server.permissions, **body.permissions}
             return public_server(server)
+
+    @app.get("/api/overview")
+    def workspace_overview(
+        days: int = Query(7, ge=7, le=90),
+        zone: str = Query("UTC", max_length=64),
+        principal=Depends(current),
+    ):
+        return overview(db, principal, days, zone)
 
     @app.get("/api/audit/summary")
     def activity_summary(
