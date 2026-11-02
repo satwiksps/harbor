@@ -65,3 +65,12 @@ async def test_stock_changes_show_both_numbers():
         "update_stock", uncounted, product_id=7, quantity=3, current_quantity=None
     )
     assert lines(result) == [("In stock", "not counted", "3")] and result.percent is None
+
+
+async def test_messages_to_customers_are_pointed_out():
+    status = await preview("update_order_status", order_id=42, status="completed")
+    assert lines(status) == [("Status", "processing", "completed")]
+    assert "may email the customer" in status.notes[0]
+    note = await preview("add_order_note", order_id=42, note=" On its way ", email_customer=True)
+    assert lines(note) == [("Note", None, "On its way")]
+    assert "gets this by email" in note.notes[0]

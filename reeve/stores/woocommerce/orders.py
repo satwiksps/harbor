@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from reeve.stores.details import dates_for
 from reeve.stores.money import divide, read_amount, show, store_amount
-from reeve.stores.toolbox import StoreError, Toolbox
+from reeve.stores.toolbox import Preview, StoreError, Toolbox, change
 from reeve.stores.woocommerce.arguments import (
     Amount,
     FirstDay,
@@ -151,11 +151,7 @@ async def get_order(store: WooCommerce, order_id: Id) -> dict[str, Any]:
     return {**result, "timezone": store.details.timezone}
 
 
-@tools.tool(changes=True)
-async def update_order_status(
-    store: WooCommerce, order_id: Id, status: OrderStatus
-) -> dict[str, Any]:
-    """Move an order to another status. Customers may get an email about it. To return money use refund_order instead."""
+async def prepare_status(store: WooCommerce, order_id: int, status: str) -> dict:
     if status == "refunded":
         raise StoreError(
             "Use refund_order instead. This status alone would record a refund without returning "
@@ -164,7 +160,24 @@ async def update_order_status(
     if status == "trash":
         raise StoreError("Orders cannot be deleted from here")
     fields = {"_fields": ",".join(FIELDS)}
-    before = record(await store.get(f"orders/{order_id}", fields), order_id)
+    return record(await store.get(f"orders/{order_id}", fields), order_id)
+
+
+async def preview_status(store: WooCommerce, order_id, status) -> Preview:
+    before = await prepare_status(store, order_id, status)
+    return Preview(
+        f"Move order {before.get('number', order_id)} to {status}",
+        (change("Status", before.get("status"), status),),
+        ("WooCommerce may email the customer about it.",),
+    )
+
+
+@tools.tool(preview=preview_status)
+async def update_order_status(
+    store: WooCommerce, order_id: Id, status: OrderStatus
+) -> dict[str, Any]:
+    """Move an order to another status. Customers may get an email about it. To return money use refund_order instead."""
+    before = await prepare_status(store, order_id, status)
     after = confirmed(await store.send("PUT", f"orders/{order_id}", {"status": status}), order_id)
     if after.get("status") != status:
         raise StoreError(f"The store did not confirm the new status. {UNCERTAIN}", uncertain=True)
@@ -176,7 +189,20 @@ async def update_order_status(
     }
 
 
-@tools.tool(changes=True)
+async def preview_note(store: WooCommerce, order_id, note, email_customer) -> Preview:
+    order = record(await store.get(f"orders/{order_id}", {"_fields": "id,number"}), order_id)
+    return Preview(
+        f"Add a note to order {order.get('number', order_id)}",
+        (change("Note", None, note.strip()),),
+        (
+            "The customer gets this by email and sees it in their order."
+            if email_customer
+            else "Only the team sees this.",
+        ),
+    )
+
+
+@tools.tool(preview=preview_note)
 async def add_order_note(
     store: WooCommerce,
     order_id: Id,
