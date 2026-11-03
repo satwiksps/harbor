@@ -48,6 +48,11 @@ class LoginBody(Model):
     normalize_email = field_validator("email")(clean_email)
 
 
+class PasswordBody(Model):
+    current: str = Field(min_length=1, max_length=256)
+    new: str = Field(min_length=12, max_length=256)
+
+
 class AcceptInvite(Model):
     token: str = Field(max_length=128)
     name: str = Field(min_length=1, max_length=100)

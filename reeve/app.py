@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request as StarletteRequest
@@ -52,6 +52,7 @@ from reeve.schemas import (
     MemberUpdate,
     NewInvite,
     NewKey,
+    PasswordBody,
     PermissionUpdate,
     ServerBody,
     ServerUpdate,
@@ -588,6 +589,26 @@ def create_app(settings: Settings | None = None):
                 "user": public_user(user),
                 "csrf_token": csrf(settings.secret_key, principal.session_id),
             }
+
+    @app.post("/api/auth/password")
+    def change_password(body: PasswordBody, principal=Depends(current)):
+        limiter.check("password:" + principal.id, 5)
+        with db.session() as session:
+            user = session.get(User, principal.id)
+            if not check_password(user.password_hash, body.current):
+                raise HTTPException(403, "The current password is wrong")
+            user.password_hash = hash_password(body.new)
+            # Whoever else knew the old password is signed out. This browser stays.
+            session.execute(
+                update(LoginSession)
+                .where(
+                    LoginSession.user_id == user.id,
+                    LoginSession.id != principal.session_id,
+                    LoginSession.revoked_at.is_(None),
+                )
+                .values(revoked_at=now())
+            )
+        return {"status": "changed"}
 
     @app.post("/api/auth/logout")
     def logout(response: Response, principal=Depends(current)):
