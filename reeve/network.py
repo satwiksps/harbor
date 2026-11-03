@@ -11,6 +11,22 @@ import httpcore2
 import httpx2
 
 
+class RedirectRefused(ValueError):
+    """The server answered with another address, which nobody has approved."""
+
+    def __init__(self, location: str):
+        super().__init__("Upstream redirects are disabled; register its final MCP endpoint")
+        self.location = location
+
+
+class ResponseTooLarge(ValueError):
+    pass
+
+
+class PrivateAddress(httpcore2.ConnectError):
+    """A public name resolved to an address inside someone's network."""
+
+
 def validate_url(url: str, internal_hosts: set[str]):
     try:
         parsed = urlsplit(url)
@@ -38,7 +54,7 @@ def validate_url(url: str, internal_hosts: set[str]):
         return parsed
     except ValueError:
         raise ValueError(
-            "Use a public HTTPS MCP URL, or an exact configured internal service host. URL credentials, query strings and fragments are forbidden."
+            "Use a public HTTPS address, or an exact configured internal service host. URL credentials, query strings and fragments are forbidden."
         ) from None
 
 
@@ -84,7 +100,7 @@ class SafeNetworkBackend(httpcore2.AsyncNetworkBackend):
                 if hostname not in self.internal_hosts and any(
                     not ipaddress.ip_address(address).is_global for address in addresses
                 ):
-                    raise httpcore2.ConnectError("MCP destination resolved to a forbidden address")
+                    raise PrivateAddress("MCP destination resolved to a forbidden address")
                 # Connect only to validated numeric addresses, preserving TLS SNI.
                 # IPv6 may be advertised even when this host only has an IPv4 route.
                 for index, address in enumerate(addresses):
@@ -115,7 +131,7 @@ class LimitedStream(httpx2.AsyncByteStream):
         async for chunk in self.stream:
             size += len(chunk)
             if size > self.maximum:
-                raise ValueError("Upstream response exceeded the 1 MiB limit")
+                raise ResponseTooLarge("Upstream response exceeded the 1 MiB limit")
             yield chunk
 
     async def aclose(self):
@@ -151,7 +167,7 @@ class SafeTransport(httpx2.AsyncBaseTransport):
         )
         if 300 <= response.status < 400:
             await response.aclose()
-            raise ValueError("Upstream redirects are disabled; register its final MCP endpoint")
+            raise RedirectRefused(httpx2.Headers(response.headers).get("location", ""))
         encoding = httpx2.Headers(response.headers).get("content-encoding", "identity")
         if encoding.strip().lower() not in {"", "identity"}:
             await response.aclose()

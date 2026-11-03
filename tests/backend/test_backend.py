@@ -1079,6 +1079,40 @@ async def test_chunked_body_limit_applies_before_json_parsing(environment):
     assert small.status_code == 422 and isinstance(small.json()["detail"], str)
 
 
+@pytest.mark.parametrize(
+    ("headers", "location"),
+    [([(b"Location", b"https://www.example.com/wp-json/")], "https://www.example.com/wp-json/"),
+     ([], "")],
+)
+async def test_redirects_are_refused_but_say_where_they_lead(headers, location):
+    from reeve.network import RedirectRefused, SafeTransport
+
+    transport = SafeTransport(set())
+    await transport.pool.aclose()
+    transport.pool = AsyncMock()
+    transport.pool.handle_async_request.return_value = SimpleNamespace(
+        status=301, headers=headers, aclose=AsyncMock()
+    )
+    with pytest.raises(RedirectRefused) as error:
+        await transport.handle_async_request(httpx2.Request("GET", "https://example.com/"))
+    assert error.value.location == location
+
+
+async def test_reading_stops_at_the_response_limit():
+    from reeve.network import LimitedStream, ResponseTooLarge
+
+    async def chunks():
+        for number in range(5):
+            read.append(number)
+            yield b"x" * 10
+
+    read = []
+    with pytest.raises(ResponseTooLarge):
+        async for _ in LimitedStream(chunks(), maximum=25):
+            pass
+    assert read == [0, 1, 2]
+
+
 async def test_compressed_upstream_is_rejected_before_decompression():
     from reeve.network import SafeTransport
 
