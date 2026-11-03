@@ -91,7 +91,7 @@ async def test_invalid_email_cannot_create_unusable_invitation(environment):
     for email in invalid:
         invitation = await http.post("/api/invites", json={"email": email})
         assert invitation.status_code == 422, email
-        assert invitation.json()["detail"] == "email: Value error, Enter a valid email address"
+        assert invitation.json()["detail"] == "Enter a valid email address"
         login = await http.post(
             "/api/auth/login", json={"email": email, "password": "not-a-password"}
         )

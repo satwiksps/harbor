@@ -360,6 +360,9 @@ def create_app(settings: Settings | None = None):
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, exc):
         error = exc.errors()[0]
+        if error["type"] == "value_error":
+            # Written for people by the validators in schemas.py.
+            return JSONResponse({"detail": str(error["ctx"]["error"])}, 422)
         field = ".".join(str(part) for part in error["loc"] if part not in {"body", "query"})
         return JSONResponse({"detail": f"{field}: {error['msg']}" if field else error["msg"]}, 422)
 
