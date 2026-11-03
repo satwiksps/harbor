@@ -67,6 +67,35 @@ async def test_stock_changes_show_both_numbers():
     assert lines(result) == [("In stock", "not counted", "3")] and result.percent is None
 
 
+async def test_refunds_say_where_the_money_goes_and_what_they_cover():
+    result = await preview(
+        "refund_order",
+        order_id=42,
+        amount="330",
+        already_refunded="0",
+        send_money=True,
+        items=[{"line_item_id": 1}],
+        restock=True,
+        reason="Torn box",
+    )
+    assert result.title == "Refund 330.00 INR on order 1042"
+    assert lines(result) == [
+        ("Refunded, of 1150.00 INR", "0.00", "330.00"),
+        ("Covers", None, "1 x Assam tea"),
+    ]
+    assert result.notes == (
+        "The money goes back through Card. This cannot be undone.",
+        "The items go back into stock.",
+        "The customer can see the reason: Torn box",
+    )
+    assert result.amount == 330 and result.percent == Decimal("28.70")
+    recorded = await preview(
+        "refund_order", order_id=42, amount="1150", already_refunded="0", send_money=False
+    )
+    assert recorded.notes == ("This only records the refund. No money moves.",)
+    assert "1 x Courier" in recorded.changes[1]["to"] and recorded.percent == 100
+
+
 async def test_messages_to_customers_are_pointed_out():
     status = await preview("update_order_status", order_id=42, status="completed")
     assert lines(status) == [("Status", "processing", "completed")]
