@@ -118,6 +118,9 @@ async def test_the_overview_shows_a_change_in_words_and_who_used_what(environmen
     assert (row["client"], row["approved_by"]) == ("external", "Administrator")
     entries = (await http.get("/api/audit")).json()["items"]
     assert {entry["client"] for entry in entries} == {"external"}
+    for wanted in (True, False):
+        some = (await http.get("/api/audit", params={"changes": wanted})).json()["items"]
+        assert some and {entry["changes"] for entry in some} == {wanted}
     # A look-up needs no title of its own.
     assert {entry["title"] for entry in entries if not entry["changes"]} == {None}
 

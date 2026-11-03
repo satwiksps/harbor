@@ -934,11 +934,12 @@ def create_app(settings: Settings | None = None):
         limit: int = Query(50, ge=1, le=200),
         offset: int = Query(0, ge=0),
         outcome: str | None = None,
+        changes: bool | None = None,
         server_id: str | None = None,
         user_id: str | None = None,
         principal=Depends(current),
     ):
-        conditions = []
+        conditions = [] if changes is None else [Audit.changes.is_(changes)]
         if principal.role != "admin":
             conditions.append(Audit.user_id == principal.id)
         elif user_id:
