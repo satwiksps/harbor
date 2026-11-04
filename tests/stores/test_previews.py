@@ -36,6 +36,19 @@ def lines(result):
     return [(item["label"], item["from"], item["to"]) for item in result.changes]
 
 
+async def test_every_change_can_be_previewed():
+    assert {tool.name for tool in tools if tool.changes} == {
+        "create_product",
+        "update_product",
+        "update_stock",
+        "update_order_status",
+        "add_order_note",
+        "refund_order",
+        "create_coupon",
+        "update_coupon",
+    }
+
+
 async def test_new_products_show_everything_that_was_asked():
     result = await preview(
         "create_product", name="Tea", price="250", sku="T", status="publish", description="Dark"

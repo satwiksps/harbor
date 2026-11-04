@@ -101,14 +101,13 @@ class Toolbox:
     def tool(
         self,
         *,
-        changes: bool = False,
         preview: Callable[..., Awaitable[Preview]] | None = None,
         personal: bool = False,
         one_per: tuple[str, ...] = (),
     ):
         """Register a function whose first parameter is the store.
 
-        `changes` marks tools that alter the store. `preview` takes the same arguments, checks
+        `preview` marks tools that alter the store. It takes the same arguments, checks
         them, and describes the result without changing anything. `personal` marks tools that return
         names, contact details or addresses. `one_per` names the arguments that identify
         what is being changed, so that two calls for the same thing never overlap.
@@ -128,7 +127,7 @@ class Toolbox:
                 description=inspect.cleandoc(function.__doc__),
                 arguments=arguments,
                 run=function,
-                changes=changes or preview is not None,
+                changes=preview is not None,
                 personal=personal,
                 one_per=one_per,
                 preview=preview,
