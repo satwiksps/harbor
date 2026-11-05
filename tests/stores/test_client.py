@@ -204,3 +204,9 @@ async def test_lists_need_a_size():
     shop = Shop({"GET products": {"unexpected": True}})
     with pytest.raises(StoreError, match="invalid list"):
         await shop.client().page("products", 1, 20)
+
+
+@pytest.mark.parametrize("item", [None, {}, {"id": True}, {"id": -1}, {"id": "7"}])
+async def test_records_need_a_real_id(item):
+    with pytest.raises(StoreError, match="invalid record"):
+        await Shop({"GET products": [item]}).call("list_products")
