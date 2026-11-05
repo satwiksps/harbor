@@ -1,0 +1,52 @@
+/* Every colour in the console comes from here, as a pair for light and dark.
+   Amber marks one thing only: something is waiting for a person. */
+:root {
+  color-scheme: light dark;
+
+  --canvas: light-dark(#f3f6f5, #0b1110);
+  --surface: light-dark(#ffffff, #131b1a);
+  --sunken: light-dark(#edf1f0, #0e1615);
+  --hover: light-dark(#e9efed, #1a2423);
+  --line: light-dark(#dde4e2, #24312f);
+  --line-strong: light-dark(#7d8f8b, #647672);
+
+  --ink: light-dark(#12211f, #e8efed);
+  --ink-2: light-dark(#4a5d59, #a8b8b4);
+  --ink-3: light-dark(#5d6f6b, #8c9d99);
+
+  --accent: light-dark(#136b69, #46aea7);
+  --accent-hover: light-dark(#0e5553, #63c0b9);
+  --on-accent: light-dark(#ffffff, #05211f);
+  --accent-soft: light-dark(#deeeec, #16312f);
+  --link: light-dark(#136b69, #6bc8c0);
+
+  --wait: light-dark(#cf7f00, #c78d20);
+  --wait-ink: light-dark(#7d4a00, #eec077);
+  --wait-soft: light-dark(#fcf1dc, #2b2314);
+  --wait-line: light-dark(#f0dcb4, #46381c);
+
+  --bad: light-dark(#bd2458, #dd5078);
+  --bad-ink: light-dark(#99193f, #f5a0b5);
+  --bad-soft: light-dark(#fbe9ee, #351a22);
+
+  --good: light-dark(#23875a, #43b27c);
+  --good-ink: light-dark(#1d6a47, #7fd3a8);
+  --good-soft: light-dark(#e2f2ea, #142c21);
+
+  --chart: light-dark(#008f7e, #0fa698);
+  --chart-quiet: light-dark(#b3c1be, #435552);
+
+  --shadow: 0 12px 32px light-dark(rgb(18 33 31 / 0.14), rgb(0 0 0 / 0.55));
+  --ring: light-dark(#136b69, #6bc8c0);
+
+  --sans: "Hanken Grotesk Variable", system-ui, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  --radius: 10px;
+  --radius-small: 7px;
+}
+[data-theme="light"] {
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+}
