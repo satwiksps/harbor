@@ -200,8 +200,9 @@ class ChatAgent:
             automatic_function_calling=genai_types.AutomaticFunctionCallingConfig(disable=True),
             # Gemini 3 recommends 1.0; lower temperatures can cause generation loops.
             temperature=1.0,
+            # The model decides how much it thinks. Asking for a level made some requests with
+            # many tools hang until they timed out.
             max_output_tokens=2048,
-            thinking_config=genai_types.ThinkingConfig(thinking_level="low"),
         )
         contents = [
             genai_types.Content(

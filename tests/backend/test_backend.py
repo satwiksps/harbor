@@ -931,7 +931,8 @@ async def test_chat_provider_errors_are_bounded_and_redacted(
     assert captured["http_options"].timeout == 45000
     assert captured["http_options"].retry_options.attempts == 1
     assert captured["config"].temperature == 1.0
-    assert captured["config"].thinking_config.thinking_level.value == "LOW"
+    # A level that suits one model can stall another, so none is asked for.
+    assert captured["config"].thinking_config is None
     assert "ProviderError" in caplog.text
     assert "private-provider-key" not in caplog.text + response.text
     assert "confidential" not in caplog.text + response.text
