@@ -225,7 +225,9 @@ async def main():
                 assert await page.locator(".conversation").evaluate("n => n.scrollWidth <= n.clientWidth"), width
             check("Keyboard newlines, response tables and long tool results fit mobile through desktop")
 
-            response = {"message": "A" * 17000, "tool_calls": []}
+            # The emoji straddles the browser's 16,000 UTF-16 code unit boundary.
+            prefix = "A" * 15999
+            response = {"message": prefix + "📦" + "B" * 1000, "tool_calls": []}
             for index in range(4):
                 await send(f"Continue {index}")
                 await expect(page.locator(".message.assistant")).to_have_count(index + 2)
@@ -233,6 +235,7 @@ async def main():
             assert len(payload) <= 30
             assert payload[0]["role"] == payload[-1]["role"] == "user"
             assert max(len(item["content"]) for item in payload) <= 16000
+            assert payload[-2] == {"role": "assistant", "content": prefix}
             assert sum(len(item["content"]) for item in payload) <= 40000
             await expect(page.get_by_text("Only recent messages are sent.", exact=False)).to_be_visible()
             await expect(page.locator(".message.user")).to_have_count(5)
