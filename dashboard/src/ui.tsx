@@ -80,37 +80,6 @@ export function ErrorBox({
     </div>
   );
 }
-export function Empty({
-  icon,
-  title,
-  children,
-}: {
-  icon?: ReactNode;
-  title: string;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="empty-state">
-      {icon && <div className="empty-icon">{icon}</div>}
-      <h3>{title}</h3>
-      <div className="muted">{children}</div>
-    </div>
-  );
-}
-export function Badge({
-  children,
-  tone = "",
-}: {
-  children: ReactNode;
-  tone?: string;
-}) {
-  return (
-    <span className={`badge ${tone}`}>
-      <span className="status-dot" />
-      {children}
-    </span>
-  );
-}
 export function CopyButton({
   value,
   label = "Copy",
@@ -190,7 +159,9 @@ export function Modal({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const trigger = useRef(
-    document.activeElement instanceof HTMLElement ? document.activeElement : null,
+    document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null,
   );
   const id = useId();
   useEffect(() => {
@@ -320,6 +291,75 @@ export function Toast({
         <X size={16} />
       </button>
     </div>
+  );
+}
+export function PageHead({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="page-head">
+      <div>
+        <h1>{title}</h1>
+        {description && <p>{description}</p>}
+      </div>
+      {children}
+    </div>
+  );
+}
+export function Mark() {
+  return (
+    <svg
+      width="26"
+      height="26"
+      viewBox="0 0 40 40"
+      fill="none"
+      aria-hidden="true"
+    >
+      <rect width="40" height="40" rx="11" fill="currentColor" />
+      <path
+        d="M14 28.5V11.5h7.25a4.75 4.75 0 0 1 0 9.5H14m6.75 0 5.75 7.5"
+        stroke="#fff"
+        strokeWidth="2.75"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+export function Empty({
+  icon,
+  title,
+  children,
+}: {
+  icon?: ReactNode;
+  title: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="empty-state">
+      {icon && <div className="empty-icon">{icon}</div>}
+      <h3>{title}</h3>
+      <div className="muted">{children}</div>
+    </div>
+  );
+}
+export function Badge({
+  children,
+  tone = "",
+}: {
+  children: ReactNode;
+  tone?: string;
+}) {
+  return (
+    <span className={`badge ${tone}`}>
+      <span className="status-dot" />
+      {children}
+    </span>
   );
 }
 export function PageHeading({

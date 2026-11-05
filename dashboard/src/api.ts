@@ -83,6 +83,10 @@ export interface Audit {
   rule?: string | null;
   approved_by?: string | null;
   request_id: string;
+  /** The tool without its connection, and what the change was in words. */
+  tool?: string | null;
+  title?: string | null;
+  client?: string | null;
 }
 export type AuditWindow = "1h" | "24h" | "7d";
 export interface AuditMetrics {
@@ -158,6 +162,27 @@ export interface Approval {
   second_person: boolean;
   can_approve: boolean;
 }
+export interface RecentChange {
+  id: string;
+  timestamp: string;
+  title: string;
+  user_name: string;
+  client: string | null;
+  outcome: string;
+  rule: string | null;
+  approved_by: string | null;
+  error?: string | null;
+}
+export interface OverviewData {
+  days: { date: string; changes: number; lookups: number }[];
+  changes: number;
+  lookups: number;
+  blocked: number;
+  turned_down: number;
+  failed: number;
+  recent: RecentChange[];
+  setup?: { has_client: boolean; has_rules: boolean; has_team: boolean };
+}
 export interface Rule {
   id: string;
   name: string;
@@ -217,7 +242,9 @@ export function chatContext(messages: Message[]) {
     const message = messages[index];
     if (!message.content.trim()) continue;
     // A UTF-16 slice can split an emoji and leave an invalid character in the next request.
-    const content = message.content.slice(0, 16000).replace(/[\uD800-\uDBFF]$/, "");
+    const content = message.content
+      .slice(0, 16000)
+      .replace(/[\uD800-\uDBFF]$/, "");
     if (context.length === 30 || length + content.length > 40000) break;
     context.unshift({ role: message.role, content });
     length += content.length;
