@@ -43,6 +43,86 @@ async def test_product_with_variations_lists_what_can_be_changed():
     assert result["variations"][0]["id"] == 71
 
 
+async def test_new_products_stay_hidden_unless_asked():
+    shop = Shop({"POST products": product(status="draft", regular_price="250")})
+    result = await shop.call("create_product", name=" Assam tea ", price="250")
+    assert shop.changes == [
+        (
+            "POST",
+            "products",
+            {
+                "name": "Assam tea",
+                "type": "simple",
+                "status": "draft",
+                "description": "",
+                "regular_price": "250",
+            },
+        )
+    ]
+    assert result["summary"] == "Saved a draft of Assam tea at 250 INR (product 7)."
+
+    shop = Shop({"POST products": product()})
+    result = await shop.call(
+        "create_product", name="Tea", price="300", status="publish", sku="T", stock_quantity=0
+    )
+    body = shop.changes[0][2]
+    assert body["sku"] == "T" and body["manage_stock"] is True and body["stock_quantity"] == 0
+    assert result["summary"].startswith("Published Assam tea")
+
+
+async def test_an_odd_answer_after_creating_is_not_reported_as_failure():
+    shop = Shop({"POST products": {"id": "seven"}})
+    with pytest.raises(StoreError, match="may have gone through") as error:
+        await shop.call("create_product", name="Tea", price="300")
+    assert error.value.uncertain
+
+
+async def test_updates_send_only_what_was_asked_and_report_the_difference():
+    shop = Shop(
+        {
+            "GET products/7": product(),
+            "PUT products/7": product(sale_price="250.00", price="250.00"),
+        }
+    )
+    result = await shop.call("update_product", product_id=7, sale_price="250.00")
+    assert shop.changes == [("PUT", "products/7", {"sale_price": "250.00"})]
+    assert result["changed"] == {"sale_price": {"from": "", "to": "250.00"}}
+    assert result["summary"] == ("Updated Assam tea (product 7): sale price from none to 250.00.")
+
+
+async def test_ending_a_sale_is_not_the_same_as_leaving_it():
+    shop = Shop({"GET products/7": product(sale_price="250.00"), "PUT products/7": product()})
+    await shop.call("update_product", product_id=7, sale_price="")
+    assert shop.changes[0][2] == {"sale_price": ""}
+
+
+@pytest.mark.parametrize(
+    ("arguments", "stored", "message"),
+    [
+        ({}, {}, "Say what to change"),
+        ({"sale_price": "300.00"}, {}, "lower than the regular price"),
+        ({"regular_price": "200", "sale_price": "250"}, {}, "lower than the regular price"),
+        ({"regular_price": "9.999"}, {}, "decimal places"),
+        ({"regular_price": "10"}, {"type": "variable"}, "give a variation_id"),
+        ({"name": "Small", "variation_id": 71}, {}, "take their name"),
+    ],
+)
+async def test_updates_that_would_do_nothing_or_harm_are_refused(arguments, stored, message):
+    shop = Shop({"GET products/7": product(**stored)})
+    with pytest.raises(StoreError, match=message):
+        await shop.call("update_product", product_id=7, **arguments)
+    assert shop.changes == []
+
+
+async def test_a_variation_has_its_own_address():
+    small = {"id": 71, "sku": "S", "regular_price": "100.00", "price": "100.00"}
+    path = "products/7/variations/71"
+    shop = Shop({f"GET {path}": small, f"PUT {path}": {**small, "regular_price": "90.00"}})
+    result = await shop.call("update_product", product_id=7, variation_id=71, regular_price="90.00")
+    assert shop.changes == [("PUT", path, {"regular_price": "90.00"})]
+    assert result["changed"]["regular_price"] == {"from": "100.00", "to": "90.00"}
+
+
 async def test_low_stock_uses_the_level_set_in_the_store():
     # Analytics routes sit beside wc/v3, not under it.
     low = [{"id": 7, "parent_id": 0, "name": "Tea", "stock_quantity": 2, "low_stock_amount": 5}]

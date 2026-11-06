@@ -4,11 +4,15 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
-from reeve.stores.toolbox import Toolbox
-from reeve.stores.woocommerce.arguments import Id, Page, PageSize, Search
+from reeve.stores.money import read_amount, store_amount
+from reeve.stores.toolbox import StoreError, Toolbox
+from reeve.stores.woocommerce.arguments import Amount, Id, LongText, Name, Page, PageSize, Search
 from reeve.stores.woocommerce.client import (
     ANALYTICS,
     WooCommerce,
+    confirmed,
+    difference,
+    in_words,
     pick,
     plain_text,
     record,
@@ -34,6 +38,10 @@ SUMMARY = (
 FIELDS = {"_fields": ",".join(SUMMARY)}
 DETAIL = (*SUMMARY, "description", "short_description", "categories", "attributes")
 VARIATION = (*SUMMARY[:3], *SUMMARY[5:], "attributes")
+VariationId = Annotated[
+    int | None, Field(gt=0, description="Needed when the product has variations")
+]
+Status = Literal["draft", "pending", "private", "publish"]
 
 
 def described(item: dict, currency: str) -> dict[str, Any]:
@@ -41,6 +49,22 @@ def described(item: dict, currency: str) -> dict[str, Any]:
     if not item.get("manage_stock"):
         result["stock_quantity"] = None
     return result
+
+
+def target(product_id: int, variation_id: int | None) -> tuple[str, int]:
+    """Where a product or one of its variations lives, and which ID to expect back."""
+    if variation_id is None:
+        return f"products/{product_id}", product_id
+    return f"products/{product_id}/variations/{variation_id}", variation_id
+
+
+async def current(store: WooCommerce, product_id: int, variation_id: int | None) -> dict:
+    """Read what a change is about to replace."""
+    path, expected_id = target(product_id, variation_id)
+    item = record(await store.get(path, FIELDS), expected_id)
+    if item.get("type") == "variable" and variation_id is None:
+        item["has_variations"] = True
+    return item
 
 
 @tools.tool()
@@ -104,3 +128,87 @@ async def list_low_stock(
         "products/low-in-stock", page, per_page, {"_fields": ",".join(names)}, api=ANALYTICS
     )
     return {"products": [pick(record(item), *names) for item in items], **position}
+
+
+@tools.tool(changes=True)
+async def create_product(
+    store: WooCommerce,
+    name: Name,
+    price: Amount,
+    description: LongText = "",
+    sku: Annotated[str, Field(max_length=100)] = "",
+    status: Annotated[
+        Literal["draft", "publish"], Field(description="Customers only see published products")
+    ] = "draft",
+    stock_quantity: Annotated[
+        int | None, Field(ge=0, le=1_000_000, description="Leave out to not count stock")
+    ] = None,
+) -> dict[str, Any]:
+    """Add a simple product. It stays a draft unless status is publish. A SKU lets a repeated request be recognized instead of creating the product twice."""
+    read_amount(price, store.details.decimals, allow_zero=True)
+    body = {"name": name.strip(), "type": "simple", "status": status, "description": description}
+    body |= {"regular_price": price.strip()}
+    body |= {"sku": sku.strip()} if sku.strip() else {}
+    if stock_quantity is not None:
+        body |= {"manage_stock": True, "stock_quantity": stock_quantity}
+    item = confirmed(await store.send("POST", "products", body))
+    result = described(item, store.details.currency)
+    state = "Published" if result.get("status") == "publish" else "Saved a draft of"
+    return {
+        "summary": f"{state} {result.get('name')} at {price.strip()} {store.details.currency} "
+        f"(product {result['id']}).",
+        **result,
+    }
+
+
+@tools.tool(changes=True)
+async def update_product(
+    store: WooCommerce,
+    product_id: Id,
+    variation_id: VariationId = None,
+    name: Name | None = None,
+    regular_price: Amount | None = None,
+    sale_price: Annotated[
+        str | None, Field(max_length=20, description="Empty text ends the sale")
+    ] = None,
+    description: LongText | None = None,
+    status: Status | None = None,
+) -> dict[str, Any]:
+    """Change a product's name, prices, description or status. Leave out what should stay the same. Returns the values before and after."""
+    asked = {
+        "name": name.strip() if name else None,
+        "regular_price": regular_price.strip() if regular_price else None,
+        "sale_price": sale_price.strip() if sale_price is not None else None,
+        "description": description,
+        "status": status,
+    }
+    asked = {field: value for field, value in asked.items() if value is not None}
+    if not asked:
+        raise StoreError("Say what to change")
+    if variation_id is not None and "name" in asked:
+        raise StoreError("Variations take their name from the product")
+    decimals = store.details.decimals
+    for field in ("regular_price", "sale_price"):
+        if asked.get(field):
+            read_amount(asked[field], decimals, allow_zero=True)
+    before = await current(store, product_id, variation_id)
+    if before.get("has_variations") and {"regular_price", "sale_price"} & asked.keys():
+        raise StoreError(
+            "This product has variations with their own prices. Read it, then give a variation_id."
+        )
+    if asked.get("sale_price"):
+        regular = asked.get("regular_price") or before.get("regular_price")
+        if store_amount(asked["sale_price"]) >= store_amount(regular):
+            raise StoreError("The sale price must be lower than the regular price")
+    path, expected_id = target(product_id, variation_id)
+    after = confirmed(await store.send("PUT", path, asked), expected_id)
+    changed = difference(before, after, [name for name in asked if name != "description"])
+    words = in_words(changed) if changed or "description" not in asked else ""
+    if "description" in asked:
+        words = ", ".join(filter(None, [words, "new description"]))
+    label = after.get("name") or before.get("name")
+    return {
+        "summary": f"Updated {label} (product {product_id}): {words}.",
+        "changed": changed,
+        **described(after, store.details.currency),
+    }
