@@ -212,3 +212,48 @@ async def update_product(
         "changed": changed,
         **described(after, store.details.currency),
     }
+
+
+@tools.tool(changes=True, one_per=("product_id", "variation_id"))
+async def update_stock(
+    store: WooCommerce,
+    product_id: Id,
+    quantity: Annotated[int, Field(ge=0, le=1_000_000, description="The new number in stock")],
+    current_quantity: Annotated[
+        int | None,
+        Field(description="The stock_quantity you last read. Null when stock is not counted"),
+    ],
+    variation_id: VariationId = None,
+) -> dict[str, Any]:
+    """Set how many are in stock. The change is refused if the stock is no longer current_quantity, so a sale in the meantime is never overwritten and repeating a request is safe."""
+    before = await current(store, product_id, variation_id)
+    managed = before.get("manage_stock")
+    if managed == "parent":
+        raise StoreError("This variation shares its product's stock. Leave variation_id out.")
+    if before.get("has_variations") and not managed:
+        raise StoreError(
+            "This product counts stock per variation. Read it, then give a variation_id."
+        )
+    known = before.get("stock_quantity") if managed else None
+    if known != current_quantity:
+        raise StoreError(
+            "The stock changed or was read incorrectly. Read the product again before changing it.",
+            f"It is now {known if known is not None else 'not counted'}.",
+        )
+    # Sending the difference keeps a sale that happens at this very moment.
+    body = (
+        {"inventory_delta": quantity - known}
+        if known is not None
+        else {"manage_stock": True, "stock_quantity": quantity}
+    )
+    path, expected_id = target(product_id, variation_id)
+    after = confirmed(await store.send("PUT", path, body), expected_id)
+    if not after.get("manage_stock"):
+        raise StoreError("WooCommerce did not count the stock. Turn on stock management in it.")
+    label = after.get("name") or before.get("name")
+    return {
+        "summary": f"Stock of {label} (product {product_id}) went from "
+        f"{known if known is not None else 'not counted'} to {after.get('stock_quantity')}.",
+        "previous_quantity": known,
+        **described(after, store.details.currency),
+    }

@@ -1,3 +1,4 @@
+import httpcore2
 import pytest
 
 from reeve.stores.toolbox import StoreError
@@ -121,6 +122,72 @@ async def test_a_variation_has_its_own_address():
     result = await shop.call("update_product", product_id=7, variation_id=71, regular_price="90.00")
     assert shop.changes == [("PUT", path, {"regular_price": "90.00"})]
     assert result["changed"]["regular_price"] == {"from": "100.00", "to": "90.00"}
+
+
+async def test_stock_changes_send_the_difference():
+    shop = Shop({"GET products/7": product(), "PUT products/7": product(stock_quantity=40)})
+    result = await shop.call("update_stock", product_id=7, quantity=40, current_quantity=12)
+    assert shop.changes == [("PUT", "products/7", {"inventory_delta": 28})]
+    assert result["summary"] == "Stock of Assam tea (product 7) went from 12 to 40."
+
+
+async def test_repeating_a_stock_change_is_refused():
+    stock = {"now": 12}
+
+    def change(request):
+        stock["now"] = 40
+        raise httpcore2.ReadTimeout("")
+
+    shop = Shop(
+        {
+            "GET products/7": lambda request: product(stock_quantity=stock["now"]),
+            "PUT products/7": change,
+        }
+    )
+    arguments = {"product_id": 7, "quantity": 40, "current_quantity": 12}
+    with pytest.raises(StoreError) as first:
+        await shop.call("update_stock", **arguments)
+    assert first.value.uncertain
+    with pytest.raises(StoreError, match="stock changed") as second:
+        await shop.call("update_stock", **arguments)
+    assert second.value.detail == "It is now 40." and not second.value.uncertain
+    assert len(shop.changes) == 1
+
+
+async def test_counting_starts_when_stock_was_not_counted():
+    shop = Shop(
+        {
+            "GET products/7": product(manage_stock=False, stock_quantity=None),
+            "PUT products/7": product(stock_quantity=5),
+        }
+    )
+    with pytest.raises(StoreError, match="stock changed") as error:
+        await shop.call("update_stock", product_id=7, quantity=5, current_quantity=0)
+    assert error.value.detail == "It is now not counted."
+    result = await shop.call("update_stock", product_id=7, quantity=5, current_quantity=None)
+    assert shop.changes == [("PUT", "products/7", {"manage_stock": True, "stock_quantity": 5})]
+    assert result["previous_quantity"] is None
+
+
+@pytest.mark.parametrize(
+    ("stored", "variation", "message"),
+    [
+        ({"type": "variable", "manage_stock": False}, None, "counts stock per variation"),
+        ({"id": 71, "manage_stock": "parent"}, 71, "shares its product's stock"),
+    ],
+)
+async def test_stock_is_changed_where_it_is_counted(stored, variation, message):
+    path = "products/7" + (f"/variations/{variation}" if variation else "")
+    shop = Shop({f"GET {path}": product(**stored)})
+    with pytest.raises(StoreError, match=message):
+        await shop.call(
+            "update_stock",
+            product_id=7,
+            variation_id=variation,
+            quantity=5,
+            current_quantity=12,
+        )
+    assert shop.changes == []
 
 
 async def test_low_stock_uses_the_level_set_in_the_store():
