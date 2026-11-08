@@ -1,7 +1,19 @@
 from datetime import datetime, timezone
+from decimal import Decimal
 from uuid import uuid4
 
-from sqlalchemy import JSON, Boolean, DateTime, Double, ForeignKey, Integer, String, Text
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    Double,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    false,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -104,6 +116,86 @@ class Audit(Base):
     outcome: Mapped[str] = mapped_column(String(32))
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     request_id: Mapped[str] = mapped_column(String(100))
+    # What rules can look at, now and when they are tried on past calls.
+    tool: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    changes: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    amount: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
+    currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    percent: Mapped[Decimal | None] = mapped_column(Numeric(14, 4), nullable=True)
+    rule: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    approval_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    approved_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
+
+
+class Setting(Base):
+    __tablename__ = "settings"
+    name: Mapped[str] = mapped_column(String(50), primary_key=True)
+    value: Mapped[object] = mapped_column(JSON)
+
+
+class SavedRule(Base):
+    __tablename__ = "rules"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    # The fields of reeve.rules.Rule.
+    rule: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class Approval(Base):
+    __tablename__ = "approvals"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    # waiting, running, done, failed, unclear, rejected or expired
+    status: Mapped[str] = mapped_column(String(16), default="waiting", index=True)
+    # Set only while waiting, so asking twice for the same thing finds the first request.
+    same_request: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    user_name: Mapped[str] = mapped_column(String(100))
+    key_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    client: Mapped[str] = mapped_column(String(100))
+    server_id: Mapped[str] = mapped_column(String(36))
+    server_name: Mapped[str] = mapped_column(String(100))
+    tool: Mapped[str] = mapped_column(String(128))
+    public_name: Mapped[str] = mapped_column(String(150))
+    target_hash: Mapped[str] = mapped_column(String(64))
+    # Removed a week after the decision. What was decided stays as long as Activity.
+    arguments: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    title: Mapped[str] = mapped_column(Text)
+    changes: Mapped[list] = mapped_column(JSON, default=list)
+    notes: Mapped[list] = mapped_column(JSON, default=list)
+    rules: Mapped[list] = mapped_column(JSON, default=list)
+    second_person: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    decided_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    decided_by_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
+
+class AlertChannel(Base):
+    __tablename__ = "alert_channels"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    kind: Mapped[str] = mapped_column(String(16))
+    name: Mapped[str] = mapped_column(String(100))
+    # Sealed by reeve.vault, because a webhook address is a secret.
+    target: Mapped[str] = mapped_column(Text)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    last_sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class Alert(Base):
+    """A message still to be sent. It is saved together with the approval it is about."""
+
+    __tablename__ = "alerts"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    channel_id: Mapped[str] = mapped_column(ForeignKey("alert_channels.id", ondelete="CASCADE"))
+    approval_id: Mapped[str] = mapped_column(ForeignKey("approvals.id", ondelete="CASCADE"))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    due_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
 
 
 class Confirmation(Base):
