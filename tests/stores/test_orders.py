@@ -15,6 +15,14 @@ async def test_orders_never_reveal_the_customer():
     assert all("billing" not in query(request)["_fields"] for request in shop.requests)
 
 
+async def test_the_customer_has_a_tool_of_its_own():
+    shop = Shop({"GET orders/42": order()})
+    result = await shop.call("get_order_customer", order_id=42)
+    assert result["email"] == "meera@example.com"
+    assert result["shipping"]["address_1"] == "12 Lake Road"
+    assert result["customer_note"] == "Leave it with Ravi" and result["customer_id"] == 5
+
+
 async def test_order_shows_what_can_still_be_refunded():
     refunds = [{"id": 80, "reason": "Dented", "total": "-150.00"}, {"id": 81, "total": "-50.00"}]
     result = await Shop({"GET orders/42": order(refunds=refunds)}).call("get_order", order_id=42)
