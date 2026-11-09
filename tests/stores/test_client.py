@@ -11,7 +11,7 @@ from oauthlib.oauth1 import Client as Signer
 from reeve.network import PrivateAddress, RedirectRefused, ResponseTooLarge
 from reeve.stores.toolbox import StoreError
 from reeve.stores.woocommerce.client import plain_text
-from tests.stores.shop import DETAILS, INDEX, KEYS, Shop, basic, product, query, refusal
+from tests.stores.shop import DETAILS, INDEX, KEYS, Shop, basic, order, product, query, refusal
 
 
 def raising(error):
@@ -210,3 +210,9 @@ async def test_lists_need_a_size():
 async def test_records_need_a_real_id(item):
     with pytest.raises(StoreError, match="invalid record"):
         await Shop({"GET products": [item]}).call("list_products")
+
+
+@pytest.mark.parametrize("lines", [{"a": 1}, [None], "none"])
+async def test_malformed_orders_are_refused(lines):
+    with pytest.raises(StoreError, match="invalid record"):
+        await Shop({"GET orders/42": order(line_items=lines)}).call("get_order", order_id=42)
