@@ -1,4 +1,7 @@
+import pytest
+
 from reeve.stores import details as details_module
+from reeve.stores.toolbox import StoreError
 from tests.stores.shop import Shop, order, query
 
 
@@ -50,3 +53,29 @@ def fixed_now(zone):
     from datetime import datetime
 
     return datetime(2026, 12, 24, 19, 0, tzinfo=zone)
+
+
+async def test_status_changes_are_checked_and_described():
+    shop = Shop({"GET orders/42": order(), "PUT orders/42": order(status="completed")})
+    result = await shop.call("update_order_status", order_id=42, status="completed")
+    assert result["summary"] == "Order 1042 went from processing to completed."
+    assert shop.changes == [("PUT", "orders/42", {"status": "completed"})]
+    shop = Shop({"GET orders/42": order(), "PUT orders/42": order()})
+    with pytest.raises(StoreError, match="did not confirm") as error:
+        await shop.call("update_order_status", order_id=42, status="completed")
+    assert error.value.uncertain
+
+
+@pytest.mark.parametrize("status", ["refunded", "trash"])
+async def test_statuses_with_hidden_consequences_are_refused(status):
+    shop = Shop({"GET orders/42": order()})
+    with pytest.raises(StoreError):
+        await shop.call("update_order_status", order_id=42, status=status)
+    assert shop.requests == []
+
+
+async def test_notes_say_who_reads_them():
+    shop = Shop({"POST orders/42/notes": {"id": 5}})
+    result = await shop.call("add_order_note", order_id=42, note="Sent", email_customer=True)
+    assert "sent it to the customer" in result["summary"]
+    assert shop.changes[0][2] == {"note": "Sent", "customer_note": True}

@@ -8,7 +8,7 @@ from pydantic import Field
 
 from reeve.stores.details import dates_for
 from reeve.stores.money import show, store_amount
-from reeve.stores.toolbox import Toolbox
+from reeve.stores.toolbox import StoreError, Toolbox
 from reeve.stores.woocommerce.arguments import (
     FirstDay,
     Id,
@@ -19,7 +19,9 @@ from reeve.stores.woocommerce.arguments import (
     When,
 )
 from reeve.stores.woocommerce.client import (
+    UNCERTAIN,
     WooCommerce,
+    confirmed,
     pick,
     plain_text,
     record,
@@ -41,6 +43,13 @@ SUMMARY = (
     "payment_method_title",
 )
 FIELDS = (*SUMMARY, "line_items", "shipping", "refunds")
+OrderStatus = Annotated[
+    str,
+    Field(
+        pattern=r"^[a-z0-9-]{1,40}$",
+        description="pending, processing, on-hold, completed, cancelled, failed, or one the store added",
+    ),
+]
 
 
 def refunded(item: dict) -> Decimal:
@@ -133,3 +142,54 @@ async def get_order(store: WooCommerce, order_id: Id) -> dict[str, Any]:
         ]
     result["coupons"] = [line.get("code") for line in rows(item, "coupon_lines")]
     return {**result, "timezone": store.details.timezone}
+
+
+@tools.tool(changes=True)
+async def update_order_status(
+    store: WooCommerce, order_id: Id, status: OrderStatus
+) -> dict[str, Any]:
+    """Move an order to another status. Customers may get an email about it. To return money use refund_order instead."""
+    if status == "refunded":
+        raise StoreError(
+            "Use refund_order instead. This status alone would record a refund without returning "
+            "any money."
+        )
+    if status == "trash":
+        raise StoreError("Orders cannot be deleted from here")
+    fields = {"_fields": ",".join(FIELDS)}
+    before = record(await store.get(f"orders/{order_id}", fields), order_id)
+    after = confirmed(await store.send("PUT", f"orders/{order_id}", {"status": status}), order_id)
+    if after.get("status") != status:
+        raise StoreError(f"The store did not confirm the new status. {UNCERTAIN}", uncertain=True)
+    return {
+        "summary": f"Order {after.get('number', order_id)} went from {before.get('status')} "
+        f"to {status}.",
+        "previous_status": before.get("status"),
+        **described(after, store.details.decimals),
+    }
+
+
+@tools.tool(changes=True)
+async def add_order_note(
+    store: WooCommerce,
+    order_id: Id,
+    note: Annotated[str, Field(min_length=1, max_length=2000, pattern=r"\S")],
+    email_customer: Annotated[
+        bool, Field(description="True shows the note to the customer and emails it to them")
+    ],
+) -> dict[str, Any]:
+    """Add a note to an order, for the team only or for the customer as well."""
+    item = confirmed(
+        await store.send(
+            "POST",
+            f"orders/{order_id}/notes",
+            {"note": note.strip(), "customer_note": email_customer},
+        )
+    )
+    audience = "and sent it to the customer" if email_customer else "for the team"
+    return {
+        "summary": f"Added a note to order {order_id} {audience}.",
+        "order_id": order_id,
+        "note_id": item["id"],
+        "emailed_customer": email_customer,
+    }
