@@ -222,7 +222,13 @@ async def test_activity_keeps_the_outcome_but_not_the_stores_words(environment, 
     assert invalid.is_error
     with app.state.db.session() as session:
         rows = session.scalars(select(Audit).order_by(Audit.timestamp)).all()
-        assert [row.outcome for row in rows] == ["tool_error"] * 3 + ["invalid_arguments"]
+        assert [row.outcome for row in rows] == [
+            "tool_error",
+            # The store may have saved the note, so this is not a clear refusal.
+            "error",
+            "tool_error",
+            "invalid_arguments",
+        ]
         assert rows[0].error == "The store refused the request."
         assert "Meera" not in str([row.error for row in rows])
 

@@ -4,6 +4,7 @@ import json
 import re
 import time
 from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
 from datetime import timedelta
 
 import httpx2
@@ -19,8 +20,14 @@ from sqlalchemy import select
 from reeve.catalog import CatalogEntry
 from reeve.models import Audit, Upstream, now, uid
 from reeve.network import SafeTransport, validate_url
-from reeve.security import refresh_principal
-from reeve.stores import PLATFORMS, StoreDetails, StoreError, StoreSession, one_at_a_time
+from reeve.security import Principal, refresh_principal
+from reeve.stores import (
+    PLATFORMS,
+    StoreDetails,
+    StoreError,
+    StoreSession,
+    one_at_a_time,
+)
 from reeve.tool_safety import SchemaBoundary, reads_only, redact_credential, target_hash
 from reeve.vault import VaultError
 
@@ -43,6 +50,45 @@ def credential_owner(upstream_id: str) -> str:
 
 def allowed(principal, upstream, original: str) -> bool:
     return principal.role == "admin" or upstream.permissions.get(original) == "read"
+
+
+class Refused(Exception):
+    """Ends a call before anything was asked of the server."""
+
+    def __init__(self, outcome: str, message: str):
+        super().__init__(message)
+        self.outcome = outcome
+
+
+@dataclass
+class Attempt:
+    """One call on its way through the gateway, and how far it got."""
+
+    principal: Principal
+    name: str
+    arguments: dict
+    expected_target: str | None = None
+    require_read: bool = False
+    audit_id: str = field(default_factory=uid)
+    client: object = None
+    credential: object = None
+    write_dispatched: bool = False
+    # A store said for certain that nothing happened.
+    settled: bool = False
+    outcome: str = "pending"
+    error: str | None = None
+
+    def may_have_changed(self) -> bool:
+        # A store session knows whether it got as far as asking for the change.
+        return (
+            self.write_dispatched and not self.settled and getattr(self.client, "sent_change", True)
+        )
+
+    def end(self, outcome: str, message: str):
+        if self.may_have_changed():
+            message += " A write may have completed; verify the store state before retrying."
+        self.outcome, self.error = outcome, message
+        return tool_error(message)
 
 
 def check_due(upstream) -> bool:
@@ -254,145 +300,127 @@ class Gateway:
         expected_target=None,
         require_read=False,
     ):
+        """Make a call for a signed-in person or their API key."""
+        attempt = Attempt(principal, name, arguments, expected_target, require_read)
+        return await self._execute(attempt, request_id)
+
+    async def _execute(self, attempt, request_id=None):
         started = time.monotonic()
-        upstream, tool = self.lookup(name)
-        audit_id = uid()
+        upstream, tool = self.lookup(attempt.name)
         with self.db.session() as session:
             session.add(
                 Audit(
-                    id=audit_id,
-                    user_id=principal.id,
-                    user_name=principal.name,
-                    user_email=principal.email,
+                    id=attempt.audit_id,
+                    user_id=attempt.principal.id,
+                    user_name=attempt.principal.name,
+                    user_email=attempt.principal.email,
                     server_id=upstream.id if upstream else None,
                     server_name=upstream.name if upstream else "Unknown",
-                    tool_name=name[:150],
+                    tool_name=attempt.name[:150],
                     request_id=(request_id or uid())[:100],
                     outcome="pending",
                 )
             )
-        outcome, error = "error", None
-        write_dispatched, client, credential = False, None, None
-
-        def failure(message):
-            # A store session knows whether it got as far as asking for the change.
-            if write_dispatched and getattr(client, "sent_change", True):
-                message += " A write may have completed; verify the store state before retrying."
-            return message
-
+        # Until something else is known, an interrupted call counts as failed.
+        attempt.outcome = "error"
         try:
-            if (
-                not upstream
-                or not upstream.enabled
-                or not allowed(principal, upstream, tool["name"])
-            ):
-                outcome, error = "denied", "Tool is unavailable or not permitted for this user"
-                return tool_error(error)
+            self.check_access(attempt.principal, upstream, tool)
             slot = self.call_slots.setdefault(upstream.id, asyncio.Semaphore(4))
-            original_upstream_id = upstream.id
             async with asyncio.timeout(self.settings.tool_timeout_seconds):
                 async with slot:
-                    principal = refresh_principal(self.db, principal)
-                    upstream, tool = self.lookup(name)
-                    if (
-                        not upstream
-                        or upstream.id != original_upstream_id
-                        or not upstream.enabled
-                        or not allowed(principal, upstream, tool["name"])
-                    ):
-                        outcome, error = (
-                            "denied",
-                            "Tool is unavailable or not permitted for this user",
-                        )
-                        return tool_error(error)
-                    if expected_target and expected_target != target_hash(upstream, tool):
-                        outcome, error = (
-                            "denied",
-                            "Connection or tool changed; request a new confirmation",
-                        )
-                        return tool_error(error)
-                    if require_read and not reads_only(upstream, tool):
-                        outcome, error = "denied", "This tool requires review and confirmation"
-                        return tool_error(error)
-                    try:
-                        await self.schema_checks.validate(tool["inputSchema"], arguments)
-                    except (jsonschema.ValidationError, jsonschema.SchemaError, ValueError):
-                        outcome, error = "invalid_arguments", "Tool arguments or schema are invalid"
-                        return tool_error(error)
-                    connected_target = target_hash(upstream, tool)
-                    async with self.connect(upstream) as (client, credential):
-                        # Secret retrieval and the MCP handshake can wait too. Recheck
-                        # before dispatching an operation to that established connection.
-                        principal = refresh_principal(self.db, principal)
-                        current_upstream, current_tool = self.lookup(name)
-                        if (
-                            not current_upstream
-                            or not current_upstream.enabled
-                            or not allowed(principal, current_upstream, current_tool["name"])
-                            or connected_target != target_hash(current_upstream, current_tool)
-                        ):
-                            outcome, error = (
-                                "denied",
-                                "Connection or permissions changed before the tool could run",
-                            )
-                            return tool_error(error)
-                        write_dispatched = not reads_only(current_upstream, current_tool)
-                        result = await client.call_tool(tool["name"], arguments)
-                    encoded = result.model_dump_json(by_alias=True)
-                    if len(encoded.encode()) > 256 * 1024:
-                        error = failure("Tool result exceeded the 256 KiB gateway limit.")
-                        return tool_error(error)
-                    if not result.is_error and tool.get("outputSchema") is not None:
-                        try:
-                            if (
-                                result.structured_content is None
-                                and "structured_content" not in result.model_fields_set
-                            ):
-                                raise ValueError("Missing structured result")
-                            await self.schema_checks.validate(
-                                tool["outputSchema"], result.structured_content
-                            )
-                        except (jsonschema.ValidationError, jsonschema.SchemaError, ValueError):
-                            error = failure("Upstream result does not match its declared schema.")
-                            return tool_error(error)
-            result = types.CallToolResult.model_validate(
-                redact_credential(json.loads(encoded), credential)
-            )
-            outcome = "tool_error" if result.is_error else "success"
-            error = failure("Upstream tool returned an error.") if result.is_error else None
-            if result.is_error and write_dispatched:
-                result.content.append(types.TextContent(type="text", text=error))
-            return result
+                    return await self._call(attempt, upstream.id)
+        except Refused as exc:
+            return attempt.end(exc.outcome, str(exc))
         except HTTPException:
-            outcome, error = "denied", failure("User access changed while the call was waiting.")
-            return tool_error(error)
+            return attempt.end("denied", "User access changed while the call was waiting.")
         except TimeoutError:
-            outcome, error = (
-                "timeout",
-                failure("Upstream deadline exceeded."),
-            )
-            return tool_error(error)
+            return attempt.end("timeout", "Upstream deadline exceeded.")
         except asyncio.CancelledError:
-            outcome, error = "cancelled", failure("Client disconnected or request was cancelled.")
+            attempt.end("cancelled", "Client disconnected or request was cancelled.")
             raise
         except StoreError as exc:
+            # A change that may have happened is not the same as one the store refused.
+            attempt.outcome = "error" if exc.uncertain else "tool_error"
             # Only the caller sees the store's own words. Activity keeps Reeve's.
-            outcome, error = "tool_error", str(exc)
-            return tool_error(redact_credential(f"{exc} {exc.detail}".strip(), credential))
+            attempt.error = str(exc)
+            attempt.settled = not exc.uncertain
+            return tool_error(
+                redact_credential(f"{exc} {exc.detail}".strip(), attempt.credential)
+            )
         except VaultError:
-            error = UNREADABLE_CREDENTIAL
-            return tool_error(error)
+            return attempt.end("error", UNREADABLE_CREDENTIAL)
         except Exception as exc:
             # Exception messages can contain URLs, headers or response data. Do not persist them.
-            error = failure(
-                f"Upstream request failed ({type(exc).__name__}). Check server health and credentials."
+            return attempt.end(
+                "error",
+                f"Upstream request failed ({type(exc).__name__}). Check server health and credentials.",
             )
-            return tool_error(error)
         finally:
             with self.db.session() as session:
-                row = session.get(Audit, audit_id)
+                row = session.get(Audit, attempt.audit_id)
                 row.duration_ms = int((time.monotonic() - started) * 1000)
-                row.outcome, row.error = outcome, error
+                row.outcome, row.error = attempt.outcome, attempt.error
+
+    def check_access(self, principal, upstream, tool):
+        if not upstream or not upstream.enabled or not allowed(principal, upstream, tool["name"]):
+            raise Refused("denied", "Tool is unavailable or not permitted for this user")
+
+    async def _call(self, attempt, upstream_id):
+        """Everything between getting a free slot and returning the result."""
+        # Waiting for the slot took time. Look at the person and the connection again.
+        attempt.principal = refresh_principal(self.db, attempt.principal)
+        upstream, tool = self.lookup(attempt.name)
+        self.check_access(attempt.principal, upstream, tool)
+        if upstream.id != upstream_id:
+            raise Refused("denied", "Tool is unavailable or not permitted for this user")
+        target = target_hash(upstream, tool)
+        if attempt.expected_target and attempt.expected_target != target:
+            raise Refused("denied", "Connection or tool changed; request it again")
+        if attempt.require_read and not reads_only(upstream, tool):
+            raise Refused("denied", "This tool can make changes, so it cannot run as a lookup")
+        try:
+            await self.schema_checks.validate(tool["inputSchema"], attempt.arguments)
+        except (jsonschema.ValidationError, jsonschema.SchemaError, ValueError):
+            raise Refused("invalid_arguments", "Tool arguments or schema are invalid") from None
+        async with self.connect(upstream) as (attempt.client, attempt.credential):
+            # Secret retrieval and the MCP handshake can wait too. Recheck
+            # before dispatching an operation to that established connection.
+            attempt.principal = refresh_principal(self.db, attempt.principal)
+            upstream, tool = self.lookup(attempt.name)
+            if target_hash(upstream, tool) != target or not allowed(
+                attempt.principal, upstream, tool["name"]
+            ):
+                raise Refused(
+                    "denied", "Connection or permissions changed before the tool could run"
+                )
+            attempt.write_dispatched = not reads_only(upstream, tool)
+            result = await attempt.client.call_tool(tool["name"], attempt.arguments)
+        return await self.finish_call(attempt, tool, result)
+
+    async def finish_call(self, attempt, tool, result):
+        encoded = result.model_dump_json(by_alias=True)
+        if len(encoded.encode()) > 256 * 1024:
+            return attempt.end("error", "Tool result exceeded the 256 KiB gateway limit.")
+        if not result.is_error and tool.get("outputSchema") is not None:
+            try:
+                if (
+                    result.structured_content is None
+                    and "structured_content" not in result.model_fields_set
+                ):
+                    raise ValueError("Missing structured result")
+                await self.schema_checks.validate(tool["outputSchema"], result.structured_content)
+            except (jsonschema.ValidationError, jsonschema.SchemaError, ValueError):
+                return attempt.end("error", "Upstream result does not match its declared schema.")
+        result = types.CallToolResult.model_validate(
+            redact_credential(json.loads(encoded), attempt.credential)
+        )
+        if not result.is_error:
+            attempt.outcome = "success"
+            return result
+        attempt.end("tool_error", "Upstream tool returned an error.")
+        if attempt.write_dispatched:
+            result.content.append(types.TextContent(type="text", text=attempt.error))
+        return result
 
     async def discover(self, upstream):
         """Read an MCP server's tools and refuse any that Reeve could not run safely."""
