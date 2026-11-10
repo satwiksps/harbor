@@ -1,15 +1,18 @@
-"""Orders."""
+"""Orders and refunds."""
 
+import asyncio
+from collections import Counter
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Annotated, Any
 
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from reeve.stores.details import dates_for
-from reeve.stores.money import show, store_amount
+from reeve.stores.money import divide, read_amount, show, store_amount
 from reeve.stores.toolbox import StoreError, Toolbox
 from reeve.stores.woocommerce.arguments import (
+    Amount,
     FirstDay,
     Id,
     LastDay,
@@ -43,6 +46,7 @@ SUMMARY = (
     "payment_method_title",
 )
 FIELDS = (*SUMMARY, "line_items", "shipping", "refunds")
+LINES = ("line_items", "shipping_lines", "fee_lines")
 OrderStatus = Annotated[
     str,
     Field(
@@ -192,4 +196,201 @@ async def add_order_note(
         "order_id": order_id,
         "note_id": item["id"],
         "emailed_customer": email_customer,
+    }
+
+
+class RefundItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    line_item_id: Annotated[int, Field(gt=0, description="From get_order, not a product ID")]
+    quantity: Annotated[int, Field(gt=0, le=100_000)] = 1
+
+
+def earlier_refunds(refunds) -> tuple[Counter, Counter]:
+    """How many of each line, and how much of it, earlier refunds already covered."""
+    quantities, amounts = Counter(), Counter()
+    for refund in refunds if isinstance(refunds, list) else []:
+        for line in (line for name in LINES for line in rows(refund, name)):
+            origin = next(
+                (
+                    int(meta["value"])
+                    for meta in rows(line, "meta_data")
+                    if meta.get("key") == "_refunded_item_id" and str(meta.get("value")).isdigit()
+                ),
+                None,
+            )
+            if origin is not None:
+                quantities[origin] += abs(int(line.get("quantity") or 0))
+                amounts[origin] += abs(store_amount(line.get("total")))
+                amounts[origin] += abs(store_amount(line.get("total_tax")))
+    return quantities, amounts
+
+
+def every_line(order: dict) -> list[RefundItem]:
+    return [
+        RefundItem(line_item_id=line["id"], quantity=int(line.get("quantity") or 1))
+        for name in LINES
+        for line in rows(order, name)
+    ]
+
+
+def check_items(order: dict, items: list[RefundItem], refunds, amount: Decimal, decimals: int):
+    """Refuse a refund for more than the chosen lines still hold."""
+    known = {line["id"]: (name, line) for name in LINES for line in rows(order, name)}
+    quantities, amounts = earlier_refunds(refunds)
+    if len({item.line_item_id for item in items}) != len(items):
+        raise StoreError("Name each order line once")
+    available = Decimal(0)
+    for item in items:
+        if item.line_item_id not in known:
+            raise StoreError(
+                "This order has no such line. Read the order and use its line_item_id values.",
+                f"Unknown line: {item.line_item_id}.",
+            )
+        name, line = known[item.line_item_id]
+        ordered = int(line.get("quantity") or 1) if name == "line_items" else 1
+        left = ordered - quantities[item.line_item_id]
+        if item.quantity > left:
+            raise StoreError(
+                "That is more than was ordered or is left to refund.",
+                f"Line {item.line_item_id} has {left} left.",
+            )
+        worth = store_amount(line.get("total")) + store_amount(line.get("total_tax"))
+        available += min(worth * item.quantity / ordered, worth - amounts[item.line_item_id])
+    # Stores round each line and tax by themselves, so allow the smallest coin per line.
+    if amount > available + len(items) * Decimal(1).scaleb(-decimals):
+        raise StoreError(
+            "Those lines are worth less than the amount. Lower it, add lines, or leave items out.",
+            f"They come to {show(available, decimals)}.",
+        )
+
+
+def allocate(order: dict, items: list[RefundItem], amount: Decimal, decimals: int) -> list[dict]:
+    """Spread a refund over order lines and their taxes, so the store's reports stay right."""
+    known = {line["id"]: (name, line) for name in LINES for line in rows(order, name)}
+    shares = []
+    for item in items:
+        name, line = known[item.line_item_id]
+        part = Decimal(item.quantity) / int(line.get("quantity") or 1)
+        taxes = {
+            tax.get("id"): store_amount(tax.get("total")) * part for tax in rows(line, "taxes")
+        }
+        shares.append((item, name, store_amount(line.get("total")) * part, taxes))
+    weights = [value for _, _, net, taxes in shares for value in (net, *taxes.values())]
+    if sum(weights) <= 0:
+        raise StoreError("Those lines were free, so there is nothing to refund for them")
+    parts = iter(divide(amount, weights, decimals))
+    lines = []
+    for item, name, _, taxes in shares:
+        line = {"id": item.line_item_id, "refund_total": float(next(parts))}
+        line |= {"quantity": item.quantity} if name == "line_items" else {}
+        if taxes:
+            line["refund_tax"] = [
+                {"id": rate, "refund_total": float(next(parts))} for rate in taxes
+            ]
+        lines.append(line)
+    return lines
+
+
+async def check_can_send_money(store: WooCommerce, order: dict):
+    """Ask before trying: WooCommerce reports an unsupported refund as a server failure."""
+    method = order.get("payment_method")
+    if not method:
+        raise StoreError(
+            "This order has no payment method, so no money can be sent back through the store"
+        )
+    try:
+        gateway = await store.get(f"payment_gateways/{method}", {"_fields": "method_supports"})
+    except StoreError:
+        gateway = {}
+    supports = gateway.get("method_supports") if isinstance(gateway, dict) else None
+    if not isinstance(supports, list) or "refunds" not in supports:
+        raise StoreError(
+            "This payment method cannot send money back by itself. Return the money another way, "
+            "then record it with send_money set to false.",
+            f"Payment method: {plain_text(order.get('payment_method_title'), 100) or method}.",
+        )
+
+
+@tools.tool(changes=True, one_per=("order_id",))
+async def refund_order(
+    store: WooCommerce,
+    order_id: Id,
+    amount: Annotated[Amount, Field(description="Total to refund, with tax, such as 499.00")],
+    already_refunded: Annotated[
+        Amount, Field(description="The refunded_total you last read for this order, such as 0.00")
+    ],
+    send_money: Annotated[
+        bool,
+        Field(
+            description="True returns the money through the payment provider. False only records "
+            "a refund that was paid another way"
+        ),
+    ],
+    items: Annotated[
+        list[RefundItem] | None,
+        Field(
+            max_length=100,
+            description="Order lines the refund is for, including shipping or fees. Leave out for "
+            "a general refund. A full refund covers every line by itself",
+        ),
+    ] = None,
+    restock: Annotated[bool, Field(description="Put the refunded items back in stock")] = False,
+    reason: Annotated[str, Field(max_length=500, description="The customer can see this")] = "",
+) -> dict[str, Any]:
+    """Refund all or part of an order. This cannot be undone. Read the order first. The refund is refused if already_refunded no longer matches, so repeating a request never pays twice."""
+    decimals = store.details.decimals
+    wanted = read_amount(amount, decimals)
+    expected = read_amount(already_refunded, decimals, allow_zero=True)
+    fields = ",".join(("id", "status", "number", "currency", "total", "refunds", *LINES))
+    order, refunds = await asyncio.gather(
+        store.get(
+            f"orders/{order_id}", {"_fields": f"{fields},payment_method,payment_method_title"}
+        ),
+        # Several refunds on one order are rare, and one page is far more than enough.
+        store.get(
+            f"orders/{order_id}/refunds", {"_fields": ",".join(("id", *LINES)), "per_page": 100}
+        )
+        if items
+        else asyncio.sleep(0),
+    )
+    record(order, order_id)
+    total, so_far = store_amount(order.get("total")), refunded(order)
+    if so_far != expected:
+        raise StoreError(
+            "The refunds on this order changed or were read incorrectly. Read the order again "
+            "before refunding.",
+            f"{show(so_far, decimals)} has been refunded.",
+        )
+    left = total - so_far
+    if wanted > left:
+        raise StoreError("That is more than is left to refund.", f"{show(left, decimals)} is left.")
+    if items:
+        check_items(order, items, refunds, wanted, decimals)
+    elif so_far == 0 and wanted == total:
+        items = every_line(order)
+    if restock and not items:
+        raise StoreError("Name the items to put back in stock")
+    if send_money:
+        await check_can_send_money(store, order)
+    body = {
+        "amount": show(wanted, decimals),
+        "reason": reason.strip(),
+        "api_refund": send_money,
+        "api_restock": restock,
+        "line_items": allocate(order, items, wanted, decimals) if items else [],
+    }
+    refund = confirmed(await store.send("POST", f"orders/{order_id}/refunds", body))
+    currency = order.get("currency") or store.details.currency
+    how = "and returned the money" if send_money else "without moving any money"
+    return {
+        "summary": f"Refunded {show(wanted, decimals)} {currency} on order "
+        f"{order.get('number', order_id)} {how}.",
+        "refund_id": refund["id"],
+        "order_id": order_id,
+        "amount": show(wanted, decimals),
+        "currency": currency,
+        "money_returned": send_money,
+        "restocked": restock,
+        "refunded_total": show(so_far + wanted, decimals),
+        "refundable": show(left - wanted, decimals),
     }
