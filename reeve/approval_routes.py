@@ -3,10 +3,11 @@
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import Field
 from sqlalchemy import select
 
 from reeve.models import SavedRule, Setting, now
-from reeve.policy import DEFAULT, default_effect
+from reeve.policy import DEFAULT, Policy, default_effect
 from reeve.rules import Effect, Rule
 from reeve.schemas import Model
 
@@ -17,6 +18,12 @@ def iso(value):
 
 class DefaultBody(Model):
     effect: Literal["allow", "ask"]
+
+
+class TryBody(Model):
+    rule: Rule
+    replaces: str | None = Field(default=None, max_length=36)
+    days: int = Field(default=30, ge=1, le=90)
 
 
 def approval_routes(db, current, admin) -> APIRouter:
@@ -63,5 +70,9 @@ def approval_routes(db, current, admin) -> APIRouter:
         with db.session() as session:
             session.delete(require(session, SavedRule, rule_id))
         return {"status": "removed"}
+
+    @router.post("/rules/try")
+    def try_rule(body: TryBody, principal=Depends(admin)):
+        return Policy(db).try_out(body.rule, body.replaces, body.days)
 
     return router
