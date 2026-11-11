@@ -6,6 +6,10 @@ import "@fontsource/jetbrains-mono/latin-500.css";
 import { App } from "./App";
 import "./styles/tokens.css";
 import "./styles.css";
+import "./styles/base.css";
+import "./styles/parts.css";
+import "./styles/shell.css";
+import "./styles/overview.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

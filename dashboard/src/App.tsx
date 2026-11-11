@@ -1,26 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Activity,
-  ArrowUpRight,
-  CircleHelp,
-  LogOut,
-  Menu,
-  MessageSquare,
-  Network,
-  Scale,
-  ShieldCheck,
-  Store,
-  Users,
-  X,
-} from "lucide-react";
-import {
-  api,
-  ApiError,
-  errorMessage,
-  getSessionVersion,
-  healthy,
-  setCsrf,
-} from "./api";
+import type { ReactNode } from "react";
+import { api, ApiError, errorMessage, getSessionVersion, setCsrf } from "./api";
 import type {
   Approval,
   AuthResponse,
@@ -29,23 +9,25 @@ import type {
   Server,
   User,
 } from "./api";
-import { Badge, ErrorBox, Logo, Spinner, Toast, useResource } from "./ui";
-import { authResponse, InviteAcceptance, Login, Setup } from "./Auth";
+import { ErrorBox, Spinner, Toast, useResource } from "./ui";
+import {
+  AuthLayout,
+  authResponse,
+  InviteAcceptance,
+  Login,
+  Setup,
+} from "./Auth";
 import { Approvals } from "./Approvals";
 import { Chat } from "./Chat";
 import { Connect, ConnectProblem } from "./Connect";
-import { Connections } from "./Connections";
+import { Overview } from "./Overview";
 import { Rules } from "./Rules";
+import { currentPage, pageTitle, Shell } from "./Shell";
+import type { Page } from "./Shell";
 import { Team } from "./Team";
+import { Connections } from "./Connections";
 import { AuditPage } from "./Audit";
 
-type Page =
-  | "chat"
-  | "approvals"
-  | "connections"
-  | "rules"
-  | "team"
-  | "audit";
 const sessionChangeKey = "reeve:session-change";
 function announceSessionChange() {
   try {
@@ -54,29 +36,14 @@ function announceSessionChange() {
     // Focus refresh still checks the current cookie when storage is unavailable.
   }
 }
-const nav = [
-  { id: "chat", title: "Chat", icon: MessageSquare },
-  { id: "approvals", title: "Approvals", icon: ShieldCheck },
-  { id: "connections", title: "Connections", icon: Network },
-  { id: "rules", title: "Rules", icon: Scale },
-  { id: "team", title: "Team & keys", icon: Users },
-  { id: "audit", title: "Activity", icon: Activity },
-] as const;
-function currentPage(): Page {
-  // Alerts link to one request, as in #approvals/its-id.
-  const hash = location.hash.slice(1).split("/")[0];
-  return nav.some((n) => n.id === hash) ? (hash as Page) : "chat";
-}
 export function App() {
   const [auth, setAuth] = useState<AuthResponse | null>();
   const [authError, setAuthError] = useState("");
   const [setupRequired, setSetupRequired] = useState(false);
-  const [page, setPage] = useState<Page>(currentPage);
   const [toast, setToast] = useState<{
     message: string;
     error?: boolean;
   } | null>(null);
-  const [mobile, setMobile] = useState(false);
   const authRequest = useRef(0);
   const currentSession = getSessionVersion();
   const closeToast = useCallback(() => setToast(null), []);
@@ -130,8 +97,6 @@ export function App() {
     setCsrf(response.csrf_token);
     setAuth(response);
     setAuthError("");
-    setPage("chat");
-    setMobile(false);
     setToast({ message: `Signed in as ${response.user.email}.` });
     announceSessionChange();
   }, []);
@@ -143,7 +108,6 @@ export function App() {
       setCsrf("");
       setAuth(undefined);
       setToast(null);
-      setMobile(false);
       void loadAuth();
     };
     const onFocus = () => void loadAuth();
@@ -172,14 +136,6 @@ export function App() {
     window.addEventListener("session-expired", fn);
     return () => window.removeEventListener("session-expired", fn);
   }, []);
-  useEffect(() => {
-    const fn = () => {
-      setPage(currentPage());
-      setMobile(false);
-    };
-    window.addEventListener("hashchange", fn);
-    return () => window.removeEventListener("hashchange", fn);
-  }, []);
   if (isInvite)
     return (
       <InviteAcceptance token={acceptToken!} onAccepted={enterWorkspace} />
@@ -187,10 +143,9 @@ export function App() {
   if (connectId === "invalid") return <ConnectProblem />;
   if (auth === undefined && !isSignIn)
     return (
-      <div className="boot-screen">
-        <Logo />
-        <Spinner label="Opening your workspace" />
-      </div>
+      <AuthLayout>
+        <Spinner label="Opening Reeve" />
+      </AuthLayout>
     );
   if (!auth && setupRequired)
     return (
@@ -198,8 +153,7 @@ export function App() {
         onDone={(response) => {
           enterWorkspace(response);
           setSetupRequired(false);
-          history.replaceState({}, "", "/#connections");
-          setPage("connections");
+          history.replaceState({}, "", "/#overview");
         }}
       />
     );
@@ -254,9 +208,6 @@ export function App() {
       user={auth.user}
       authError={authError}
       retryAuth={loadAuth}
-      page={page}
-      mobile={mobile}
-      setMobile={setMobile}
       notify={notify}
       onLogout={logOut}
     >
@@ -269,9 +220,6 @@ function Workspace({
   user,
   authError,
   retryAuth,
-  page,
-  mobile,
-  setMobile,
   notify,
   onLogout,
   children,
@@ -279,60 +227,20 @@ function Workspace({
   user: User;
   authError: string;
   retryAuth: () => Promise<void>;
-  page: Page;
-  mobile: boolean;
-  setMobile: (v: boolean) => void;
-  notify: (v: string) => void;
+  notify: (message: string) => void;
   onLogout: () => Promise<void>;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
+  const admin = user.role === "admin";
+  const [page, setPage] = useState<Page>(() => currentPage(admin));
   const health = useResource<Health>("/health");
   const servers = useResource<Server[]>("/servers");
-  const approvals = useResource<PageOf<Approval>>("/approvals?limit=1");
-  const sidebar = useRef<HTMLElement>(null);
-  const navigationTrigger = useRef<HTMLButtonElement>(null);
-  const signingOut = useRef(false);
-  const [logoutBusy, setLogoutBusy] = useState(false);
+  const approvals = useResource<PageOf<Approval>>("/approvals?limit=3");
   useEffect(() => {
-    if (!mobile) return;
-    const desktop = window.matchMedia("(min-width: 761px)");
-    const onResize = () => {
-      if (desktop.matches) setMobile(false);
-    };
-    const node = sidebar.current;
-    node?.querySelector<HTMLButtonElement>("button")?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setMobile(false);
-      } else if (event.key === "Tab" && node) {
-        const focusable = Array.from(
-          node.querySelectorAll<HTMLElement>(
-            'a[href], button:not([disabled]), [tabindex="0"]',
-          ),
-        ).filter((element) => element.getClientRects().length > 0);
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last?.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first?.focus();
-        }
-      }
-    };
-    onResize();
-    desktop.addEventListener("change", onResize);
-    node?.addEventListener("keydown", onKey);
-    return () => {
-      desktop.removeEventListener("change", onResize);
-      node?.removeEventListener("keydown", onKey);
-      if (navigationTrigger.current?.getClientRects().length)
-        navigationTrigger.current.focus();
-      else document.getElementById("main")?.focus();
-    };
-  }, [mobile, setMobile]);
+    const onHash = () => setPage(currentPage(admin));
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, [admin]);
   useEffect(() => {
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") {
@@ -350,239 +258,86 @@ function Workspace({
   }, [health.refresh, servers.refresh, approvals.refresh]);
   // Moving to another page is a good moment for a current number.
   useEffect(() => void approvals.refresh(), [page, approvals.refresh]);
-  const active = servers.data?.filter(healthy).length ?? 0;
-  const enabled = servers.data?.filter((s) => s.enabled).length ?? 0;
+  useEffect(() => {
+    // Newer browsers return a promise here, which React would take for a clean-up.
+    void window.scrollTo(0, 0);
+  }, [page]);
+  const waiting = approvals.data?.total ?? 0;
+  useEffect(() => {
+    // What waits is visible from another tab, too.
+    document.title = `${waiting ? `(${waiting}) ` : ""}${pageTitle(page)} | Reeve`;
+    return () => {
+      document.title = "Reeve";
+    };
+  }, [page, waiting]);
   return (
-    <div className="workspace">
-      <a
-        className="skip-link"
-        href="#main"
-        onClick={(event) => {
-          event.preventDefault();
-          document.getElementById("main")?.focus();
-        }}
-      >
-        Skip to content
-      </a>
-      <aside
-        ref={sidebar}
-        className={`sidebar ${mobile ? "is-open" : ""}`}
-        role={mobile ? "dialog" : undefined}
-        aria-modal={mobile || undefined}
-        aria-label={mobile ? "Workspace navigation" : undefined}
-      >
-        <div className="sidebar-brand">
-          <Logo />
-          <button
-            className="icon-button mobile-only"
-            aria-label="Close navigation"
-            onClick={() => setMobile(false)}
-          >
-            <X size={20} />
-          </button>
+    <>
+      <Shell user={user} page={page} waiting={waiting} onLogout={onLogout}>
+        {authError && (
+          <ErrorBox
+            message={`Could not verify your session. ${authError}`}
+            retry={retryAuth}
+          />
+        )}
+        {health.error && (
+          <ErrorBox
+            message={`Workspace health is unavailable. ${health.error}`}
+            retry={health.refresh}
+          />
+        )}
+        {page === "overview" && (
+          <Overview
+            user={user}
+            servers={servers.data}
+            requests={approvals.data}
+          />
+        )}
+        {/* The conversation stays while someone looks at another page. */}
+        <div hidden={page !== "assistant"} className="chat-container">
+          <Chat
+            user={user}
+            health={health.data}
+            servers={servers.data ?? []}
+            serversLoading={servers.loading && !servers.data}
+            serversError={servers.error}
+            refreshServers={servers.refresh}
+          />
         </div>
-        <p className="nav-label">YOUR WORKSPACE</p>
-        <nav aria-label="Main navigation">
-          {nav.map((item) => (
-            <a
-              key={item.id}
-              className={`nav-item ${page === item.id ? "active" : ""}`}
-              href={`#${item.id}`}
-              aria-current={page === item.id ? "page" : undefined}
-              onClick={() => setMobile(false)}
-            >
-              <item.icon size={19} />
-              {item.id === "team" && user.role !== "admin"
-                ? "My API keys"
-                : item.title}
-              {item.id === "approvals" && !!approvals.data?.total && (
-                <span className="nav-count is-urgent">
-                  {approvals.data.total}
-                  <span className="sr-only"> waiting</span>
-                </span>
-              )}
-              {item.id === "connections" && servers.data && (
-                <span className="nav-count">{servers.data.length}</span>
-              )}
-            </a>
-          ))}
-        </nav>
-        <div className="sidebar-bottom">
-          <a
-            className="sidebar-help"
-            href="https://docs.harbor.satwiksps.site/user-guide/"
-            target="_blank"
-            rel="noreferrer"
-          >
-            <CircleHelp size={17} />
-            Console guide
-            <ArrowUpRight size={14} />
-          </a>
-          <div className="gateway-card">
-            <span className="small-label">GATEWAY STATUS</span>
-            <div>
-              <span
-                className={`status-dot ${servers.error ? "is-warning" : active === enabled && enabled > 0 ? "is-good" : "is-warning"}`}
-              />
-              <strong>
-                {servers.error
-                  ? "Status unavailable"
-                  : servers.data
-                    ? `${active} of ${enabled} connected`
-                    : "Checking connections"}
-              </strong>
-            </div>
-            <a href="#connections" onClick={() => setMobile(false)}>
-              {user.role === "admin"
-                ? "Manage connections"
-                : "View connections"}{" "}
-              <ArrowUpRight size={14} />
-            </a>
-          </div>
-          <div className="sidebar-note">
-            <ShieldCheck size={16} />
-            <span>Changes follow your team's rules.</span>
-          </div>
-          <div className="user-profile">
-            <span className="avatar">
-              {user.name.slice(0, 1).toUpperCase()}
-            </span>
-            <span>
-              <strong>{user.name}</strong>
-              <span className="profile-email" title={user.email}>
-                {user.email}
-              </span>
-              <span>
-                {user.role === "admin" ? "Administrator" : "Team member"}
-              </span>
-            </span>
-            <button
-              className="icon-button"
-              onClick={async () => {
-                if (signingOut.current) return;
-                signingOut.current = true;
-                setLogoutBusy(true);
-                try {
-                  await onLogout();
-                } finally {
-                  signingOut.current = false;
-                  setLogoutBusy(false);
-                }
-              }}
-              disabled={logoutBusy}
-              title={`Sign out of ${user.email}`}
-              aria-label="Sign out"
-            >
-              <LogOut size={18} />
-            </button>
-          </div>
-        </div>
-      </aside>
-      {mobile && (
-        <button
-          className="sidebar-overlay"
-          aria-label="Close navigation backdrop"
-          onClick={() => setMobile(false)}
-        />
-      )}
-      <div className="main-shell" inert={mobile}>
-        <header className="topbar">
-          <div className="breadcrumb">
-            <button
-              className="icon-button mobile-only"
-              ref={navigationTrigger}
-              aria-label="Open navigation"
-              aria-expanded={mobile}
-              onClick={() => setMobile(true)}
-            >
-              <Menu size={20} />
-            </button>
-            <span>Workspace</span>
-            <span className="breadcrumb-divider">/</span>
-            <strong>
-              {page === "team" && user.role !== "admin"
-                ? "My API keys"
-                : nav.find((n) => n.id === page)?.title}
-            </strong>
-          </div>
-          <div className="topbar-actions">
-            <Badge tone={user.role === "admin" ? "neutral" : "muted-badge"}>
-              {user.role === "admin" ? "Admin access" : "Member access"}
-            </Badge>
-            {health.data?.store_url && (
-              <a
-                className="button secondary small"
-                aria-label="Open store"
-                href={health.data.store_url}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <Store size={15} />
-                <span>Open store</span>
-                <ArrowUpRight size={14} />
-              </a>
-            )}
-          </div>
-        </header>
-        <main
-          id="main"
-          tabIndex={-1}
-          className={
-            page === "chat" ? "main-content chat-main" : "main-content"
-          }
-        >
-          {authError && (
-            <ErrorBox
-              message={`Could not verify your session. ${authError}`}
-              retry={retryAuth}
-            />
-          )}
-          {health.error && (
-            <ErrorBox
-              message={`Workspace health is unavailable. ${health.error}`}
-              retry={health.refresh}
-            />
-          )}
-          <div hidden={page !== "chat"} className="chat-container">
-            <Chat
-              user={user}
-              health={health.data}
-              servers={servers.data ?? []}
-              serversLoading={servers.loading && !servers.data}
-              serversError={servers.error}
-              refreshServers={servers.refresh}
-            />
-          </div>
-          {page === "approvals" && (
-            <Approvals
-              user={user}
-              highlighted={location.hash.split("/")[1]}
-              notify={notify}
-              onDecided={approvals.refresh}
-            />
-          )}
-          {page === "rules" && (
-            <Rules user={user} servers={servers.data ?? []} notify={notify} />
-          )}
-          {page === "connections" && (
-            <Connections
-              user={user}
-              servers={servers.data}
-              loading={servers.loading}
-              error={servers.error}
-              refresh={servers.refresh}
-              notify={notify}
-            />
-          )}
-          {page === "team" && (
-            <Team user={user} health={health.data} notify={notify} />
-          )}
-          {page === "audit" && (
-            <AuditPage user={user} servers={servers.data ?? []} />
-          )}
-        </main>
-      </div>
+        {page === "approvals" && (
+          <Approvals
+            user={user}
+            highlighted={location.hash.split("/")[1]}
+            notify={notify}
+            onDecided={approvals.refresh}
+          />
+        )}
+        {page === "rules" && (
+          <Rules user={user} servers={servers.data ?? []} notify={notify} />
+        )}
+        {page === "stores" && (
+          <Connections
+            user={user}
+            servers={servers.data}
+            loading={servers.loading}
+            error={servers.error}
+            refresh={servers.refresh}
+            notify={notify}
+          />
+        )}
+        {page === "clients" && (
+          <Team user={user} health={health.data} notify={notify} />
+        )}
+        {page === "people" && (
+          <Team user={user} health={health.data} notify={notify} />
+        )}
+        {page === "settings" && (
+          <Team user={user} health={health.data} notify={notify} />
+        )}
+        {page === "activity" && (
+          <AuditPage user={user} servers={servers.data ?? []} />
+        )}
+      </Shell>
       {children}
-    </div>
+    </>
   );
 }
