@@ -4,7 +4,7 @@ import pytest
 from reeve.stores import details as details_module
 from reeve.stores.details import StoreDetails
 from reeve.stores.toolbox import StoreError
-from tests.stores.shop import Shop, order, past_refund, query, refusal
+from tests.stores.shop import DETAILS, Shop, order, past_refund, query, refusal
 
 CARD = {"GET payment_gateways/stripe": {"method_supports": ["products", "refunds"]}}
 
@@ -270,3 +270,27 @@ async def test_currencies_without_decimals_refund_whole_units():
     line = lines_sent(shop)[1]
     assert (line["refund_total"], line["refund_tax"][0]["refund_total"]) == (91.0, 9.0)
     assert shop.changes[0][2]["amount"] == "100"
+
+
+async def test_sales_add_up_across_pages_and_skip_orders_that_never_sold():
+    orders = [order(id=number) for number in range(1, 151)]
+    orders += [order(id=200, status="cancelled"), order(id=201, status="pending")]
+    orders += [order(id=202, currency="USD", refunds=[{"id": 1, "total": "-150.00"}])]
+    shop = Shop({"GET orders": orders})
+    result = await shop.call("sales_summary", period="last_7_days")
+    rupees, dollars = result["sales"]
+    assert rupees["currency"] == "INR" and rupees["orders"] == 150
+    assert rupees["gross"] == rupees["net"] == "172500.00"
+    assert rupees["shipping_included"] == "7500.00"
+    assert dollars["net"] == "1000.00" and dollars["refunds"] == "150.00"
+    assert result["orders_by_status"] == {"processing": 151, "cancelled": 1, "pending": 1}
+    assert result["timezone"] == DETAILS.timezone and len(shop.requests) == 2
+
+
+async def test_sales_refuse_a_total_they_cannot_finish():
+    shop = Shop({"GET orders": [order(id=number) for number in range(1, 1002)]})
+    with pytest.raises(StoreError, match="Choose fewer days") as error:
+        await shop.call("sales_summary", period="last_30_days")
+    assert "1001 orders" in error.value.detail and len(shop.requests) == 1
+    with pytest.raises(StoreError, match="Choose a period"):
+        await shop.call("sales_summary", period="all")

@@ -1,4 +1,4 @@
-"""Orders and refunds."""
+"""Orders, refunds and sales totals."""
 
 import asyncio
 from collections import Counter
@@ -47,6 +47,9 @@ SUMMARY = (
 )
 FIELDS = (*SUMMARY, "line_items", "shipping", "refunds")
 LINES = ("line_items", "shipping_lines", "fee_lines")
+# Orders in these states never became sales. WooCommerce's own reports skip them too.
+NOT_SOLD = {"pending", "failed", "cancelled", "checkout-draft", "trash", "auto-draft"}
+SALES_PAGE, SALES_LIMIT = 100, 1000
 OrderStatus = Annotated[
     str,
     Field(
@@ -393,4 +396,74 @@ async def refund_order(
         "restocked": restock,
         "refunded_total": show(so_far + wanted, decimals),
         "refundable": show(left - wanted, decimals),
+    }
+
+
+@tools.tool()
+async def sales_summary(
+    store: WooCommerce,
+    period: When = "today",
+    first_day: FirstDay = None,
+    last_day: LastDay = None,
+) -> dict[str, Any]:
+    """Add up the store's orders over some days: how many, what they came to, tax, shipping, discounts and refunds. Unpaid, failed and cancelled orders are counted but not added up."""
+    if (first_day or last_day) and period == "today":
+        period = "all"
+    first, last = dates_for(period, first_day, last_day, store.details.zone)
+    if not first and not last:
+        raise StoreError("Choose a period or dates")
+    names = ("status", "currency", "total", "total_tax", "shipping_total", "discount_total")
+    params = {
+        **between(first, last),
+        "_fields": ",".join(("id", *names, "refunds")),
+        "orderby": "id",
+        "order": "asc",
+    }
+    orders, position = await store.page("orders", 1, SALES_PAGE, params)
+    if position["total"] > SALES_LIMIT:
+        raise StoreError(
+            "There are too many orders to add up at once. Choose fewer days.",
+            f"{position['total']} orders, and the limit is {SALES_LIMIT}.",
+        )
+    slots = asyncio.Semaphore(3)
+
+    async def more(number):
+        async with slots:
+            return (await store.page("orders", number, SALES_PAGE, params))[0]
+
+    for items in await asyncio.gather(
+        *(more(number) for number in range(2, position["total_pages"] + 1))
+    ):
+        orders += items
+    # An order placed meanwhile can move others to the next page.
+    unique = {record(order)["id"]: order for order in orders}.values()
+    sums: dict[str, Counter] = {}
+    for order in unique:
+        if order.get("status") in NOT_SOLD:
+            continue
+        sales = sums.setdefault(order.get("currency") or store.details.currency, Counter())
+        sales["orders"] += 1
+        sales["refunds"] += refunded(order)
+        for name in names[2:]:
+            sales[name] += store_amount(order.get(name))
+    decimals = store.details.decimals
+    return {
+        # A shop that sells in several currencies cannot be added up into one number.
+        "sales": [
+            {
+                "currency": currency,
+                "orders": sales["orders"],
+                "gross": show(sales["total"], decimals),
+                "refunds": show(sales["refunds"], decimals),
+                "net": show(sales["total"] - sales["refunds"], decimals),
+                "tax_included": show(sales["total_tax"], decimals),
+                "shipping_included": show(sales["shipping_total"], decimals),
+                "discounts_given": show(sales["discount_total"], decimals),
+            }
+            for currency, sales in sorted(sums.items())
+        ],
+        "orders_by_status": dict(Counter(str(order.get("status")) for order in unique)),
+        "first_day": first.isoformat() if first else None,
+        "last_day": last.isoformat() if last else None,
+        "timezone": store.details.timezone,
     }
