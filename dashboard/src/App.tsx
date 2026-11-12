@@ -18,7 +18,7 @@ import {
   Setup,
 } from "./Auth";
 import { Approvals } from "./Approvals";
-import { Chat } from "./Chat";
+import { Assistant } from "./Assistant";
 import { Connect, ConnectProblem } from "./Connect";
 import { Overview } from "./Overview";
 import { Rules } from "./Rules";
@@ -293,8 +293,8 @@ function Workspace({
           />
         )}
         {/* The conversation stays while someone looks at another page. */}
-        <div hidden={page !== "assistant"} className="chat-container">
-          <Chat
+        <div hidden={page !== "assistant"} className="assistant-page">
+          <Assistant
             user={user}
             health={health.data}
             servers={servers.data ?? []}
