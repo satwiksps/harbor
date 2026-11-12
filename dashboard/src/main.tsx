@@ -11,6 +11,7 @@ import "./styles/parts.css";
 import "./styles/shell.css";
 import "./styles/overview.css";
 import "./styles/approvals.css";
+import "./styles/activity.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

@@ -26,7 +26,7 @@ import { currentPage, pageTitle, Shell } from "./Shell";
 import type { Page } from "./Shell";
 import { Team } from "./Team";
 import { Connections } from "./Connections";
-import { AuditPage } from "./Audit";
+import { ActivityPage } from "./Activity";
 
 const sessionChangeKey = "reeve:session-change";
 function announceSessionChange() {
@@ -334,7 +334,7 @@ function Workspace({
           <Team user={user} health={health.data} notify={notify} />
         )}
         {page === "activity" && (
-          <AuditPage user={user} servers={servers.data ?? []} />
+          <ActivityPage user={user} servers={servers.data ?? []} />
         )}
       </Shell>
       {children}
