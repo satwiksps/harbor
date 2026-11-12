@@ -104,11 +104,47 @@ export interface ToolCall {
   is_error: boolean;
   duration_ms: number;
 }
+export interface Change {
+  label: string;
+  from: string | null;
+  to: string | null;
+}
 export interface Confirmation {
   id: string;
   summary: string;
   tool_name: string;
   arguments: Record<string, unknown>;
+  changes: Change[];
+  notes: string[];
+  version: string;
+  can_approve: boolean;
+}
+export interface Page<T> {
+  total: number;
+  items: T[];
+}
+export interface Approval {
+  id: string;
+  status: string;
+  title: string;
+  changes: Change[];
+  notes: string[];
+  arguments: Record<string, unknown> | null;
+  rules: string[];
+  requested_by: string;
+  own: boolean;
+  client: string;
+  server_name: string;
+  tool: string;
+  created_at: string;
+  expires_at: string;
+  decided_at: string | null;
+  decided_by: string | null;
+  reason: string | null;
+  answer: string | null;
+  version: string;
+  second_person: boolean;
+  can_approve: boolean;
 }
 export interface ChatResponse {
   message: string;
@@ -173,7 +209,7 @@ export async function api<T>(
   // Models can think for minutes, and a store on shared hosting can be slow to answer.
   const limit = path.startsWith("/chat")
     ? 180000
-    : path.startsWith("/stores")
+    : path.startsWith("/stores") || path.endsWith("/approve")
       ? 60000
       : 30000;
   const response = await fetch(`/api${path}`, {

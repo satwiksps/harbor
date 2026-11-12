@@ -60,6 +60,10 @@ async def main():
                                 "summary": "Change a test item",
                                 "tool_name": "fixture_write",
                                 "arguments": {},
+                                "changes": [{"label": "Price", "from": None, "to": "349.00 INR"}],
+                                "notes": ["Customers only see published products."],
+                                "version": "seen",
+                                "can_approve": True,
                             },
                         }
                     )

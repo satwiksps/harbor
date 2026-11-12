@@ -77,7 +77,14 @@ def seed_known_data(app):
                 server_name="Original name",
             )
         # These terminal states must not distort execution failure rate or latency.
-        for outcome in ("denied", "invalid_arguments", "cancelled", "pending", "future_outcome"):
+        for outcome in (
+            "denied",
+            "invalid_arguments",
+            "cancelled",
+            "pending",
+            "waiting",
+            "future_outcome",
+        ):
             add_call(session, user_id, outcome, 90000, server_id=upstream_id)
         for duration in (200, 300):
             add_call(session, user_id, duration=duration)
@@ -89,7 +96,7 @@ def seed_known_data(app):
 
 def assert_known_summary(summary, upstream_id):
     total = summary["totals"]
-    assert total["calls"] == 14
+    assert total["calls"] == 15
     assert total["completed_calls"] == total["latency_samples"] == 7
     assert total["failed_calls"] == 3
     assert total["failure_rate"] == pytest.approx(3 / 7)
@@ -101,6 +108,7 @@ def assert_known_summary(summary, upstream_id):
         "error": 1,
         "timeout": 1,
         "pending": 1,
+        "waiting": 1,
         "denied": 3,
         "invalid_arguments": 1,
         "cancelled": 1,

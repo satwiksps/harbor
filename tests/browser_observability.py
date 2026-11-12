@@ -108,6 +108,8 @@ async def main():
                 "store_url": "http://store.localhost:8080",
                 "gateway_url": "http://reeve.localhost:8080/mcp",
             }
+        elif parsed.path == "/api/approvals":
+            body = {"items": [], "total": 0}
         elif parsed.path == "/api/servers":
             body = [
                 {

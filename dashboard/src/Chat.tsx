@@ -20,7 +20,14 @@ import {
   Truck,
   X,
 } from "lucide-react";
-import { api, ApiError, chatContext, errorMessage, healthy } from "./api";
+import {
+  api,
+  ApiError,
+  chatContext,
+  errorMessage,
+  healthy,
+  isStore,
+} from "./api";
 import type {
   ChatResponse,
   Confirmation,
@@ -29,6 +36,7 @@ import type {
   Server,
   User,
 } from "./api";
+import { Changes } from "./Changes";
 import { Badge, ConfirmModal, ErrorBox, Spinner } from "./ui";
 
 const messageComponents: Components = {
@@ -115,6 +123,9 @@ function chatResponse(value: unknown): ChatResponse {
       !confirmation.id ||
       typeof confirmation.summary !== "string" ||
       typeof confirmation.tool_name !== "string" ||
+      typeof confirmation.version !== "string" ||
+      !Array.isArray(confirmation.changes) ||
+      !Array.isArray(confirmation.notes) ||
       !isRecord(confirmation.arguments))
   )
     return invalid();
@@ -308,7 +319,11 @@ export function Chat({
         await api<unknown>("/chat/confirm", {
           method: "POST",
           signal: controller.signal,
-          body: { id: confirmation.id, approve },
+          body: {
+            id: confirmation.id,
+            version: confirmation.version,
+            approve,
+          },
         }),
       );
       if (controller.signal.aborted) return;
@@ -397,8 +412,8 @@ export function Chat({
                   : "Find products, look up policies, and check shipping."}
                 <br className="desktop-only" />{" "}
                 {user.role === "admin"
-                  ? "Review write actions before they run."
-                  : "Your account can use read tools only."}
+                  ? "Your rules decide which changes ask first."
+                  : "You can use the tools your team shares."}
               </p>
               <div className="suggestions">
                 {suggestions.map((s) => (
@@ -517,12 +532,24 @@ export function Chat({
                 <ShieldCheck size={20} />
                 <div>
                   <h3 id="approval-title" ref={approvalHeading} tabIndex={-1}>
-                    Review this action
+                    {confirmation.can_approve
+                      ? "Review this action"
+                      : "This waits for approval"}
                   </h3>
-                  <p>This will make a change using your access.</p>
+                  <p>
+                    {confirmation.can_approve
+                      ? "This will make a change using your access."
+                      : "An administrator can decide about it in Approvals. Nothing has changed yet."}
+                  </p>
                 </div>
               </div>
               <p>{confirmation.summary}</p>
+              <Changes changes={confirmation.changes} />
+              {confirmation.notes.map((note) => (
+                <p className="approval-note" key={note}>
+                  {note}
+                </p>
+              ))}
               <details>
                 <summary>
                   View tool and arguments <ChevronDown size={14} />
@@ -536,16 +563,26 @@ export function Chat({
                   disabled={busy || retryRemaining > 0}
                   onClick={() => void decide(false)}
                 >
-                  Cancel action
+                  {confirmation.can_approve ? "Cancel action" : "Take it back"}
                 </button>
-                <button
-                  className="button primary"
-                  disabled={busy || retryRemaining > 0}
-                  onClick={() => void decide(true)}
-                >
-                  <Check size={16} />
-                  Approve & run
-                </button>
+                {confirmation.can_approve ? (
+                  <button
+                    className="button primary"
+                    disabled={busy || retryRemaining > 0}
+                    onClick={() => void decide(true)}
+                  >
+                    <Check size={16} />
+                    Approve & run
+                  </button>
+                ) : (
+                  <button
+                    className="button primary"
+                    disabled={busy}
+                    onClick={() => setConfirmation(undefined)}
+                  >
+                    Keep it waiting
+                  </button>
+                )}
               </div>
             </section>
           )}
@@ -672,10 +709,8 @@ export function Chat({
             servers.map((server) => (
               <div className="context-connection" key={server.id}>
                 <span className="connection-symbol">
-                  {server.slug.includes("woo") ? (
+                  {isStore(server) ? (
                     <ShoppingBag size={18} />
-                  ) : server.slug.includes("shipping") ? (
-                    <Truck size={18} />
                   ) : (
                     <FileText size={18} />
                   )}
@@ -726,8 +761,8 @@ export function Chat({
             </strong>
             <p>
               {user.role === "admin"
-                ? "Write actions wait for your approval."
-                : "Your role allows read tools only."}
+                ? "Your rules decide which changes wait for approval."
+                : "You can use the tools your team shares."}
             </p>
             <a href="#audit">
               View tool activity <ArrowRight size={13} />

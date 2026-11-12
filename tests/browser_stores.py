@@ -74,6 +74,7 @@ async def main():
                 },
                 "csrf_token": "fixture-only",
             },
+            "/api/approvals": {"items": [], "total": 0},
             "/api/health": {
                 "status": "ok",
                 "chat_configured": True,

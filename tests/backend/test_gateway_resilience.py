@@ -16,8 +16,8 @@ from reeve.gateway import UpstreamClient, tool_alias
 from reeve.models import Audit, Upstream
 from reeve.network import SafeNetworkBackend
 from reeve.security import authenticate
+from tests.backend.test_backend import allow_changes, seed_upstream
 from tests.backend.test_backend import environment as environment
-from tests.backend.test_backend import seed_upstream
 
 
 async def test_dns_and_socket_connection_share_one_deadline(monkeypatch):
@@ -92,6 +92,7 @@ async def test_upstream_continuation_cannot_be_reported_as_completed_or_retried(
 @pytest.mark.parametrize("case", ["valid", "invalid", "missing", "tool_error"])
 async def test_gateway_validates_pinned_output_schema(environment, monkeypatch, write, case):
     app, http = environment
+    allow_changes(app)
     upstream_id = seed_upstream(app)
     name = "create_product" if write else "list_orders"
     with app.state.db.session() as session:

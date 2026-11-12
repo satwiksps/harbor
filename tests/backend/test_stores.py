@@ -20,7 +20,12 @@ from reeve.gateway import tool_alias
 from reeve.models import Audit, Lease, Upstream, now
 from reeve.schemas import clean_store_address
 from reeve.stores import PLATFORMS, StoreError, one_at_a_time
-from tests.backend.test_backend import environment, member_client, use_client  # noqa: F401
+from tests.backend.test_backend import (  # noqa: F401
+    allow_changes,
+    environment,
+    member_client,
+    use_client,
+)
 from tests.backend.test_chat_resilience import answer, ask, provider_wire  # noqa: F401
 from tests.stores.shop import INDEX, KEYS, Shop, basic, order, product, refusal
 
@@ -31,7 +36,11 @@ FORM = {
 }
 
 
-def replace_store(app, monkeypatch, shop, client=httpx2.AsyncClient):
+# Tests of the chat replace this class for the whole library.
+HttpClient = httpx2.AsyncClient
+
+
+def replace_store(app, monkeypatch, shop, client=HttpClient):
     """Answer the gateway's requests to stores from memory."""
     monkeypatch.setattr(
         app.state.gateway,
@@ -51,7 +60,7 @@ async def connect(http, **values):
 async def mcp_client(app, http):
     key = (await http.post("/api/keys", json={"name": "external"})).json()["key"]
     async with (
-        httpx2.AsyncClient(
+        HttpClient(
             transport=httpx2.ASGITransport(app=app), headers={"Authorization": f"Bearer {key}"}
         ) as transport,
         Client(
@@ -197,6 +206,7 @@ async def test_several_stores_stay_apart(environment, monkeypatch):
 
 async def test_activity_keeps_the_outcome_but_not_the_stores_words(environment, monkeypatch):
     app, http = environment
+    allow_changes(app)
     answers = {
         "GET orders/42": order(),
         "PUT orders/42": refusal(400, "invalid", "Meera Iyer has a hold"),
@@ -237,6 +247,7 @@ async def test_activity_keeps_the_outcome_but_not_the_stores_words(environment, 
 @pytest.mark.parametrize("environment", ["file"], indirect=True)
 async def test_a_slow_store_reports_whether_a_change_was_sent(environment, monkeypatch):
     app, http = environment
+    allow_changes(app)
 
     shop = Shop({"GET orders/42": order()})
 
@@ -438,8 +449,9 @@ async def test_chat_reviews_changes_but_not_reads(environment, provider_wire, mo
     data = response.json()
     assert [call["is_error"] for call in data["tool_calls"]] == [False]
     assert data["confirmation"]["arguments"] == refund and shop.changes == []
+    card = data["confirmation"]
     decided = await http.post(
-        "/api/chat/confirm", json={"id": data["confirmation"]["id"], "approve": True}
+        "/api/chat/confirm", json={"id": card["id"], "version": card["version"], "approve": True}
     )
     assert decided.json()["message"] == (
         "Refunded 100.00 INR on order 1042 and returned the money."
@@ -449,6 +461,7 @@ async def test_chat_reviews_changes_but_not_reads(environment, provider_wire, mo
 
 async def test_a_change_with_no_clear_result_blocks_its_repeat(environment, monkeypatch):
     app, http = environment
+    allow_changes(app)
 
     def lost(request):
         raise httpcore2.ReadTimeout("")

@@ -20,14 +20,15 @@ from reeve.models import (
     ApiKey,
     Audit,
     BootstrapState,
-    Confirmation,
     Invite,
     LoginSession,
+    Setting,
     Upstream,
     User,
     now,
 )
 from reeve.network import SafeNetworkBackend, validate_header, validate_url
+from reeve.policy import DEFAULT
 from reeve.security import authenticate, delegate, digest, refresh_principal
 from reeve.tool_safety import schema_validator, target_hash
 from reeve.vault import Vault
@@ -111,6 +112,12 @@ def seed_upstream(app, slug="woo"):
         session.add(row)
         session.flush()
         return row.id
+
+
+def allow_changes(app):
+    """Let changes run without approval, for tests about what happens when they do."""
+    with app.state.db.session() as session:
+        session.merge(Setting(name=DEFAULT, value="allow"))
 
 
 async def member_client(app, admin_http):
@@ -461,55 +468,6 @@ async def test_delegation_dies_with_login_session(environment):
         authenticate(app.state.db, app.state.settings, bearer=token)
 
 
-async def test_confirmation_is_session_bound_and_single_use(environment, monkeypatch):
-    app, http = environment
-    seed_upstream(app)
-    tool_name = tool_alias("woo", "create_product")
-    upstream, tool = app.state.gateway.lookup(tool_name)
-    principal = authenticate(
-        app.state.db, app.state.settings, cookie=http.cookies.get("reeve_session")
-    )
-    with app.state.db.session() as session:
-        confirmation = Confirmation(
-            user_id=principal.id,
-            session_id=principal.session_id,
-            tool_name=tool_name,
-            target_hash=target_hash(upstream, tool),
-            arguments={"name": "approved"},
-            expires_at=now() + timedelta(minutes=5),
-        )
-        session.add(confirmation)
-        session.flush()
-        confirmation_id = confirmation.id
-    member, _ = await member_client(app, http)
-    async with use_client(member):
-        assert (
-            await member.post("/api/chat/confirm", json={"id": confirmation_id, "approve": True})
-        ).status_code == 404
-    called = []
-
-    async def gateway_call(p, name, arguments, expected_target=None, require_read=True):
-        assert expected_target == target_hash(upstream, tool)
-        assert require_read is False
-        called.append((p.id, name, arguments))
-        return {
-            "name": name,
-            "arguments": arguments,
-            "is_error": False,
-            "duration_ms": 1,
-            "result": {"content": [{"type": "text", "text": "created"}]},
-        }
-
-    monkeypatch.setattr(app.state.agent, "call_gateway", gateway_call)
-    assert (
-        await http.post("/api/chat/confirm", json={"id": confirmation_id, "approve": True})
-    ).status_code == 200
-    assert (
-        await http.post("/api/chat/confirm", json={"id": confirmation_id, "approve": True})
-    ).status_code == 404
-    assert len(called) == 1 and called[0][0] == principal.id
-
-
 async def test_schema_references_never_fetch_network_or_files(environment, monkeypatch):
     import urllib.request
 
@@ -661,55 +619,6 @@ async def test_credentials_redacted_from_catalog_and_escaped_results(
     assert json.loads(result.content[0].text)["token"] == "[REDACTED]"
 
 
-async def test_chat_prepares_reviewed_write_without_executing_it(environment, monkeypatch):
-    from reeve import chat
-
-    app, http = environment
-    seed_upstream(app)
-    app.state.settings.gemini_api_key = "synthetic-provider-key"
-    name = tool_alias("woo", "create_product")
-
-    async def generate(**kwargs):
-        return SimpleNamespace(
-            candidates=[
-                SimpleNamespace(
-                    content=chat.genai_types.Content(
-                        role="model",
-                        parts=[
-                            chat.genai_types.Part.from_function_call(
-                                name=name, args={"name": "Reviewed product"}
-                            )
-                        ],
-                    )
-                )
-            ]
-        )
-
-    @asynccontextmanager
-    async def provider():
-        yield SimpleNamespace(models=SimpleNamespace(generate_content=generate))
-
-    monkeypatch.setattr(chat.genai, "Client", lambda **kwargs: SimpleNamespace(aio=provider()))
-
-    async def gateway_call(*args, **kwargs):
-        raise AssertionError("Preparing a write must not execute it")
-
-    monkeypatch.setattr(app.state.agent, "call_gateway", gateway_call)
-    response = await http.post(
-        "/api/chat", json={"messages": [{"role": "user", "content": "Create a product"}]}
-    )
-    assert response.status_code == 200
-    result = response.json()
-    assert result["tool_calls"] == []
-    upstream, tool = app.state.gateway.lookup(name)
-    with app.state.db.session() as session:
-        pending = session.get(Confirmation, result["confirmation"]["id"])
-        assert pending.target_hash == target_hash(upstream, tool)
-        assert pending.arguments == {"name": "Reviewed product"}
-        assert pending.used_at is None
-        assert not list(session.scalars(select(Audit)))
-
-
 @pytest.mark.parametrize("change", ["write", "endpoint"])
 async def test_automatic_chat_read_cannot_change_authority_in_transit(
     environment, monkeypatch, change
@@ -829,44 +738,6 @@ async def test_queued_call_rechecks_access_and_approved_target(environment, monk
             await asyncio.gather(task, return_exceptions=True)
 
 
-@pytest.mark.parametrize("change", ["endpoint", "schema", "legacy"])
-async def test_changed_confirmation_target_cannot_execute(environment, monkeypatch, change):
-    app, http = environment
-    upstream_id = seed_upstream(app)
-    name = tool_alias("woo", "create_product")
-    upstream, tool = app.state.gateway.lookup(name)
-    principal = authenticate(
-        app.state.db, app.state.settings, cookie=http.cookies.get("reeve_session")
-    )
-    with app.state.db.session() as session:
-        pending = Confirmation(
-            user_id=principal.id,
-            session_id=principal.session_id,
-            tool_name=name,
-            target_hash=None if change == "legacy" else target_hash(upstream, tool),
-            arguments={"name": "Reviewed"},
-            expires_at=now() + timedelta(minutes=5),
-        )
-        session.add(pending)
-        session.flush()
-        confirmation_id = pending.id
-        server = session.get(Upstream, upstream_id)
-        if change == "endpoint":
-            server.url = "http://policies:8001/mcp"
-        elif change == "schema":
-            updated = json.loads(json.dumps(server.tools))
-            updated[1]["inputSchema"]["properties"]["unreviewed"] = {"type": "string"}
-            server.tools = updated
-
-    async def call(*args, **kwargs):
-        raise AssertionError("A changed target must require a new review")
-
-    monkeypatch.setattr(app.state.agent, "call_gateway", call)
-    response = await http.post("/api/chat/confirm", json={"id": confirmation_id, "approve": True})
-    assert response.status_code == 409
-    assert "prepare the change again" in response.json()["detail"]
-
-
 async def test_gateway_audits_oversized_unknown_tool_identifiers(environment):
     app, http = environment
     principal = authenticate(
@@ -880,8 +751,9 @@ async def test_gateway_audits_oversized_unknown_tool_identifiers(environment):
         assert len(row.tool_name) == 150 and len(row.request_id) == 100
 
 
-async def test_mcp_enforces_approval_target_and_gateway_read_hints(environment, monkeypatch):
+async def test_mcp_enforces_expected_target_and_gateway_read_hints(environment, monkeypatch):
     app, http = environment
+    allow_changes(app)
     upstream_id = seed_upstream(app)
     with app.state.db.session() as session:
         row = session.get(Upstream, upstream_id)

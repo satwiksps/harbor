@@ -7,7 +7,7 @@ from reeve import cleanup
 from reeve.cleanup import clean_up
 from reeve.coordination import RateLimiter
 from reeve.db import Database
-from reeve.models import Audit, Confirmation, Invite, LoginSession, RateLimit, User, now
+from reeve.models import Approval, Audit, Invite, LoginSession, RateLimit, User, now
 
 NOW = now()
 
@@ -97,23 +97,58 @@ def test_ended_sign_ins_and_invitations_go_after_a_week(db):
     assert ids(db, Invite) == {"open"}
 
 
-def test_a_sign_in_outlives_its_recent_approval(db):
-    add(db, sign_in("old", expires=8), sign_in("used", expires=8))
-    for name, session_id, days in (("done", "old", 8), ("recent", "used", 3)):
-        add(
-            db,
-            Confirmation(
-                id=name,
-                user_id="asha",
-                session_id=session_id,
-                tool_name="create_product",
-                arguments={},
-                expires_at=ago(days),
-            ),
-        )
-    clean_up(db, 90, NOW)
-    assert ids(db, Confirmation) == {"recent"}
-    assert ids(db, LoginSession) == {"used"}
+def request(name, **values):
+    return Approval(
+        **{
+            "id": name,
+            "user_id": "asha",
+            "user_name": "Asha",
+            "client": "Claude",
+            "server_id": "shop",
+            "server_name": "Shop",
+            "tool": "refund_order",
+            "public_name": "shop__refund_order",
+            "target_hash": "target",
+            "same_request": name,
+            "arguments": {"note": "for Meera"},
+            "title": "Refund 100.00 INR",
+            "changes": [],
+            "notes": [],
+            "rules": [],
+            "second_person": False,
+            "created_at": ago(1),
+            "expires_at": ago(-1),
+            **values,
+        }
+    )
+
+
+def test_approvals_settle_and_then_forget_the_details(db):
+    done = {"status": "done", "same_request": None, "result": {"content": []}}
+    add(
+        db,
+        request("open"),
+        request("late", expires_at=ago(0.5)),
+        request("stopped", status="running", decided_at=ago(0.5)),
+        request("recent", **done, decided_at=ago(3)),
+        request("settled", **done, decided_at=ago(8), created_at=ago(9), expires_at=ago(8)),
+        request("ancient", **done, decided_at=ago(100), created_at=ago(100)),
+    )
+    assert clean_up(db, 90, NOW)["approvals"] == 1
+    with db.session() as session:
+        rows = {row.id: row for row in session.scalars(select(Approval))}
+    assert {name: row.status for name, row in rows.items()} == {
+        "open": "waiting",
+        "late": "expired",
+        "stopped": "unclear",
+        "recent": "done",
+        "settled": "done",
+    }
+    # The same request can be made again once the first one is out of the way.
+    assert rows["late"].same_request is None and rows["open"].same_request
+    assert rows["recent"].arguments and rows["open"].arguments
+    assert rows["settled"].arguments is None and rows["settled"].result is None
+    assert rows["settled"].title == "Refund 100.00 INR"
 
 
 def test_large_backlogs_are_removed_in_batches(db, monkeypatch):

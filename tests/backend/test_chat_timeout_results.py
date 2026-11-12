@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import select
 
 from reeve.gateway import tool_alias
-from reeve.models import Confirmation
+from reeve.models import Approval
 from tests.backend.test_backend import environment as environment
 from tests.backend.test_backend import seed_upstream
 from tests.backend.test_chat_resilience import answer, ask, provider_error
@@ -50,6 +50,6 @@ async def test_summary_timeout_preserves_completed_read_without_replay(
     read.assert_awaited_once()
     assert read.call_args.kwargs["require_read"] is True
     with app.state.db.session() as session:
-        assert session.scalar(select(Confirmation)) is None
+        assert session.scalar(select(Approval)) is None
     assert "private-provider-key" not in response.text + caplog.text
     assert "confidential tool data" not in response.text + caplog.text

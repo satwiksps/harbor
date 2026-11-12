@@ -1,4 +1,4 @@
-"""Rules, approvals, alerts, and the facts rules need from Activity."""
+"""Rules, approvals for every client, alerts, and the facts rules need from Activity."""
 
 import sqlalchemy as sa
 from alembic import op
@@ -96,9 +96,22 @@ def upgrade():
     op.create_index("ix_alerts_due_at", "alerts", ["due_at"])
     for name, kind, options in AUDIT_COLUMNS:
         op.add_column("audit", sa.Column(name, kind, **options))
+    # These waited five minutes at most, for the built-in chat only.
+    op.drop_table("confirmations")
 
 
 def downgrade():
+    op.create_table(
+        "confirmations",
+        sa.Column("id", sa.String(36), primary_key=True),
+        sa.Column("user_id", sa.String(36), sa.ForeignKey("users.id"), nullable=False),
+        sa.Column("session_id", sa.String(36), sa.ForeignKey("login_sessions.id"), nullable=False),
+        sa.Column("tool_name", sa.String(150), nullable=False),
+        sa.Column("target_hash", sa.String(64)),
+        sa.Column("arguments", sa.JSON(), nullable=False),
+        sa.Column("expires_at", sa.DateTime(), nullable=False),
+        sa.Column("used_at", sa.DateTime()),
+    )
     for name, _, _ in reversed(AUDIT_COLUMNS):
         op.drop_column("audit", name)
     for table in ("alerts", "alert_channels", "approvals", "rules", "settings"):

@@ -198,18 +198,6 @@ class Alert(Base):
     due_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
 
 
-class Confirmation(Base):
-    __tablename__ = "confirmations"
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
-    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
-    session_id: Mapped[str] = mapped_column(ForeignKey("login_sessions.id"))
-    tool_name: Mapped[str] = mapped_column(String(150))
-    target_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    arguments: Mapped[dict] = mapped_column(JSON)
-    expires_at: Mapped[datetime] = mapped_column(DateTime)
-    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-
-
 class RateLimit(Base):
     __tablename__ = "rate_limits"
     caller: Mapped[str] = mapped_column(String(64), primary_key=True)

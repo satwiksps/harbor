@@ -19,8 +19,8 @@ from reeve.gateway import tool_alias
 from reeve.models import Audit, Invite, Upstream
 from reeve.network import SafeNetworkBackend
 from reeve.security import authenticate
+from tests.backend.test_backend import allow_changes, seed_upstream
 from tests.backend.test_backend import environment as environment
-from tests.backend.test_backend import seed_upstream
 
 
 async def test_dns_falls_back_to_another_validated_address(monkeypatch):
@@ -191,6 +191,7 @@ async def test_post_dispatch_failures_preserve_write_uncertainty(
     environment, monkeypatch, write, failure
 ):
     app, http = environment
+    allow_changes(app)
     seed_upstream(app)
     principal = authenticate(
         app.state.db, app.state.settings, cookie=http.cookies.get("reeve_session")

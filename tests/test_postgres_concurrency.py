@@ -21,11 +21,10 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.schema import CreateSchema, DropSchema
 
 from reeve.app import create_app
+from reeve.approvals import Finished, seen_version
 from reeve.config import Settings
-from reeve.gateway import tool_alias
-from reeve.models import Confirmation, Invite, LoginSession, Upstream, User, now
+from reeve.models import Approval, Invite, LoginSession, Upstream, User, now
 from reeve.security import csrf, digest
-from reeve.tool_safety import target_hash
 
 
 @pytest.fixture
@@ -165,7 +164,7 @@ async def test_concurrent_invitation_acceptance_creates_one_user_and_session(pos
         assert session.get(Invite, invitation_id).accepted_at is not None
 
 
-async def test_concurrent_confirmation_approval_dispatches_one_write(postgres_app, monkeypatch):
+async def test_two_administrators_approving_at_once_run_one_call(postgres_app, monkeypatch):
     app = postgres_app
     cookie = secrets.token_urlsafe(32)
     with app.state.db.session() as session:
@@ -173,66 +172,48 @@ async def test_concurrent_confirmation_approval_dispatches_one_write(postgres_ap
         login = LoginSession(
             token_hash=digest(cookie), user_id=user.id, expires_at=now() + timedelta(hours=1)
         )
-        tool = {
-            "name": "create_product",
-            "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}},
-        }
-        upstream = Upstream(
-            name="Fixture catalog",
-            slug="fixture",
-            url="http://fixture-upstream:8001/mcp",
-            tools=[tool],
-            permissions={"create_product": "write"},
-        )
-        session.add_all([login, upstream])
-        session.flush()
-        expected_target = target_hash(upstream, tool)
-        confirmation = Confirmation(
+        approval = Approval(
             user_id=user.id,
-            session_id=login.id,
-            tool_name=tool_alias("fixture", "create_product"),
-            target_hash=expected_target,
+            user_name=user.name,
+            client="Claude",
+            server_id="fixture",
+            server_name="Fixture catalog",
+            tool="create_product",
+            public_name="fixture__create_product",
+            target_hash="target",
             arguments={"name": "Exactly once"},
-            expires_at=now() + timedelta(minutes=5),
+            title="Run create_product",
+            expires_at=now() + timedelta(hours=1),
         )
-        session.add(confirmation)
+        session.add_all([login, approval])
         session.flush()
-        confirmation_id, login_id = confirmation.id, login.id
-    writes = []
+        approval_id, login_id, version = approval.id, login.id, seen_version(approval)
+    runs = []
     mutex = Lock()
 
-    async def dispatch(principal, name, arguments, expected_target=None, require_read=True):
-        assert require_read is False
-        assert expected_target == confirmation.target_hash
-        assert principal.session_id == login_id
+    async def run(approval):
         with mutex:
-            writes.append(dict(arguments))
+            runs.append(approval.arguments)
         await asyncio.sleep(0.05)
-        return {
-            "name": name,
-            "arguments": arguments,
-            "is_error": False,
-            "duration_ms": 50,
-            "result": {"structuredContent": {"id": 1, "name": "Exactly once"}},
-        }
+        return Finished("done", {"content": []})
 
-    monkeypatch.setattr(app.state.agent, "call_gateway", dispatch)
-    with simultaneous_row_locks(app, "confirmations") as arrivals:
+    original = app.state.gateway.approvals.approve
+    monkeypatch.setattr(
+        app.state.gateway.approvals, "approve", lambda _, *rest: original(run, *rest)
+    )
+    with simultaneous_row_locks(app, "approvals") as arrivals:
         results = await competing_posts(
             app,
-            "/api/chat/confirm",
-            {"id": confirmation_id, "approve": True},
+            f"/api/approvals/{approval_id}/approve",
+            {"version": version},
             cookie=cookie,
             headers={"X-CSRF-Token": csrf(app.state.settings.secret_key, login_id)},
         )
     assert len(arrivals) == 2 and arrivals[0] is not arrivals[1]
-    assert sorted(result.status_code for result, _ in results) == [200, 404]
-    assert writes == [{"name": "Exactly once"}]
-    successful = next(result.json() for result, _ in results if result.status_code == 200)
-    assert len(successful["tool_calls"]) == 1
-    assert successful["tool_calls"][0]["is_error"] is False
+    assert sorted(result.status_code for result, _ in results) == [200, 409]
+    assert runs == [{"name": "Exactly once"}]
     with app.state.db.session() as session:
-        assert session.get(Confirmation, confirmation_id).used_at is not None
+        assert session.get(Approval, approval_id).status == "done"
 
 
 async def test_concurrent_permission_edits_keep_both_changes(postgres_app):

@@ -934,9 +934,9 @@ def create_app(settings: Settings | None = None):
 
     @app.post("/api/chat/confirm")
     async def confirm(body: ConfirmBody, principal=Depends(current)):
-        return await agent.confirm(principal, body.id, body.approve)
+        return await agent.confirm(principal, body.id, body.approve, body.version)
 
-    app.include_router(approval_routes(db, current, admin))
+    app.include_router(approval_routes(db, gateway, current, admin))
 
     # REST routes are matched first. Everything else is the MCP endpoint or the console.
     app.mount("/", Frontend(gateway.mcp_app, find_console(settings.console_dir)))
