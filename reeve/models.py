@@ -72,6 +72,8 @@ class Upstream(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     name: Mapped[str] = mapped_column(String(100))
     slug: Mapped[str] = mapped_column(String(32), unique=True)
+    # "mcp", or the platform of a store that Reeve works with directly.
+    kind: Mapped[str] = mapped_column(String(20), default="mcp", server_default="mcp")
     url: Mapped[str] = mapped_column(String(2048))
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     auth_type: Mapped[str] = mapped_column(String(16), default="none")
@@ -84,6 +86,8 @@ class Upstream(Base):
     tools: Mapped[list] = mapped_column(JSON, default=list)
     permissions: Mapped[dict] = mapped_column(JSON, default=dict)
     revision: Mapped[int] = mapped_column(Integer, default=0)
+    # What a store said about itself, such as its currency and time zone.
+    details: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
 class Audit(Base):
