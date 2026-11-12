@@ -25,7 +25,7 @@ import { Rules } from "./Rules";
 import { currentPage, pageTitle, Shell } from "./Shell";
 import type { Page } from "./Shell";
 import { Team } from "./Team";
-import { Connections } from "./Connections";
+import { StoresPage } from "./Stores";
 import { ActivityPage } from "./Activity";
 
 const sessionChangeKey = "reeve:session-change";
@@ -315,8 +315,9 @@ function Workspace({
           <Rules user={user} servers={servers.data ?? []} notify={notify} />
         )}
         {page === "stores" && (
-          <Connections
+          <StoresPage
             user={user}
+            shopUrl={health.data?.store_url}
             servers={servers.data}
             loading={servers.loading}
             error={servers.error}

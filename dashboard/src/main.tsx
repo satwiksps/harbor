@@ -13,6 +13,7 @@ import "./styles/overview.css";
 import "./styles/approvals.css";
 import "./styles/activity.css";
 import "./styles/assistant.css";
+import "./styles/stores.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
