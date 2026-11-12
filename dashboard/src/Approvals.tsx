@@ -1,42 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import {
-  Check,
-  ChevronDown,
-  ShieldCheck,
-  Users,
-  X,
-} from "lucide-react";
-import { api, date, errorMessage } from "./api";
+import { ChevronDown, CircleCheck, Clock } from "lucide-react";
+import { api, errorMessage } from "./api";
 import type { Approval, Page, User } from "./api";
-import { Changes } from "./Changes";
-import {
-  Badge,
-  Empty,
-  ErrorBox,
-  Modal,
-  PageHeading,
-  Spinner,
-  useResource,
-} from "./ui";
-
-const STATUS: Record<string, { label: string; tone: string }> = {
-  waiting: { label: "Waiting", tone: "warning-badge" },
-  running: { label: "Running", tone: "warning-badge" },
-  done: { label: "Approved", tone: "good" },
-  failed: { label: "Approved, but failed", tone: "bad" },
-  unclear: { label: "Outcome unknown", tone: "bad" },
-  rejected: { label: "Turned down", tone: "neutral" },
-  expired: { label: "Expired", tone: "neutral" },
-};
-
-function remaining(until: string) {
-  const minutes = Math.round((Date.parse(until) - Date.now()) / 60000);
-  if (minutes < 1) return "expires in less than a minute";
-  if (minutes < 90)
-    return `expires in ${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
-  return `expires in ${Math.round(minutes / 60)} hours`;
-}
+import { Entry, RequestState, timeLeft, when } from "./parts";
+import { ErrorBox, Modal, PageHead, Spinner, useResource } from "./ui";
 
 export function Approvals({
   user,
@@ -111,167 +79,181 @@ export function Approvals({
   const items = waiting.data?.items;
   return (
     <>
-      <PageHeading
-        eyebrow="CHANGES THAT NEED A PERSON"
+      <PageHead
         title="Approvals"
         description={
           admin
-            ? "What AI clients asked for and may not do by themselves. Nothing changes until you decide."
-            : "What you asked for that an administrator has to approve first."
+            ? "Changes that AI clients asked for and may not make by themselves. Nothing happens until you decide."
+            : "Changes you asked for that an administrator has to approve first."
         }
       />
       {problem && <ErrorBox message={problem} />}
       {waiting.error && (
         <ErrorBox message={waiting.error} retry={() => void refresh()} />
       )}
-      {!items && waiting.loading ? (
-        <div className="panel loading-panel">
+      <div className="approvals-pair">
+        {!items && waiting.loading ? (
           <Spinner label="Loading requests" />
-        </div>
-      ) : items?.length === 0 ? (
-        <div className="panel">
-          <Empty icon={<ShieldCheck size={30} />} title="Nothing waits for you.">
+        ) : items?.length === 0 ? (
+          <div className="sheet nothing is-good">
+            <CircleCheck size={26} aria-hidden="true" />
+            <h2>
+              {admin ? "Nothing is waiting for you" : "Nothing is waiting"}
+            </h2>
             <p>
               {admin ? (
                 <>
-                  <a href="#rules">Rules</a> decide which changes ask first.
+                  Your <a href="#rules">rules</a> decide which changes ask
+                  first.
                 </>
               ) : (
                 "Requests appear here when a change needs approval."
               )}
             </p>
-          </Empty>
-        </div>
-      ) : (
-        <div className="approval-list">
-          {items?.map((item) => (
-            <article
-              className={`approval-card ${item.id === highlighted ? "is-highlighted" : ""}`}
-              key={item.id}
-              id={`approval-${item.id}`}
-              tabIndex={-1}
-              aria-labelledby={`approval-title-${item.id}`}
-            >
-              <header>
-                <h2 id={`approval-title-${item.id}`}>{item.title}</h2>
-                <p>
-                  {item.own ? "You" : item.requested_by} asked through{" "}
-                  {item.client} on {item.server_name},{" "}
-                  {remaining(item.expires_at)}
-                </p>
-              </header>
-              <Changes changes={item.changes} />
-              {item.notes.map((note) => (
-                <p className="approval-note" key={note}>
-                  {note}
-                </p>
-              ))}
-              <details>
-                <summary>
-                  Exact request <ChevronDown size={14} />
-                </summary>
-                <code>{item.tool}</code>
-                <pre tabIndex={0}>{JSON.stringify(item.arguments, null, 2)}</pre>
-              </details>
-              <footer>
-                <span>
-                  {item.rules.length
-                    ? `Because of: ${item.rules.join(", ")}`
-                    : "No rule covers this, so it asks"}
-                  {item.second_person && (
-                    <span className="second-person">
-                      <Users size={14} aria-hidden="true" />
-                      {item.own
-                        ? "Someone else has to approve this"
-                        : "Needs a second person"}
-                    </span>
-                  )}
-                </span>
-                <div className="approval-actions">
-                  {item.can_approve ? (
-                    <button
-                      className="button secondary"
-                      disabled={!!busy}
-                      onClick={() => setRejecting(item)}
-                    >
-                      <X size={16} />
-                      Turn down
-                    </button>
-                  ) : item.own ? (
-                    <button
-                      className="button secondary"
-                      disabled={!!busy}
-                      onClick={() => void decide(item, false)}
-                    >
-                      Take back
-                    </button>
-                  ) : null}
-                  {item.can_approve && (
-                    <button
-                      className="button primary"
-                      disabled={!!busy}
-                      onClick={() => void decide(item, true)}
-                    >
-                      {busy === item.id ? (
-                        <Spinner label="Running it" />
-                      ) : (
-                        <>
-                          <Check size={16} />
-                          Approve
-                        </>
-                      )}
-                    </button>
-                  )}
-                </div>
-              </footer>
-            </article>
-          ))}
-        </div>
-      )}
-      <section className="panel approval-history" aria-labelledby="decided">
-        <div className="panel-heading">
-          <h2 id="decided">Decided</h2>
-          {decided.data && decided.data.total > decided.data.items.length && (
-            <span className="muted">
-              Latest {decided.data.items.length} of {decided.data.total}
-            </span>
-          )}
-        </div>
-        {decided.error && (
-          <ErrorBox message={decided.error} retry={() => void refresh()} />
-        )}
-        {decided.data?.items.length === 0 && (
-          <p className="muted approval-history-empty">
-            Decisions will be listed here.
-          </p>
-        )}
-        <ul>
-          {decided.data?.items.map((item) => (
-            <li
-              key={item.id}
-              id={`approval-${item.id}`}
-              tabIndex={-1}
-              className={item.id === highlighted ? "is-highlighted" : ""}
-            >
-              <div>
-                <strong>{item.title}</strong>
-                <p>
-                  {item.requested_by} through {item.client}
-                  {item.decided_by && `, decided by ${item.decided_by}`},{" "}
-                  {date(item.decided_at ?? item.expires_at)}
-                </p>
-                {item.reason && <p>Reason: {item.reason}</p>}
-                {["failed", "unclear"].includes(item.status) && item.answer && (
-                  <p>{item.answer}</p>
+          </div>
+        ) : (
+          <div className="requests">
+            {items?.map((item) => (
+              <article
+                className={`sheet request ${item.id === highlighted ? "is-linked" : ""}`}
+                key={item.id}
+                id={`approval-${item.id}`}
+                tabIndex={-1}
+                aria-labelledby={`approval-title-${item.id}`}
+              >
+                <header className="request-head">
+                  <h2 id={`approval-title-${item.id}`}>{item.title}</h2>
+                  <span className="state is-waiting">
+                    <Clock size={15} aria-hidden="true" />
+                    {timeLeft(item.expires_at)}
+                  </span>
+                  <p>
+                    {item.own ? "You" : item.requested_by} asked through{" "}
+                    {item.client} on {item.server_name}
+                  </p>
+                </header>
+                {!!item.changes.length && (
+                  <dl className="figures">
+                    {item.changes.map((change, index) => (
+                      <div key={`${change.label}-${index}`}>
+                        <dt>{change.label}</dt>
+                        <dd>
+                          <Entry change={change} />
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
                 )}
-              </div>
-              <Badge tone={STATUS[item.status]?.tone ?? "neutral"}>
-                {STATUS[item.status]?.label ?? item.status}
-              </Badge>
-            </li>
-          ))}
-        </ul>
-      </section>
+                {!!item.notes.length && (
+                  <ul className="request-notes">
+                    {item.notes.map((note) => (
+                      <li key={note}>{note}</li>
+                    ))}
+                  </ul>
+                )}
+                <p className="request-why">
+                  {item.rules.length
+                    ? `Asks because of ${item.rules.map((rule) => `“${rule}”`).join(" and ")}.`
+                    : "Asks because no rule covers it."}
+                  {item.second_person &&
+                    (item.own
+                      ? " Someone else has to approve it."
+                      : " It needs a second person.")}
+                </p>
+                <footer className="request-foot">
+                  <details className="request-exact">
+                    <summary>
+                      Exact request <ChevronDown size={14} aria-hidden="true" />
+                    </summary>
+                    <pre tabIndex={0}>
+                      {item.tool} {JSON.stringify(item.arguments, null, 2)}
+                    </pre>
+                  </details>
+                  <div className="request-actions">
+                    {item.can_approve ? (
+                      <button
+                        className="button secondary"
+                        disabled={!!busy}
+                        onClick={() => setRejecting(item)}
+                      >
+                        Turn down
+                      </button>
+                    ) : item.own ? (
+                      <button
+                        className="button secondary"
+                        disabled={!!busy}
+                        onClick={() => void decide(item, false)}
+                      >
+                        Take back
+                      </button>
+                    ) : null}
+                    {item.can_approve && (
+                      <button
+                        className="button primary"
+                        disabled={!!busy}
+                        onClick={() => void decide(item, true)}
+                      >
+                        {busy === item.id ? (
+                          <Spinner label="Running it" />
+                        ) : (
+                          "Approve"
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </footer>
+              </article>
+            ))}
+          </div>
+        )}
+        <section className="sheet decided" aria-labelledby="decided">
+          <div className="sheet-head">
+            <h2 id="decided">Decided</h2>
+            {decided.data && decided.data.total > decided.data.items.length && (
+              <span className="muted">
+                Latest {decided.data.items.length} of {decided.data.total}
+              </span>
+            )}
+          </div>
+          {decided.error && (
+            <ErrorBox message={decided.error} retry={() => void refresh()} />
+          )}
+          {decided.data?.items.length === 0 && (
+            <p className="decided-none">Decisions will be listed here.</p>
+          )}
+          <table className="ledger">
+            <tbody>
+              {decided.data?.items.map((item) => (
+                <tr
+                  key={item.id}
+                  id={`approval-${item.id}`}
+                  tabIndex={-1}
+                  className={item.id === highlighted ? "is-linked" : ""}
+                >
+                  <td>
+                    <time dateTime={item.decided_at ?? item.expires_at}>
+                      {when(item.decided_at ?? item.expires_at)}
+                    </time>
+                  </td>
+                  <td>
+                    <strong>{item.title}</strong>
+                    <small>
+                      {item.requested_by} through {item.client}
+                      {item.decided_by && `, decided by ${item.decided_by}`}
+                      {item.reason && <span>Reason: {item.reason}</span>}
+                      {["failed", "unclear"].includes(item.status) &&
+                        item.answer && <span>{item.answer}</span>}
+                    </small>
+                  </td>
+                  <td>
+                    <RequestState status={item.status} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      </div>
       {rejecting && (
         <RejectForm
           item={rejecting}
