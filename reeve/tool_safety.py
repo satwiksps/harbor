@@ -165,6 +165,10 @@ def schema_validator(schema):
 def redact_credential(value, credential):
     if not credential:
         return value
+    if isinstance(credential, tuple):
+        for secret in credential:
+            value = redact_credential(value, secret)
+        return value
     if isinstance(value, str):
         representations = {
             credential,
@@ -182,6 +186,17 @@ def redact_credential(value, credential):
     if isinstance(value, list):
         return [redact_credential(item, credential) for item in value]
     return value
+
+
+def reads_only(upstream, tool) -> bool:
+    """Whether a tool cannot change anything.
+
+    An MCP server's own claim is not proof, so there an administrator decides. Reeve
+    knows what its built-in store tools do.
+    """
+    if upstream.kind != "mcp":
+        return tool["annotations"]["readOnlyHint"]
+    return upstream.permissions.get(tool["name"]) == "read"
 
 
 def target_hash(upstream, tool):

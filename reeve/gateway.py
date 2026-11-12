@@ -19,7 +19,7 @@ from reeve.catalog import CatalogEntry
 from reeve.models import Audit, Upstream, now, uid
 from reeve.network import SafeTransport, validate_url
 from reeve.security import refresh_principal
-from reeve.tool_safety import SchemaBoundary, redact_credential, target_hash
+from reeve.tool_safety import SchemaBoundary, reads_only, redact_credential, target_hash
 from reeve.vault import VaultError
 
 UNREADABLE_CREDENTIAL = (
@@ -147,7 +147,7 @@ class Gateway:
                     value["description"] = f"[{upstream.name}] {tool.get('description', '')}"[:4000]
                     value["annotations"] = {
                         **(value.get("annotations") or {}),
-                        "readOnlyHint": upstream.permissions.get(tool["name"]) == "read",
+                        "readOnlyHint": reads_only(upstream, tool),
                     }
                     tools.append(CatalogEntry(
                         types.Tool.model_validate(value), target_hash(upstream, tool)
@@ -254,7 +254,7 @@ class Gateway:
                             "Connection or tool changed; request a new confirmation",
                         )
                         return tool_error(error)
-                    if require_read and upstream.permissions.get(tool["name"]) != "read":
+                    if require_read and not reads_only(upstream, tool):
                         outcome, error = "denied", "This tool requires review and confirmation"
                         return tool_error(error)
                     try:
@@ -279,7 +279,7 @@ class Gateway:
                                 "Connection or permissions changed before the tool could run",
                             )
                             return tool_error(error)
-                        write_dispatched = current_upstream.permissions.get(tool["name"]) != "read"
+                        write_dispatched = not reads_only(current_upstream, current_tool)
                         result = await client.call_tool(tool["name"], arguments)
                     encoded = result.model_dump_json(by_alias=True)
                     if len(encoded.encode()) > 256 * 1024:
