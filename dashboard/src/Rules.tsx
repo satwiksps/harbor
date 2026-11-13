@@ -1,39 +1,33 @@
 import { useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import {
-  BellRing,
-  Edit3,
-  FlaskConical,
-  Plus,
-  ShieldCheck,
-  Trash2,
-} from "lucide-react";
+import { Ban, CircleCheck, Hand, Pencil, Trash2 } from "lucide-react";
 import { api, date, errorMessage } from "./api";
-import type {
-  AlertChannel,
-  Member,
-  Rule,
-  RuleTrial,
-  Server,
-  User,
-} from "./api";
+import type { Member, Rule, RuleTrial, Server, User } from "./api";
 import {
-  Badge,
   ConfirmModal,
-  CopyButton,
-  Empty,
   ErrorBox,
   Modal,
-  PageHeading,
+  PageHead,
   Spinner,
   useResource,
 } from "./ui";
 
 const EFFECTS = {
-  allow: { label: "Allow", tone: "good" },
-  ask: { label: "Ask first", tone: "warning-badge" },
-  block: { label: "Block", tone: "bad" },
+  allow: ["Allow", CircleCheck],
+  ask: ["Ask first", Hand],
+  block: ["Block", Ban],
 } as const;
+
+function Effect({ effect }: { effect: Rule["effect"] }) {
+  const [label, Icon] = EFFECTS[effect];
+  return (
+    <span className={`state effect is-${effect}`}>
+      <Icon size={16} aria-hidden="true" />
+      {label}
+    </span>
+  );
+}
+
 const BLANK: Omit<Rule, "id"> = {
   name: "",
   effect: "ask",
@@ -97,7 +91,7 @@ export function describeRule(
   return `${start} ${what}${where}${who}${limits.length ? `, ${list(limits)}` : ""}${second}.`;
 }
 
-export function Rules({
+export function RulesPage({
   user,
   servers,
   notify,
@@ -131,60 +125,22 @@ export function Rules({
   }
   return (
     <>
-      <PageHeading
-        eyebrow="WHAT MAY HAPPEN WITHOUT YOU"
+      <PageHead
         title="Rules"
-        description="They apply to every AI client and to the built-in chat. Block beats ask, and ask beats allow."
-        action={
-          admin ? (
-            <button
-              className="button primary"
-              onClick={() => setEditing("new")}
-            >
-              <Plus size={16} />
-              Add rule
-            </button>
-          ) : (
-            <Badge tone="neutral">Read-only access</Badge>
-          )
-        }
-      />
+        description="What AI clients may do without asking. Rules apply to every client and to the assistant. Block beats ask, and ask beats allow."
+      >
+        {admin && (
+          <button className="button primary" onClick={() => setEditing("new")}>
+            Add rule
+          </button>
+        )}
+      </PageHead>
       {problem && <ErrorBox message={problem} />}
       {rules.error && <ErrorBox message={rules.error} retry={rules.refresh} />}
-      {!rules.data && rules.loading && (
-        <div className="panel loading-panel">
-          <Spinner label="Loading rules" />
-        </div>
-      )}
+      {!rules.data && rules.loading && <Spinner label="Loading rules" />}
       {rules.data && (
-        <>
-          <div className="panel rule-default">
-            <label htmlFor="rule-default">
-              When no rule covers a change
-              <span className="field-hint">
-                Looking something up never asks, unless a rule names the tool.
-              </span>
-            </label>
-            <select
-              id="rule-default"
-              disabled={!admin || busy}
-              value={rules.data.default}
-              onChange={(event) =>
-                void save(
-                  () =>
-                    api("/rules/default", {
-                      method: "PUT",
-                      body: { effect: event.target.value },
-                    }),
-                  "Saved.",
-                )
-              }
-            >
-              <option value="ask">Ask for approval</option>
-              <option value="allow">Allow it</option>
-            </select>
-          </div>
-          {rules.data.rules.length ? (
+        <section className="sheet" aria-label="Rules">
+          {rules.data.rules.length > 0 && (
             <ul className="rule-list">
               {rules.data.rules.map((rule) => (
                 <li
@@ -192,9 +148,7 @@ export function Rules({
                   className={rule.enabled ? "" : "is-paused"}
                   aria-label={rule.name}
                 >
-                  <Badge tone={EFFECTS[rule.effect].tone}>
-                    {EFFECTS[rule.effect].label}
-                  </Badge>
+                  <Effect effect={rule.effect} />
                   <div>
                     <h2>{rule.name}</h2>
                     <p>{describeRule(rule, servers, members.data ?? [])}</p>
@@ -208,13 +162,16 @@ export function Rules({
                         aria-label={`Use ${rule.name}`}
                         disabled={busy}
                         onClick={() =>
-                          void save(() => {
-                            const { id, ...fields } = rule;
-                            return api(`/rules/${id}`, {
-                              method: "PUT",
-                              body: { ...fields, enabled: !rule.enabled },
-                            });
-                          }, `${rule.name} ${rule.enabled ? "paused" : "is on"}.`)
+                          void save(
+                            () => {
+                              const { id, ...fields } = rule;
+                              return api(`/rules/${id}`, {
+                                method: "PUT",
+                                body: { ...fields, enabled: !rule.enabled },
+                              });
+                            },
+                            `${rule.name} ${rule.enabled ? "paused" : "is on"}.`,
+                          )
                         }
                       >
                         <span className="switch-track">
@@ -225,14 +182,16 @@ export function Rules({
                       <button
                         className="icon-button"
                         aria-label={`Edit ${rule.name}`}
+                        title="Edit"
                         disabled={busy}
                         onClick={() => setEditing(rule)}
                       >
-                        <Edit3 size={16} />
+                        <Pencil size={16} />
                       </button>
                       <button
                         className="icon-button"
                         aria-label={`Remove ${rule.name}`}
+                        title="Remove"
                         disabled={busy}
                         onClick={() => setRemoving(rule)}
                       >
@@ -240,25 +199,43 @@ export function Rules({
                       </button>
                     </div>
                   ) : (
-                    !rule.enabled && <Badge tone="neutral">Paused</Badge>
+                    !rule.enabled && <span className="tag">Paused</span>
                   )}
                 </li>
               ))}
             </ul>
-          ) : (
-            <div className="panel">
-              <Empty icon={<ShieldCheck size={30} />} title="No rules yet.">
-                <p>
-                  {rules.data.default === "ask"
-                    ? "Every change asks for approval. Add a rule to let small ones through, or to block some completely."
-                    : "Every change goes through. Add a rule to ask first or to block some."}
-                </p>
-              </Empty>
-            </div>
           )}
-        </>
+          <div className="rule-default">
+            <label htmlFor="rule-default">
+              {rules.data.rules.length
+                ? "Every other change"
+                : "There are no rules yet, so every change"}
+              <span className="field-hint">
+                Looking something up never asks, unless a rule names the tool.
+              </span>
+            </label>
+            <select
+              id="rule-default"
+              aria-label="When no rule covers a change"
+              disabled={!admin || busy}
+              value={rules.data.default}
+              onChange={(event) =>
+                void save(
+                  () =>
+                    api("/rules/default", {
+                      method: "PUT",
+                      body: { effect: event.target.value },
+                    }),
+                  "Saved.",
+                )
+              }
+            >
+              <option value="ask">Asks for approval</option>
+              <option value="allow">Goes through</option>
+            </select>
+          </div>
+        </section>
       )}
-      {admin && <Alerts notify={notify} />}
       {editing && (
         <RuleForm
           rule={editing === "new" ? undefined : editing}
@@ -440,7 +417,6 @@ function RuleForm({
       onClose={onClose}
     >
       <form
-        className="rule-form"
         onSubmit={(event: FormEvent) => {
           event.preventDefault();
           void run("save");
@@ -481,8 +457,8 @@ function RuleForm({
               setTrial(undefined);
             }}
           >
-            <option value="all">Every connection</option>
-            <option value="some">Only some connections</option>
+            <option value="all">Every store and service</option>
+            <option value="some">Only some of them</option>
           </select>
         </label>
         {someConnections && (
@@ -668,10 +644,7 @@ function RuleForm({
             {busy === "try" ? (
               <Spinner label="Checking past calls" />
             ) : (
-              <>
-                <FlaskConical size={16} />
-                Try on the last 30 days
-              </>
+              "Try on the last 30 days"
             )}
           </button>
           <button
@@ -736,271 +709,5 @@ function Trial({
         </ul>
       )}
     </section>
-  );
-}
-
-const KINDS = { slack: "Slack", webhook: "Webhook", email: "Email" } as const;
-
-function Alerts({ notify }: { notify: (message: string) => void }) {
-  const alerts = useResource<{
-    email_ready: boolean;
-    channels: AlertChannel[];
-  }>("/alerts");
-  const [adding, setAdding] = useState(false);
-  const [secret, setSecret] = useState("");
-  const [busy, setBusy] = useState("");
-  const [problem, setProblem] = useState("");
-  async function act(id: string, work: () => Promise<unknown>, done: string) {
-    if (busy) return;
-    setBusy(id);
-    setProblem("");
-    try {
-      await work();
-      notify(done);
-    } catch (e) {
-      setProblem(errorMessage(e));
-    } finally {
-      await alerts.refresh();
-      setBusy("");
-    }
-  }
-  return (
-    <section className="panel alert-panel" aria-labelledby="alerts-title">
-      <div className="panel-heading">
-        <div>
-          <h2 id="alerts-title">Alerts</h2>
-          <p className="muted">
-            Hear about requests that wait for approval, wherever your team is.
-          </p>
-        </div>
-        <button
-          className="button secondary small"
-          onClick={() => setAdding(true)}
-        >
-          <Plus size={15} />
-          Add alert
-        </button>
-      </div>
-      {problem && <ErrorBox message={problem} />}
-      {alerts.error && (
-        <ErrorBox message={alerts.error} retry={alerts.refresh} />
-      )}
-      {alerts.data?.channels.length === 0 && (
-        <p className="muted alert-empty">
-          <BellRing size={16} aria-hidden="true" />
-          No alerts yet. Requests only appear in Approvals.
-        </p>
-      )}
-      <ul>
-        {alerts.data?.channels.map((channel) => (
-          <li key={channel.id}>
-            <div>
-              <strong>{channel.name}</strong>
-              <p>
-                {KINDS[channel.kind]}, {channel.target}
-                {channel.last_sent_at &&
-                  `, last sent ${date(channel.last_sent_at)}`}
-              </p>
-              {channel.last_error && (
-                <p className="alert-error">{channel.last_error}</p>
-              )}
-            </div>
-            <div className="alert-actions">
-              <button
-                className="text-button"
-                disabled={!!busy}
-                onClick={() =>
-                  void act(
-                    channel.id,
-                    () => api(`/alerts/${channel.id}/test`, { method: "POST" }),
-                    "Test message sent.",
-                  )
-                }
-              >
-                {busy === channel.id ? <Spinner label="Working" /> : "Send test"}
-              </button>
-              <button
-                className={`switch-label ${channel.enabled ? "is-on" : ""}`}
-                role="switch"
-                aria-checked={channel.enabled}
-                aria-label={`Use ${channel.name}`}
-                disabled={!!busy}
-                onClick={() =>
-                  void act(
-                    channel.id,
-                    () =>
-                      api(`/alerts/${channel.id}`, {
-                        method: "PATCH",
-                        body: { enabled: !channel.enabled },
-                      }),
-                    `${channel.name} ${channel.enabled ? "paused" : "is on"}.`,
-                  )
-                }
-              >
-                <span className="switch-track">
-                  <span />
-                </span>
-                {channel.enabled ? "On" : "Paused"}
-              </button>
-              <button
-                className="icon-button"
-                aria-label={`Remove ${channel.name}`}
-                disabled={!!busy}
-                onClick={() =>
-                  void act(
-                    channel.id,
-                    () => api(`/alerts/${channel.id}`, { method: "DELETE" }),
-                    "Alert removed.",
-                  )
-                }
-              >
-                <Trash2 size={16} />
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
-      {adding && (
-        <AlertForm
-          emailReady={!!alerts.data?.email_ready}
-          onClose={() => setAdding(false)}
-          onSaved={async (created) => {
-            setAdding(false);
-            setSecret(created ?? "");
-            await alerts.refresh();
-            notify("Alert added. Send a test to check it.");
-          }}
-        />
-      )}
-      {secret && (
-        <Modal title="Signing secret" onClose={() => setSecret("")}>
-          <p>
-            Your receiver can use this to check that a message came from Reeve.
-            It is shown once.
-          </p>
-          <pre tabIndex={0}>{secret}</pre>
-          <div className="modal-actions">
-            <CopyButton value={secret} label="Copy secret" />
-            <button className="button primary" onClick={() => setSecret("")}>
-              Done
-            </button>
-          </div>
-        </Modal>
-      )}
-    </section>
-  );
-}
-
-function AlertForm({
-  emailReady,
-  onClose,
-  onSaved,
-}: {
-  emailReady: boolean;
-  onClose: () => void;
-  onSaved: (secret: string | null) => Promise<void>;
-}) {
-  const [kind, setKind] = useState<AlertChannel["kind"]>("slack");
-  const [name, setName] = useState("");
-  const [target, setTarget] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const email = kind === "email";
-  return (
-    <Modal title="Add an alert" busy={busy} onClose={onClose}>
-      <form
-        onSubmit={async (event: FormEvent) => {
-          event.preventDefault();
-          if (busy) return;
-          setBusy(true);
-          setError("");
-          try {
-            const created = await api<{ secret: string | null }>("/alerts", {
-              method: "POST",
-              body: {
-                kind,
-                name: name.trim() || KINDS[kind],
-                ...(email ? { email: target } : { url: target }),
-              },
-            });
-            await onSaved(created.secret);
-          } catch (e) {
-            setError(errorMessage(e));
-            setBusy(false);
-          }
-        }}
-      >
-        <label>
-          Send to
-          <select
-            disabled={busy}
-            value={kind}
-            onChange={(e) => {
-              setKind(e.target.value as AlertChannel["kind"]);
-              setTarget("");
-            }}
-          >
-            <option value="slack">Slack</option>
-            <option value="email">Email</option>
-            <option value="webhook">Another service (webhook)</option>
-          </select>
-        </label>
-        {email && !emailReady && (
-          <p className="field-hint">
-            Email needs a mail server first. Set REEVE_SMTP_URL and
-            REEVE_EMAIL_FROM.
-          </p>
-        )}
-        <label>
-          {email ? "Email address" : "Address"}
-          <input
-            required
-            type={email ? "email" : "url"}
-            disabled={busy}
-            maxLength={2048}
-            autoComplete="off"
-            value={target}
-            onChange={(e) => setTarget(e.target.value)}
-            placeholder={
-              email
-                ? "team@example.com"
-                : kind === "slack"
-                  ? "https://hooks.slack.com/services/..."
-                  : "https://example.com/reeve"
-            }
-          />
-          {kind === "slack" && (
-            <span className="field-hint">
-              Create an incoming webhook for your channel in Slack, and paste
-              its address.
-            </span>
-          )}
-        </label>
-        <label>
-          Name (optional)
-          <input
-            disabled={busy}
-            maxLength={100}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Store team"
-          />
-        </label>
-        {error && <ErrorBox message={error} />}
-        <div className="modal-actions">
-          <button
-            type="button"
-            className="button secondary"
-            disabled={busy}
-            onClick={onClose}
-          >
-            Cancel
-          </button>
-          <button className="button primary" disabled={busy}>
-            {busy ? <Spinner label="Saving" /> : "Add alert"}
-          </button>
-        </div>
-      </form>
-    </Modal>
   );
 }

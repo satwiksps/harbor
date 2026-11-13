@@ -1,0 +1,153 @@
+.rule-list,
+.alert-list {
+  list-style: none;
+}
+.rule-list li {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  gap: 4px 18px;
+  align-items: center;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.rule-list h2 {
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.rule-list p {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.effect {
+  color: var(--ink);
+  font-weight: 600;
+}
+.effect.is-allow svg {
+  color: var(--good);
+}
+.effect.is-ask svg {
+  color: var(--wait);
+}
+.effect.is-block svg {
+  color: var(--bad);
+}
+.rule-list .is-paused :is(.effect, .effect svg, h2, p) {
+  color: var(--ink-3);
+}
+.rule-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rule-actions > .text-button {
+  margin-right: 14px;
+}
+.rule-actions .switch-label {
+  min-width: 84px;
+  margin-right: 6px;
+}
+.rule-default {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 14px 18px;
+}
+.rule-default label {
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.check-group .checkbox-label {
+  padding: 3px 0;
+}
+.check-group {
+  display: grid;
+  gap: 3px;
+  max-height: 210px;
+  margin-top: 8px !important;
+  padding: 12px 14px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+}
+.check-group .field-hint {
+  margin: 0;
+}
+.limit-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 14px 16px;
+}
+.limit-group legend {
+  margin-bottom: 10px;
+  font-weight: 650;
+}
+.limit-group > .field-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.rule-sentence {
+  margin-top: 18px;
+  padding: 13px 15px;
+  border-radius: var(--radius-small);
+  background: var(--accent-soft);
+  font-size: 15px;
+  font-weight: 550;
+}
+.rule-trial {
+  margin-top: 14px;
+}
+.rule-trial ul {
+  margin-top: 8px;
+  list-style: none;
+}
+.rule-trial li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.rule-try {
+  margin-right: auto;
+}
+.alert-list li,
+.setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding: 13px 18px;
+  border-top: 1px solid var(--line);
+}
+.alert-list li > div:first-child,
+.setting > :first-child {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.alert-list p,
+.setting p {
+  color: var(--ink-3);
+}
+.alert-list .alert-error {
+  color: var(--bad-ink);
+}
+.setting .theme-switch {
+  min-width: 246px;
+}
+@media (max-width: 700px) {
+  .rule-list li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rule-actions {
+    margin-top: 4px;
+  }
+  .rule-default select {
+    width: 100%;
+  }
+}

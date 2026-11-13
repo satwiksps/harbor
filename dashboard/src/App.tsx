@@ -21,7 +21,8 @@ import { Approvals } from "./Approvals";
 import { Assistant } from "./Assistant";
 import { Connect, ConnectProblem } from "./Connect";
 import { Overview } from "./Overview";
-import { Rules } from "./Rules";
+import { RulesPage } from "./Rules";
+import { SettingsPage } from "./Settings";
 import { currentPage, pageTitle, Shell } from "./Shell";
 import type { Page } from "./Shell";
 import { Team } from "./Team";
@@ -312,7 +313,7 @@ function Workspace({
           />
         )}
         {page === "rules" && (
-          <Rules user={user} servers={servers.data ?? []} notify={notify} />
+          <RulesPage user={user} servers={servers.data ?? []} notify={notify} />
         )}
         {page === "stores" && (
           <StoresPage
@@ -332,7 +333,7 @@ function Workspace({
           <Team user={user} health={health.data} notify={notify} />
         )}
         {page === "settings" && (
-          <Team user={user} health={health.data} notify={notify} />
+          <SettingsPage user={user} health={health.data} notify={notify} />
         )}
         {page === "activity" && (
           <ActivityPage user={user} servers={servers.data ?? []} />
