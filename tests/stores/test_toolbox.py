@@ -4,7 +4,9 @@ from typing import Annotated
 import pytest
 from pydantic import BaseModel, Field
 
+from reeve.stores import PLATFORMS
 from reeve.stores.toolbox import StoreError, Toolbox
+from reeve.tool_safety import schema_validator
 
 
 class Item(BaseModel):
@@ -72,3 +74,21 @@ async def test_calls_check_arguments_and_hold_what_they_change():
             await tools.call(store, "rename", arguments)
     with pytest.raises(StoreError, match="no longer available"):
         await tools.call(store, "missing", {})
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_built_in_catalogs_are_safe_to_offer(platform):
+    tools = PLATFORMS[platform].tools
+    catalog = tools.catalog()
+    for tool in catalog:
+        schema_validator(tool["inputSchema"])
+        assert "$ref" not in str(tool["inputSchema"])
+        assert len(tool["description"]) > 30, tool["name"]
+    names = {tool["name"] for tool in catalog}
+    readable = set(tools.team_reads())
+    # Sharing a store with the team never shares a change or a customer's identity.
+    changing = {tool["name"] for tool in catalog if not tool["annotations"]["readOnlyHint"]}
+    personal = {tool["name"] for tool in catalog if tool["_meta"]["reeve/personal"]}
+    assert {"refund_order", "update_stock", "create_product"} <= changing
+    assert personal == {"list_customers", "get_customer", "get_order_customer"}
+    assert readable == names - changing - personal
