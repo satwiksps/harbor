@@ -1,7 +1,10 @@
 import asyncio
 import hmac
+import itertools
 import json
 import logging
+import re
+import unicodedata
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timedelta
 
@@ -45,6 +48,8 @@ from reeve.schemas import (
     ServerBody,
     ServerUpdate,
     SetupBody,
+    StoreBody,
+    StoreUpdate,
 )
 from reeve.security import (
     Principal,
@@ -57,6 +62,8 @@ from reeve.security import (
     refresh_principal,
 )
 from reeve.setup import code_matches, setup_code, setup_required
+from reeve.stores import PLATFORMS, StoreDetails, StoreError
+from reeve.tool_safety import reads_only
 from reeve.vault import Vault, VaultError
 
 COOKIE = "reeve_session"
@@ -92,11 +99,21 @@ def public_key(key):
     }
 
 
+def public_store(server):
+    details = StoreDetails.load(server.details)
+    return details and {
+        "name": details.name,
+        "currency": details.currency,
+        "timezone": details.timezone,
+    }
+
+
 def public_server(server):
     return {
         "id": server.id,
         "name": server.name,
         "slug": server.slug,
+        "kind": server.kind,
         "url": server.url,
         "enabled": server.enabled,
         "status": server.status if server.enabled else "Disabled",
@@ -105,16 +122,36 @@ def public_server(server):
         "has_credential": bool(server.credential),
         "last_error": server.last_error,
         "last_checked_at": iso(server.last_checked_at),
+        "store": public_store(server),
         "tools": [
             {
                 "name": tool["name"],
                 "description": tool.get("description", ""),
                 "inputSchema": tool["inputSchema"],
                 "permission": server.permissions.get(tool["name"], "write"),
+                "changes": not reads_only(server, tool),
+                "personal": server.kind != "mcp" and tool["_meta"]["reeve/personal"],
             }
             for tool in server.tools
         ],
     }
+
+
+def store_credential(key, secret):
+    """Both keys are sealed as one value, so they can never be mixed up between stores."""
+    return json.dumps({"key": key, "secret": secret})
+
+
+def free_slug(session, name):
+    """Turn a store's name into an unused prefix for its tools."""
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    base = re.sub(r"[^a-z0-9]+", "-", plain).strip("-0123456789")[:20].strip("-") or "store"
+    taken = set(session.scalars(select(Upstream.slug)))
+    return next(
+        slug
+        for slug in itertools.chain([base], (f"{base}-{number}" for number in itertools.count(2)))
+        if slug not in taken
+    )
 
 
 def renew_credentials(db, vault):
@@ -701,6 +738,8 @@ def create_app(settings: Settings | None = None):
         values = body.model_dump(exclude_unset=True)
         with db.session() as session:
             server = lock_server(session, server_id, principal)
+            if server.kind != "mcp" and not values.keys() <= {"name", "enabled"}:
+                raise HTTPException(422, "Change a store's address or keys through /api/stores")
             url = values.get("url") or server.url
             validate_server(
                 url,
@@ -720,6 +759,81 @@ def create_app(settings: Settings | None = None):
             server.revision += 1
             if not server.enabled:
                 server.status, server.last_error = "Disabled", None
+        await gateway.refresh(server_id)
+        with db.session() as session:
+            return public_server(require_server(session, server_id))
+
+    async def try_store(platform, url, key, secret):
+        try:
+            return await gateway.check_store(platform, url, {"key": key, "secret": secret})
+        except StoreError as exc:
+            raise HTTPException(422, f"{exc} {exc.detail}".strip()) from None
+
+    @app.post("/api/stores", status_code=201)
+    async def add_store(body: StoreBody, principal=Depends(admin)):
+        # Nothing is saved until the store has accepted the keys.
+        details = await try_store(
+            body.platform, body.url, body.consumer_key, body.consumer_secret
+        )
+        platform, server_id = PLATFORMS[body.platform], uid()
+        with db.session() as session:
+            # Connecting took a while. The administrator may have lost access meanwhile.
+            admin(refresh_principal(db, principal))
+            name = body.name or details.name or platform.label
+            server = Upstream(
+                id=server_id,
+                name=name,
+                slug=body.slug or free_slug(session, name),
+                kind=body.platform,
+                url=body.url,
+                auth_type="api_key",
+                credential=vault.seal(
+                    store_credential(body.consumer_key, body.consumer_secret),
+                    credential_owner(server_id),
+                ),
+                status="Connected",
+                last_checked_at=now(),
+                details=details.save(),
+                tools=platform.tools.catalog(),
+                permissions=dict.fromkeys(platform.tools.team_reads(), "read")
+                if body.team_can_read
+                else {},
+            )
+            session.add(server)
+            session.flush()
+            return public_server(server)
+
+    @app.patch("/api/stores/{server_id}")
+    async def edit_store(server_id: str, body: StoreUpdate, principal=Depends(admin)):
+        with db.session() as session:
+            server = require_server(session, server_id)
+            if server.kind == "mcp":
+                raise HTTPException(404, "Store not found")
+            kind, url, revision = server.kind, body.url or server.url, server.revision
+            moved = url != server.url
+            if moved and not body.consumer_key:
+                raise HTTPException(422, "Enter the keys of the store at the new address")
+        details = None
+        if body.consumer_key:
+            details = await try_store(kind, url, body.consumer_key, body.consumer_secret)
+        with db.session() as session:
+            server = lock_server(session, server_id, principal)
+            if server.revision != revision:
+                raise HTTPException(409, "Someone else changed this store. Review it and try again.")
+            if body.name:
+                server.name = body.name
+            if body.enabled is not None:
+                server.enabled = body.enabled
+            if details:
+                server.url, server.details = url, details.save()
+                server.credential = vault.seal(
+                    store_credential(body.consumer_key, body.consumer_secret),
+                    credential_owner(server_id),
+                )
+            if moved:
+                # Another address is another store. Who may use it is a new decision.
+                server.permissions = {}
+            server.revision += 1
         await gateway.refresh(server_id)
         with db.session() as session:
             return public_server(require_server(session, server_id))

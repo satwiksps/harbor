@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+SLUG = r"^[a-z][a-z0-9-]{0,23}$"
+
 
 class Model(BaseModel):
     model_config = {"extra": "forbid"}
@@ -82,7 +84,7 @@ class NewKey(Model):
 
 class ServerBody(Model):
     name: str = Field(min_length=1, max_length=100)
-    slug: str = Field(pattern=r"^[a-z][a-z0-9-]{0,23}$")
+    slug: str = Field(pattern=SLUG)
     url: str = Field(min_length=1, max_length=2048)
     auth_type: Literal["none", "bearer", "header"] = "none"
     credential: str | None = Field(default=None, max_length=8192)
@@ -100,6 +102,54 @@ class ServerUpdate(Model):
     enabled: bool | None = None
     clear_credential: bool = False
     normalize_name = field_validator("name")(clean_name)
+
+
+def clean_store_address(value):
+    """Accept what people copy from a browser, such as a wp-admin page."""
+    value = (value or "").strip()
+    if value and "://" not in value:
+        value = "https://" + value
+    return re.split(r"/wp-(?:admin|json|login)", value.split("?")[0].split("#")[0])[0].rstrip("/")
+
+
+def clean_key(value, info):
+    value = (value or "").strip()
+    prefix = "ck_" if info.field_name == "consumer_key" else "cs_"
+    # WooCommerce shows both side by side, so they are easy to swap or cut short.
+    if value and not re.fullmatch(prefix + r"\S{8,}", value):
+        raise ValueError(f"The {info.field_name.replace('_', ' ')} starts with {prefix}")
+    return value or None
+
+
+class StoreBody(Model):
+    platform: Literal["woocommerce"] = "woocommerce"
+    url: str = Field(min_length=1, max_length=2048)
+    consumer_key: str = Field(min_length=1, max_length=200)
+    consumer_secret: str = Field(min_length=1, max_length=200)
+    # The store's own title, unless a name is given.
+    name: str | None = Field(default=None, max_length=100)
+    slug: str | None = Field(default=None, pattern=SLUG)
+    team_can_read: bool = False
+    normalize_url = field_validator("url")(clean_store_address)
+    normalize_name = field_validator("name")(clean_name)
+    normalize_keys = field_validator("consumer_key", "consumer_secret")(clean_key)
+
+
+class StoreUpdate(Model):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    url: str | None = Field(default=None, min_length=1, max_length=2048)
+    consumer_key: str | None = Field(default=None, max_length=200)
+    consumer_secret: str | None = Field(default=None, max_length=200)
+    enabled: bool | None = None
+    normalize_url = field_validator("url")(clean_store_address)
+    normalize_name = field_validator("name")(clean_name)
+    normalize_keys = field_validator("consumer_key", "consumer_secret")(clean_key)
+
+    @model_validator(mode="after")
+    def keep_keys_together(self):
+        if bool(self.consumer_key) != bool(self.consumer_secret):
+            raise ValueError("Enter both the consumer key and the consumer secret")
+        return self
 
 
 class PermissionUpdate(Model):
