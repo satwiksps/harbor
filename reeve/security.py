@@ -65,6 +65,8 @@ class Principal:
     role: str
     session_id: str | None = None
     key_id: str | None = None
+    # The key or app may only look things up.
+    read_only: bool = False
 
 
 def csrf(secret: str, session_id: str) -> str:
@@ -141,11 +143,13 @@ def authenticate(db, settings, *, cookie=None, bearer=None) -> Principal:
             user.role,
             login.id if login else None,
             key.id if key else None,
+            bool(key and key.read_only),
         )
 
 
 def refresh_principal(db, principal):
     """Recheck queued calls immediately before execution, after any revocation or role edit."""
+    read_only = False
     with db.session() as session:
         if principal.key_id:
             key = session.get(ApiKey, principal.key_id)
@@ -153,6 +157,7 @@ def refresh_principal(db, principal):
                 raise HTTPException(401, "API key was revoked while the call was waiting")
             if has_expired(key):
                 raise HTTPException(401, "API key expired while the call was waiting")
+            read_only = key.read_only
         elif principal.session_id:
             login = session.get(LoginSession, principal.session_id)
             if (
@@ -170,5 +175,11 @@ def refresh_principal(db, principal):
         if not user or not user.active:
             raise HTTPException(401, "Account is inactive")
         return Principal(
-            user.id, user.email, user.name, user.role, principal.session_id, principal.key_id
+            user.id,
+            user.email,
+            user.name,
+            user.role,
+            principal.session_id,
+            principal.key_id,
+            read_only,
         )

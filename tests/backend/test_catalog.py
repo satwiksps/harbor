@@ -23,8 +23,8 @@ from reeve.catalog import (
 from reeve.gateway import tool_alias
 from reeve.models import Approval, Audit, LoginSession, Upstream, User
 from reeve.security import authenticate
+from tests.backend.test_backend import allow_changes, member_client, seed_upstream, use_client
 from tests.backend.test_backend import environment as environment
-from tests.backend.test_backend import member_client, use_client
 
 
 def entry(name="lookup", description="Find orders", schema=None):
@@ -493,3 +493,45 @@ async def test_external_example_rejects_repeated_catalog_cursor():
 
     with pytest.raises(ask_gateway.CatalogError, match="repeated a catalog cursor"):
         await ask_gateway.read_only_catalog(SimpleNamespace(list_tools=listing))
+
+
+async def create_product_is_refused(client, address, credential):
+    """Call a tool that changes something by name, as a client with an old catalog would."""
+    response = await client.post(
+        f"{address}/mcp",
+        json={
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": tool_alias("woo", "create_product"),
+                "arguments": {"name": "Tea"},
+            },
+        },
+        headers={
+            "Authorization": f"Bearer {credential}",
+            "Accept": "application/json, text/event-stream",
+        },
+    )
+    return response.json()["result"]["isError"]
+
+
+async def test_a_key_can_be_limited_to_looking_things_up(environment, monkeypatch):
+    app, http = environment
+    seed_upstream(app)
+    dispatched = connect_fake_upstream(app, monkeypatch)
+    allow_changes(app)
+    created = (await http.post("/api/keys", json={"name": "Reports", "read_only": True})).json()
+    assert created["record"]["read_only"] is True
+    listed = await http.post(
+        "/mcp",
+        json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+        headers={
+            "Authorization": f"Bearer {created['key']}",
+            "Accept": "application/json, text/event-stream",
+        },
+    )
+    names = {tool["name"] for tool in listed.json()["result"]["tools"]}
+    assert names == {tool_alias("woo", "list_orders")}
+    assert await create_product_is_refused(http, "", created["key"])
+    assert dispatched == []

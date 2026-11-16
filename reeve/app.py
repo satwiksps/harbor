@@ -99,6 +99,8 @@ def public_key(key):
             "expires_at",
             "last_used_at",
             "revoked_at",
+            "kind",
+            "read_only",
         )
     }
 
@@ -705,6 +707,7 @@ def create_app(settings: Settings | None = None):
                 name=body.name.strip(),
                 prefix=token[:12],
                 token_hash=digest(token),
+                read_only=body.read_only,
                 expires_at=now() + timedelta(days=body.expires_in_days)
                 if body.expires_in_days
                 else None,

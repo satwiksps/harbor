@@ -82,8 +82,10 @@ def credential_owner(upstream_id: str) -> str:
     return f"connection:{upstream_id}"
 
 
-def allowed(principal, upstream, original: str) -> bool:
-    return principal.role == "admin" or upstream.permissions.get(original) == "read"
+def allowed(principal, upstream, tool) -> bool:
+    if principal.read_only and not reads_only(upstream, tool):
+        return False
+    return principal.role == "admin" or upstream.permissions.get(tool["name"]) == "read"
 
 
 class Refused(Exception):
@@ -288,7 +290,7 @@ class Gateway:
             upstreams = session.scalars(select(Upstream).where(Upstream.enabled.is_(True))).all()
             for upstream in upstreams:
                 for tool in upstream.tools:
-                    if not allowed(principal, upstream, tool["name"]):
+                    if not allowed(principal, upstream, tool):
                         continue
                     value = dict(tool)
                     value["name"] = tool_alias(upstream.slug, tool["name"])
@@ -504,7 +506,7 @@ class Gateway:
                 row.outcome, row.error = attempt.outcome, attempt.error
 
     def check_access(self, principal, upstream, tool):
-        if not upstream or not upstream.enabled or not allowed(principal, upstream, tool["name"]):
+        if not upstream or not upstream.enabled or not allowed(principal, upstream, tool):
             raise Refused("denied", "Tool is unavailable or not permitted for this user")
 
     async def _call(self, attempt, upstream_id):
@@ -530,7 +532,7 @@ class Gateway:
             attempt.principal = self.current_access(attempt)
             upstream, tool = self.lookup(attempt.name)
             if target_hash(upstream, tool) != target or not allowed(
-                attempt.principal, upstream, tool["name"]
+                attempt.principal, upstream, tool
             ):
                 raise Refused(
                     "denied", "Connection or permissions changed before the tool could run"

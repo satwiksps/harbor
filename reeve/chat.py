@@ -289,7 +289,7 @@ class ChatAgent:
                             upstream, tool = self.gateway.lookup(function.name)
                             if (
                                 not selected or not upstream or not upstream.enabled
-                                or not allowed(principal, upstream, tool["name"])
+                                or not allowed(principal, upstream, tool)
                                 or selected.target_hash != target_hash(upstream, tool)
                             ):
                                 catalog.active.pop(function.name, None)
