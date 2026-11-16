@@ -63,6 +63,14 @@ class ApiKey(Base):
     prefix: Mapped[str] = mapped_column(String(20))
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    # "key", or "app" for an AI client that someone signed in to. An app has no secret of
+    # its own: it uses the short-lived tokens in oauth_tokens.
+    kind: Mapped[str] = mapped_column(String(8), default="key", server_default="key")
+    client_id: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    # The MCP address an app's tokens were issued for.
+    audience: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    # Only tools that look things up, whatever the owner may do.
+    read_only: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # Empty means the key works until someone revokes it.
     expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -196,6 +204,52 @@ class Alert(Base):
     approval_id: Mapped[str] = mapped_column(ForeignKey("approvals.id", ondelete="CASCADE"))
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     due_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
+
+
+class OAuthClient(Base):
+    """An AI client that registered itself. Others describe themselves at their own address."""
+
+    __tablename__ = "oauth_clients"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    details: Mapped[dict] = mapped_column(JSON)
+    # Sealed by reeve.vault. Most clients are public and have none.
+    secret: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class SignInRequest(Base):
+    """One attempt to connect an app: asked for, decided about, then exchanged once."""
+
+    __tablename__ = "oauth_requests"
+    id: Mapped[str] = mapped_column(String(43), primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(2048))
+    client_name: Mapped[str] = mapped_column(String(100))
+    # Set when the client proved that it controls this host.
+    verified_host: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    redirect_uri: Mapped[str] = mapped_column(Text)
+    redirect_given: Mapped[bool] = mapped_column(Boolean)
+    code_challenge: Mapped[str] = mapped_column(String(128))
+    state: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    read_only: Mapped[bool] = mapped_column(Boolean, default=False)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    code_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
+    # Set when the code was exchanged. A second attempt with the code ends this access.
+    key_id: Mapped[str | None] = mapped_column(ForeignKey("api_keys.id"), nullable=True)
+
+
+class AppToken(Base):
+    __tablename__ = "oauth_tokens"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    key_id: Mapped[str] = mapped_column(ForeignKey("api_keys.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(8))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    # A refresh token works once. Seeing it again later means that someone copied it.
+    replaced_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class RateLimit(Base):
