@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowRight, Check, PlugZap, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { api, errorMessage } from "./api";
 import type { ConnectRequest, User } from "./api";
 import { AuthLayout } from "./Auth";
@@ -9,19 +9,15 @@ import { ErrorBox, Spinner, useResource } from "./ui";
 export function ConnectProblem() {
   return (
     <AuthLayout>
-      <div className="auth-form">
-        <div className="auth-icon">
-          <TriangleAlert size={22} />
-        </div>
-        <p className="eyebrow">CONNECT AN APP</p>
-        <h2>This app could not be connected.</h2>
+      <div className="sheet door-card">
+        <h1>This app could not be connected</h1>
         <p className="muted">
           Reeve does not know the app, or the app asked to be answered at an
           address it never registered. Remove Reeve from the app, add it again
           and sign in once more.
         </p>
         <a className="text-button" href="/">
-          Open your workspace <ArrowRight size={15} />
+          Open your workspace
         </a>
       </div>
     </AuthLayout>
@@ -67,19 +63,15 @@ export function Connect({
   if (done && app)
     return (
       <AuthLayout>
-        <div className="auth-form" role="status">
-          <div className="auth-icon">
-            <Check size={22} />
-          </div>
-          <p className="eyebrow">CONNECT AN APP</p>
-          <h2>
+        <div className="sheet door-card" role="status">
+          <h1>
             {done === "approve"
-              ? `Returning to ${app.client_name}.`
-              : "Not connected."}
-          </h2>
+              ? `Returning to ${app.client_name}`
+              : "Not connected"}
+          </h1>
           <p className="muted">
             {done === "approve"
-              ? "You can close this page once the app says it is connected. To end its access, open Team & keys."
+              ? "You can close this page once the app says it is connected. To end its access, open AI clients in Reeve."
               : `${app.client_name} was told that you declined. You can close this page.`}
           </p>
         </div>
@@ -88,24 +80,20 @@ export function Connect({
 
   return (
     <AuthLayout>
-      <div className="auth-form">
-        <div className="auth-icon">
-          <PlugZap size={22} />
-        </div>
-        <p className="eyebrow">CONNECT AN APP</p>
+      <div className="sheet door-card">
         {!app && !request.error && <Spinner label="Checking the request" />}
         {request.error && (
           <>
-            <h2>Nothing to connect.</h2>
+            <h1>Nothing to connect</h1>
             <ErrorBox message={request.error} />
             <a className="text-button" href="/">
-              Open your workspace <ArrowRight size={15} />
+              Open your workspace
             </a>
           </>
         )}
         {app && !request.error && (
           <>
-            <h2 className="connect-title">Connect {app.client_name}?</h2>
+            <h1>Connect {app.client_name}?</h1>
             <p className="muted">
               It will use your team's tools as {user.name} ({user.email}).
             </p>
@@ -124,7 +112,7 @@ export function Connect({
               </div>
             </dl>
             {(app.local || !app.verified_host) && (
-              <p className="notice warning connect-warning">
+              <p className="notice warning">
                 <TriangleAlert size={17} />
                 <span>
                   Only continue if you just started this yourself
@@ -167,7 +155,7 @@ export function Connect({
                 It can use the tools your administrator opened to you.
               </p>
             )}
-            <p className="form-note connect-note">
+            <p className="connect-note">
               It never gets your password and cannot approve changes. You can
               disconnect it at any time.
             </p>
@@ -185,7 +173,11 @@ export function Connect({
                 disabled={!!busy}
                 onClick={() => void decide(true)}
               >
-                {busy === "approve" ? <Spinner label="Connecting" /> : "Connect"}
+                {busy === "approve" ? (
+                  <Spinner label="Connecting" />
+                ) : (
+                  "Connect"
+                )}
               </button>
             </div>
             <button
