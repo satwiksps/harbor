@@ -4,6 +4,7 @@
 import asyncio
 import json
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
 import httpcore2
 import httpx2
@@ -13,7 +14,7 @@ from mcp.client.streamable_http import streamable_http_client
 from sqlalchemy import select
 
 from reeve.gateway import tool_alias
-from reeve.models import Audit, Lease, Upstream
+from reeve.models import Audit, Lease, Upstream, now
 from reeve.schemas import clean_store_address
 from reeve.stores import StoreError, one_at_a_time
 from tests.backend.test_backend import environment, member_client, use_client  # noqa: F401
@@ -333,6 +334,36 @@ async def test_store_settings_have_one_way_in(environment, monkeypatch):
     )
     edited = await http.patch(f"/api/stores/{server.json()['id']}", json={"name": "No"})
     assert edited.status_code == 404
+
+
+async def test_healthy_stores_are_left_alone_between_checks(environment, monkeypatch):
+    app, http = environment
+    shop = replace_store(app, monkeypatch, Shop())
+    store = await connect(http)
+
+    async def checks_after(minutes=0, **changes):
+        with app.state.db.session() as session:
+            row = session.get(Upstream, store["id"])
+            row.last_checked_at = now() - timedelta(minutes=minutes)
+            for name, value in changes.items():
+                setattr(row, name, value)
+        shop.requests.clear()
+        await app.state.gateway.refresh_all()
+        return len(shop.requests) > 0
+
+    assert not await checks_after(minutes=4)
+    assert await checks_after(minutes=6)
+    assert not await checks_after(minutes=0.2, status="Unreachable")
+    assert await checks_after(minutes=1, status="Unreachable")
+    # One that starts together with Reeve has never connected, so there is nothing to spare.
+    assert await checks_after(minutes=0.2, status="Unreachable", details=None)
+    # An upgrade that brings other tools is picked up at once.
+    assert await checks_after(minutes=1, tools=[])
+    shop.index = httpx2.Response(503, text="maintenance")
+    assert await checks_after(minutes=6)
+    failed = (await http.get("/api/servers")).json()[0]
+    assert failed["status"] == "Unreachable" and "error 503" in failed["last_error"]
+    assert len(failed["tools"]) == len(store["tools"])
 
 
 async def test_a_change_with_no_clear_result_blocks_its_repeat(environment, monkeypatch):

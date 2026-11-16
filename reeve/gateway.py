@@ -4,6 +4,7 @@ import json
 import re
 import time
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
 import httpx2
 import jsonschema
@@ -26,6 +27,8 @@ from reeve.vault import VaultError
 UNREADABLE_CREDENTIAL = (
     "The saved credential cannot be read with the current secret key. Enter it again."
 )
+# Every check makes the store start WordPress, so leave a healthy one alone for a while.
+STORE_CHECK, STORE_RETRY = timedelta(minutes=5), timedelta(seconds=30)
 
 
 def tool_alias(slug: str, original: str) -> str:
@@ -40,6 +43,17 @@ def credential_owner(upstream_id: str) -> str:
 
 def allowed(principal, upstream, original: str) -> bool:
     return principal.role == "admin" or upstream.permissions.get(original) == "read"
+
+
+def check_due(upstream) -> bool:
+    # A store without details never connected, which happens when both start together.
+    if upstream.kind == "mcp" or not upstream.last_checked_at or not upstream.details:
+        return True
+    healthy = upstream.status == "Connected"
+    # A new version of Reeve can bring new tools, which should not wait.
+    if healthy and upstream.tools != PLATFORMS[upstream.kind].tools.catalog():
+        return True
+    return now() - upstream.last_checked_at >= (STORE_CHECK if healthy else STORE_RETRY)
 
 
 def tool_error(message: str):
@@ -450,7 +464,8 @@ class Gateway:
                     current.tools, current.details = tools, details
 
     async def refresh_all(self):
-        """Check every enabled connection and read its current tools."""
+        """Check the enabled connections that are due and read their current tools."""
         with self.db.session() as session:
-            ids = list(session.scalars(select(Upstream.id).where(Upstream.enabled.is_(True))))
+            upstreams = session.scalars(select(Upstream).where(Upstream.enabled.is_(True)))
+            ids = [upstream.id for upstream in upstreams if check_due(upstream)]
         await asyncio.gather(*(self.refresh(server_id) for server_id in ids))
