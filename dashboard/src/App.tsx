@@ -20,12 +20,13 @@ import {
 import { Approvals } from "./Approvals";
 import { Assistant } from "./Assistant";
 import { Connect, ConnectProblem } from "./Connect";
+import { ClientsPage } from "./Clients";
 import { Overview } from "./Overview";
 import { RulesPage } from "./Rules";
 import { SettingsPage } from "./Settings";
 import { currentPage, pageTitle, Shell } from "./Shell";
 import type { Page } from "./Shell";
-import { Team } from "./Team";
+import { PeoplePage } from "./People";
 import { StoresPage } from "./Stores";
 import { ActivityPage } from "./Activity";
 
@@ -327,10 +328,10 @@ function Workspace({
           />
         )}
         {page === "clients" && (
-          <Team user={user} health={health.data} notify={notify} />
+          <ClientsPage user={user} health={health.data} notify={notify} />
         )}
         {page === "people" && (
-          <Team user={user} health={health.data} notify={notify} />
+          <PeoplePage user={user} health={health.data} notify={notify} />
         )}
         {page === "settings" && (
           <SettingsPage user={user} health={health.data} notify={notify} />
