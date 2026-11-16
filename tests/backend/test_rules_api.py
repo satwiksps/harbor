@@ -54,6 +54,7 @@ async def test_members_can_read_the_rules_but_not_change_them(environment):
         assert (await member.post("/api/rules", json=body)).status_code == 403
         assert (await member.put("/api/rules/default", json={"effect": "allow"})).status_code == 403
         assert (await member.post("/api/rules/try", json={"rule": body})).status_code == 403
+        assert (await member.get("/api/alerts")).status_code == 403
 
 
 def past(app, server_id, *calls):
@@ -144,3 +145,49 @@ def test_days_start_at_midnight_in_the_store():
     details = StoreDetails("Tea", "INR", 2, "Asia/Kolkata").save()
     assert zone_of(SimpleNamespace(details=details)) == kolkata
     assert zone_of(Upstream(details=None)) is UTC and zone_of(None) is UTC
+
+
+async def test_alert_channels_never_show_their_address_again(environment, monkeypatch):
+    app, http = environment
+    address = "https://hooks.example.com/services/T1/secret-path"
+    body = {"kind": "webhook", "name": "Ops", "url": address}
+    created = (await http.post("/api/alerts", json=body)).json()
+    assert created["secret"].startswith("reeve_wh_")
+    assert created["channel"]["target"] == "hooks.example.com"
+    listed = await http.get("/api/alerts")
+    assert "secret-path" not in listed.text and created["secret"] not in listed.text
+    slack = await http.post("/api/alerts", json={**body, "kind": "slack"})
+    teams = await http.post("/api/alerts", json={**body, "url": address + "?sig=another-secret"})
+    assert teams.status_code == 201 and "another-secret" not in teams.text
+    assert slack.json()["secret"] is None
+    channel_id = created["channel"]["id"]
+    paused = await http.patch(f"/api/alerts/{channel_id}", json={"enabled": False})
+    assert paused.json()["enabled"] is False
+    assert (await http.delete(f"/api/alerts/{channel_id}")).status_code == 200
+    assert len((await http.get("/api/alerts")).json()["channels"]) == 2
+
+
+async def test_alerts_need_a_usable_address(environment):
+    app, http = environment
+    for body, message in (
+        ({"kind": "webhook", "url": "http://169.254.169.254/latest"}, "public HTTPS"),
+        ({"kind": "slack"}, "Enter the address"),
+    ):
+        response = await http.post("/api/alerts", json={"name": "Ops", **body})
+        assert response.status_code == 422 and message in response.json()["detail"], body
+
+
+async def test_a_test_message_reports_what_went_wrong(environment, monkeypatch):
+    from reeve.alerts import AlertError
+
+    app, http = environment
+    body = {"kind": "slack", "name": "Ops", "url": "https://hooks.example.com/x"}
+    channel_id = (await http.post("/api/alerts", json=body)).json()["channel"]["id"]
+
+    async def send(channel, item):
+        raise AlertError("The address answered with error 404")
+
+    monkeypatch.setattr(app.state.alerts, "send", send)
+    response = await http.post(f"/api/alerts/{channel_id}/test")
+    assert response.status_code == 422
+    assert response.json()["detail"] == "The address answered with error 404."

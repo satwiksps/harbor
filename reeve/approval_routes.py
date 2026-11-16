@@ -1,16 +1,20 @@
-"""API routes for approvals and rules."""
+"""API routes for approvals, rules and alerts."""
 
+import json
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import Field
+from pydantic import Field, field_validator, model_validator
 from sqlalchemy import func, select
 
+from reeve.alerts import AlertError, channel_owner
 from reeve.approvals import current_status, seen_version
-from reeve.models import Approval, SavedRule, Setting, now
+from reeve.models import AlertChannel, Approval, SavedRule, Setting, now, uid
+from reeve.network import validate_url
 from reeve.policy import DEFAULT, Policy, default_effect
 from reeve.rules import Effect, Rule
-from reeve.schemas import Model
+from reeve.schemas import Model, clean_name
+from reeve.security import random_token
 
 
 def iso(value):
@@ -78,7 +82,39 @@ class TryBody(Model):
     days: int = Field(default=30, ge=1, le=90)
 
 
-def approval_routes(db, gateway, current, admin) -> APIRouter:
+class ChannelBody(Model):
+    kind: Literal["slack", "webhook"]
+    name: str = Field(min_length=1, max_length=100)
+    url: str | None = Field(default=None, max_length=2048)
+    normalize_name = field_validator("name")(clean_name)
+
+    @model_validator(mode="after")
+    def check_target(self):
+        self.url = (self.url or "").strip()
+        if not self.url:
+            raise ValueError("Enter the address to send to")
+        return self
+
+
+class ChannelUpdate(Model):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    enabled: bool | None = None
+    normalize_name = field_validator("name")(clean_name)
+
+
+def public_channel(channel: AlertChannel, hint: str) -> dict:
+    return {
+        "id": channel.id,
+        "kind": channel.kind,
+        "name": channel.name,
+        "target": hint,
+        "enabled": channel.enabled,
+        "last_sent_at": iso(channel.last_sent_at),
+        "last_error": channel.last_error,
+    }
+
+
+def approval_routes(db, settings, vault, gateway, alerts, current, admin) -> APIRouter:
     router = APIRouter(prefix="/api")
     approvals = gateway.approvals
 
@@ -166,5 +202,68 @@ def approval_routes(db, gateway, current, admin) -> APIRouter:
     @router.post("/rules/try")
     def try_rule(body: TryBody, principal=Depends(admin)):
         return Policy(db).try_out(body.rule, body.replaces, body.days)
+
+    def hint(channel: AlertChannel) -> str:
+        """Enough to recognize a channel. A webhook's path is as good as a password."""
+        target = json.loads(vault.open(channel.target, channel_owner(channel.id)))
+        return target["url"].split("/")[2]
+
+    @router.get("/alerts")
+    def list_channels(principal=Depends(admin)):
+        with db.session() as session:
+            rows = session.scalars(select(AlertChannel).order_by(AlertChannel.created_at))
+            return {
+                "channels": [public_channel(row, hint(row)) for row in rows],
+            }
+
+    @router.post("/alerts", status_code=201)
+    def add_channel(body: ChannelBody, principal=Depends(admin)):
+        secret = None
+        try:
+            # Some services put their key behind a question mark, which is fine here.
+            validate_url(body.url.split("?")[0], settings.internal_hosts)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        target = {"url": body.url}
+        if body.kind == "webhook":
+            secret = target["secret"] = "reeve_wh_" + random_token()
+        channel_id = uid()
+        with db.session() as session:
+            channel = AlertChannel(
+                id=channel_id,
+                kind=body.kind,
+                name=body.name,
+                target=vault.seal(json.dumps(target), channel_owner(channel_id)),
+            )
+            session.add(channel)
+            session.flush()
+            # Shown once. The receiver needs it to check signatures.
+            return {"channel": public_channel(channel, hint(channel)), "secret": secret}
+
+    @router.patch("/alerts/{channel_id}")
+    def change_channel(channel_id: str, body: ChannelUpdate, principal=Depends(admin)):
+        with db.session() as session:
+            channel = require(session, AlertChannel, channel_id)
+            if body.name:
+                channel.name = body.name
+            if body.enabled is not None:
+                channel.enabled = body.enabled
+            return public_channel(channel, hint(channel))
+
+    @router.delete("/alerts/{channel_id}")
+    def remove_channel(channel_id: str, principal=Depends(admin)):
+        with db.session() as session:
+            session.delete(require(session, AlertChannel, channel_id))
+        return {"status": "removed"}
+
+    @router.post("/alerts/{channel_id}/test")
+    async def test_channel(channel_id: str, principal=Depends(admin)):
+        with db.session() as session:
+            channel = require(session, AlertChannel, channel_id)
+        try:
+            await alerts.test(channel)
+        except AlertError as exc:
+            raise HTTPException(422, f"{exc}.") from None
+        return {"status": "sent"}
 
     return router
