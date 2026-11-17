@@ -13,7 +13,7 @@ services:
     pull_policy: never
     restart: unless-stopped
     # Running calls get to finish before a copy is replaced.
-    stop_grace_period: 30s
+    stop_grace_period: 40s
     depends_on:
       postgres: {condition: service_healthy}
     ports:

@@ -54,7 +54,8 @@ class Settings(BaseSettings):
     )
     gemini_request_timeout_seconds: float = Field(default=45, ge=5, le=90)
     chat_timeout_seconds: float = Field(default=120, ge=30, le=180)
-    tool_timeout_seconds: float = 15
+    # Stores on shared hosting can take several seconds for each request.
+    tool_timeout_seconds: float = Field(default=30, ge=1, le=120)
     discovery_timeout_seconds: float = 8
     health_interval_seconds: float = 15
     session_hours: int = 12
