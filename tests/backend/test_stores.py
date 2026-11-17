@@ -399,6 +399,46 @@ async def test_unattended_setup_can_include_a_store(tmp_path, monkeypatch):
             assert KEYS["secret"] not in row.credential
 
 
+async def test_chat_reviews_changes_but_not_reads(environment, provider_wire, monkeypatch):
+    from tests.backend.test_catalog import connect_chat_to_gateway
+
+    app, http = environment
+    shop = replace_store(
+        app,
+        monkeypatch,
+        Shop(
+            {
+                "GET orders/42": order(),
+                "GET payment_gateways/stripe": {"method_supports": ["refunds"]},
+                "POST orders/42/refunds": {"id": 90},
+            }
+        ),
+    )
+    await connect(http)
+    connect_chat_to_gateway(app, monkeypatch)
+    refund = {"order_id": 42, "amount": "100", "already_refunded": "0.00", "send_money": True}
+    provider_wire(
+        [
+            answer(
+                [{"functionCall": {"name": tool("get_order_customer"), "args": {"order_id": 42}}}]
+            ),
+            answer([{"functionCall": {"name": tool("refund_order"), "args": refund}}]),
+        ]
+    )
+    response = await ask(http)
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert [call["is_error"] for call in data["tool_calls"]] == [False]
+    assert data["confirmation"]["arguments"] == refund and shop.changes == []
+    decided = await http.post(
+        "/api/chat/confirm", json={"id": data["confirmation"]["id"], "approve": True}
+    )
+    assert decided.json()["message"] == (
+        "Refunded 100.00 INR on order 1042 and returned the money."
+    )
+    assert len(shop.changes) == 1
+
+
 async def test_a_change_with_no_clear_result_blocks_its_repeat(environment, monkeypatch):
     app, http = environment
 

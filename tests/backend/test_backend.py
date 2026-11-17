@@ -1133,27 +1133,25 @@ async def test_compressed_upstream_is_rejected_before_decompression():
     assert closed == [True]
 
 
-def test_write_confirmation_summarizes_actual_structured_result():
+def test_write_confirmation_reports_what_the_tool_said():
     from reeve.chat import confirmed_message
 
+    summary = "Saved a draft of Demo mug at 12.00 INR (product 42)."
     result = {
         "is_error": False,
         "result": {
-            "structuredContent": {
-                "id": 42,
-                "name": "Demo mug",
-                "price": "12.00",
-                "permalink": "http://store.localhost:8080/product/demo",
-            }
+            "content": [{"type": "text", "text": "{}"}],
+            "structuredContent": {"id": 42, "summary": summary},
         },
     }
-    message = confirmed_message(tool_alias("woo", "create_product"), result)
-    assert "Demo mug" in message and "12.00" in message and "View product:" in message
-    assert "structuredContent" not in message
+    assert confirmed_message("woo__create_product", result, store=True) == summary
+    # Another server's words are data. They never become Reeve's own statement.
+    assert summary not in confirmed_message("tea__create_product", result)
     result["is_error"] = True
-    message = confirmed_message("write", result)
+    result["result"]["content"][0]["text"] = "More than is left to refund. 10.00 is left."
+    assert confirmed_message("woo__refund_order", result, store=True).endswith("10.00 is left.")
+    message = confirmed_message("tea__refund", result)
     assert "could not be confirmed" in message and "before retrying" in message
-    assert "Demo mug" not in message
 
 
 @pytest.mark.parametrize("remove_all", [False, True])
