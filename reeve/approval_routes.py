@@ -13,7 +13,7 @@ from reeve.models import AlertChannel, Approval, SavedRule, Setting, now, uid
 from reeve.network import validate_url
 from reeve.policy import DEFAULT, Policy, default_effect
 from reeve.rules import Effect, Rule
-from reeve.schemas import Model, clean_name
+from reeve.schemas import Model, clean_email, clean_name
 from reeve.security import random_token
 
 
@@ -83,16 +83,20 @@ class TryBody(Model):
 
 
 class ChannelBody(Model):
-    kind: Literal["slack", "webhook"]
+    kind: Literal["slack", "webhook", "email"]
     name: str = Field(min_length=1, max_length=100)
     url: str | None = Field(default=None, max_length=2048)
+    email: str | None = None
     normalize_name = field_validator("name")(clean_name)
 
     @model_validator(mode="after")
     def check_target(self):
-        self.url = (self.url or "").strip()
-        if not self.url:
-            raise ValueError("Enter the address to send to")
+        if self.kind == "email":
+            self.email, self.url = clean_email(self.email or ""), None
+        else:
+            self.url, self.email = (self.url or "").strip(), None
+            if not self.url:
+                raise ValueError("Enter the address to send to")
         return self
 
 
@@ -206,27 +210,33 @@ def approval_routes(db, settings, vault, gateway, alerts, current, admin) -> API
     def hint(channel: AlertChannel) -> str:
         """Enough to recognize a channel. A webhook's path is as good as a password."""
         target = json.loads(vault.open(channel.target, channel_owner(channel.id)))
-        return target["url"].split("/")[2]
+        return target.get("to") or target["url"].split("/")[2]
 
     @router.get("/alerts")
     def list_channels(principal=Depends(admin)):
         with db.session() as session:
             rows = session.scalars(select(AlertChannel).order_by(AlertChannel.created_at))
             return {
+                "email_ready": bool(settings.smtp_url and settings.email_from),
                 "channels": [public_channel(row, hint(row)) for row in rows],
             }
 
     @router.post("/alerts", status_code=201)
     def add_channel(body: ChannelBody, principal=Depends(admin)):
         secret = None
-        try:
-            # Some services put their key behind a question mark, which is fine here.
-            validate_url(body.url.split("?")[0], settings.internal_hosts)
-        except ValueError as exc:
-            raise HTTPException(422, str(exc)) from None
-        target = {"url": body.url}
-        if body.kind == "webhook":
-            secret = target["secret"] = "reeve_wh_" + random_token()
+        if body.kind == "email":
+            if not (settings.smtp_url and settings.email_from):
+                raise HTTPException(422, "Set REEVE_SMTP_URL and REEVE_EMAIL_FROM to send email")
+            target = {"to": body.email}
+        else:
+            try:
+                # Some services put their key behind a question mark, which is fine here.
+                validate_url(body.url.split("?")[0], settings.internal_hosts)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from None
+            target = {"url": body.url}
+            if body.kind == "webhook":
+                secret = target["secret"] = "reeve_wh_" + random_token()
         channel_id = uid()
         with db.session() as session:
             channel = AlertChannel(

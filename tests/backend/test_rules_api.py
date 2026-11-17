@@ -172,6 +172,8 @@ async def test_alerts_need_a_usable_address(environment):
     for body, message in (
         ({"kind": "webhook", "url": "http://169.254.169.254/latest"}, "public HTTPS"),
         ({"kind": "slack"}, "Enter the address"),
+        ({"kind": "email", "email": "nobody"}, "valid email"),
+        ({"kind": "email", "email": "ops@example.com"}, "REEVE_SMTP_URL"),
     ):
         response = await http.post("/api/alerts", json={"name": "Ops", **body})
         assert response.status_code == 422 and message in response.json()["detail"], body

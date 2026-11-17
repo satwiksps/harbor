@@ -9,8 +9,11 @@ import hashlib
 import hmac
 import json
 import logging
+import smtplib
 import time
 from datetime import timedelta
+from email.message import EmailMessage
+from urllib.parse import unquote, urlsplit
 
 import httpcore2
 import httpx2
@@ -174,7 +177,9 @@ class Alerts:
         target = json.loads(self.vault.open(channel.target, channel_owner(channel.id)))
         try:
             async with asyncio.timeout(SECONDS_TO_SEND):
-                if channel.kind == "slack":
+                if channel.kind == "email":
+                    await run_in_threadpool(self._email, target["to"], item)
+                elif channel.kind == "slack":
                     await self._post(target["url"], json.dumps(slack_message(item)).encode(), {})
                 else:
                     moment = int(time.time())
@@ -199,3 +204,32 @@ class Alerts:
         if not 200 <= response.status_code < 300:
             raise AlertError(f"The address answered with error {response.status_code}")
 
+    def _email(self, to: str, item: dict):
+        server = urlsplit(self.settings.smtp_url)
+        if not server.hostname:
+            raise AlertError("Email needs REEVE_SMTP_URL")
+        message = EmailMessage()
+        message["Subject"] = " ".join(f"Approval needed: {item['title']}".split())[:200]
+        message["From"], message["To"] = self.settings.email_from, to
+        message.set_content(
+            f"{item['title']}\n\n"
+            f"{item['requested_by']} asked for this through {item['client']} on "
+            f"{item['connection']}.\n\nReview it: {item['url']}\n"
+        )
+        secure = server.scheme == "smtps"
+        connect = smtplib.SMTP_SSL if secure else smtplib.SMTP
+        try:
+            with connect(
+                server.hostname, server.port or (465 if secure else 587), timeout=10
+            ) as smtp:
+                smtp.ehlo()
+                if not secure and smtp.has_extn("starttls"):
+                    smtp.starttls()
+                    secure = True
+                if server.username:
+                    if not secure:
+                        raise AlertError("The mail server offers no encryption for the password")
+                    smtp.login(unquote(server.username), unquote(server.password or ""))
+                smtp.send_message(message)
+        except (OSError, smtplib.SMTPException):
+            raise AlertError("The mail server did not accept the message") from None

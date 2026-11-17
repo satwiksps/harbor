@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import smtplib
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from types import SimpleNamespace
@@ -21,6 +22,8 @@ from reeve.vault import Vault
 VAULT = Vault("synthetic-secret-key-for-alert-tests-only")
 SETTINGS = SimpleNamespace(
     public_url="https://reeve.example.com",
+    smtp_url="smtp://reeve%40example.com:p%2Fw@mail.example.com:587",
+    email_from="reeve@example.com",
 )
 
 
@@ -190,6 +193,59 @@ def test_slack_text_cannot_mention_everyone():
     message = json.dumps(slack_message(item))
     assert "<!channel>" not in message and "&lt;!channel&gt; &amp; more" in message
     assert "<https://bad" not in message
+
+
+class FakeSmtp:
+    offers_tls = True
+    sent = []
+
+    def __init__(self, host, port, timeout):
+        self.log = [(host, port)]
+        FakeSmtp.sent.append(self)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def ehlo(self):
+        pass
+
+    def has_extn(self, name):
+        return name == "starttls" and self.offers_tls
+
+    def starttls(self):
+        self.log.append("tls")
+
+    def login(self, user, password):
+        self.log.append((user, password))
+
+    def send_message(self, message):
+        self.message = message
+
+
+async def test_email_uses_encryption_and_one_line_subjects(db, monkeypatch):
+    monkeypatch.setattr(smtplib, "SMTP", FakeSmtp)
+    FakeSmtp.sent.clear()
+    alerts = Alerts(db, SETTINGS, VAULT, Receiver().client)
+    add_channel(db, kind="email", to="ops@example.com")
+    ask(db, alerts, title="Publish Tea\nBcc: everyone@example.com")
+    await alerts.send_due()
+    (mail,) = FakeSmtp.sent
+    assert mail.log == [("mail.example.com", 587), "tls", ("reeve@example.com", "p/w")]
+    assert mail.message["To"] == "ops@example.com" and mail.message["Bcc"] is None
+    assert mail.message["Subject"] == "Approval needed: Publish Tea Bcc: everyone@example.com"
+    assert "https://reeve.example.com/#approvals/request" in mail.message.get_content()
+
+
+async def test_a_mail_password_is_never_sent_in_the_clear(db, monkeypatch):
+    monkeypatch.setattr(smtplib, "SMTP", FakeSmtp)
+    monkeypatch.setattr(FakeSmtp, "offers_tls", False)
+    alerts = Alerts(db, SETTINGS, VAULT, Receiver().client)
+    add_channel(db, kind="email", to="ops@example.com")
+    with pytest.raises(AlertError, match="no encryption"):
+        await alerts.test(channel(db))
 
 
 async def test_a_silent_address_does_not_block_the_queue(db, monkeypatch):
