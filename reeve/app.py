@@ -334,18 +334,29 @@ def create_app(settings: Settings | None = None):
                         if session.scalar(select(Upstream).where(Upstream.slug == server["slug"])):
                             continue
                         validate_url(server["url"], settings.internal_hosts)
-                        server_id, credential = uid(), server.get("credential")
+                        server_id, kind = uid(), server.get("kind", "mcp")
+                        if kind == "mcp":
+                            credential = server.get("credential")
+                            auth_type = "bearer" if credential else "none"
+                            readable = server.get("read_tools", [])
+                        else:
+                            credential = store_credential(
+                                server["consumer_key"], server["consumer_secret"]
+                            )
+                            auth_type = "api_key"
+                            readable = PLATFORMS[kind].tools.team_reads()
                         session.add(
                             Upstream(
                                 id=server_id,
                                 name=server["name"],
                                 slug=server["slug"],
+                                kind=kind,
                                 url=server["url"],
-                                auth_type="bearer" if credential else "none",
+                                auth_type=auth_type,
                                 credential=vault.seal(credential, credential_owner(server_id))
                                 if credential
                                 else None,
-                                permissions={name: "read" for name in server.get("read_tools", [])},
+                                permissions={name: "read" for name in readable},
                             )
                         )
                 session.add(BootstrapState(name="defaults"))

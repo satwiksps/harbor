@@ -3,6 +3,7 @@
 
 import asyncio
 import json
+import secrets
 from contextlib import asynccontextmanager
 from datetime import timedelta
 
@@ -13,10 +14,12 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from sqlalchemy import select
 
+from reeve.app import create_app
+from reeve.config import Settings
 from reeve.gateway import tool_alias
 from reeve.models import Audit, Lease, Upstream, now
 from reeve.schemas import clean_store_address
-from reeve.stores import StoreError, one_at_a_time
+from reeve.stores import PLATFORMS, StoreError, one_at_a_time
 from tests.backend.test_backend import environment, member_client, use_client  # noqa: F401
 from tests.backend.test_chat_resilience import answer, ask, provider_wire  # noqa: F401
 from tests.stores.shop import INDEX, KEYS, Shop, basic, order, product, refusal
@@ -364,6 +367,36 @@ async def test_healthy_stores_are_left_alone_between_checks(environment, monkeyp
     failed = (await http.get("/api/servers")).json()[0]
     assert failed["status"] == "Unreachable" and "error 503" in failed["last_error"]
     assert len(failed["tools"]) == len(store["tools"])
+
+
+async def test_unattended_setup_can_include_a_store(tmp_path, monkeypatch):
+    settings = Settings(
+        database_url=f"sqlite:///{tmp_path / 'reeve.db'}",
+        testing=True,
+        secret_key=secrets.token_urlsafe(48),
+        allowed_internal_hosts="store",
+        initial_connections=json.dumps(
+            [
+                {
+                    "kind": "woocommerce",
+                    "name": "Sample",
+                    "slug": "woo",
+                    "url": "http://store:8080",
+                    "consumer_key": KEYS["key"],
+                    "consumer_secret": KEYS["secret"],
+                }
+            ]
+        ),
+    )
+    app = create_app(settings)
+    async with app.router.lifespan_context(app):
+        replace_store(app, monkeypatch, Shop())
+        await app.state.gateway.refresh_all()
+        with app.state.db.session() as session:
+            row = session.scalar(select(Upstream))
+            assert row.status == "Connected", row.last_error
+            assert set(row.permissions) == set(PLATFORMS["woocommerce"].tools.team_reads())
+            assert KEYS["secret"] not in row.credential
 
 
 async def test_a_change_with_no_clear_result_blocks_its_repeat(environment, monkeypatch):
