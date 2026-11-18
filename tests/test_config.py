@@ -86,3 +86,16 @@ def test_changing_the_secret_key_renews_readable_credentials(caplog):
     assert Vault(NEW).open(kept, credential_owner("kept")) == "token"
     assert not Vault(NEW).is_current(lost)
     assert "secret of lost" in caplog.text and "token" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("values", "offered"),
+    [
+        ({"public_url": "https://reeve.example.com"}, True),
+        ({"public_url": "http://localhost:8080"}, True),
+        ({"public_url": "http://192.168.1.5:8080"}, False),
+        ({"public_url": "https://reeve.example.com", "app_sign_in": False}, False),
+    ],
+)
+def test_signing_in_needs_a_safe_connection(values, offered):
+    assert Settings(**values).offers_app_sign_in is offered
