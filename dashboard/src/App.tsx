@@ -20,15 +20,28 @@ import {
   healthy,
   setCsrf,
 } from "./api";
-import type { AuthResponse, Health, Server, User } from "./api";
+import type {
+  Approval,
+  AuthResponse,
+  Health,
+  Page as PageOf,
+  Server,
+  User,
+} from "./api";
 import { Badge, ErrorBox, Logo, Spinner, Toast, useResource } from "./ui";
 import { authResponse, InviteAcceptance, Login, Setup } from "./Auth";
+import { Approvals } from "./Approvals";
 import { Chat } from "./Chat";
 import { Connections } from "./Connections";
 import { Team } from "./Team";
 import { AuditPage } from "./Audit";
 
-type Page = "chat" | "connections" | "team" | "audit";
+type Page =
+  | "chat"
+  | "approvals"
+  | "connections"
+  | "team"
+  | "audit";
 const sessionChangeKey = "reeve:session-change";
 function announceSessionChange() {
   try {
@@ -39,12 +52,14 @@ function announceSessionChange() {
 }
 const nav = [
   { id: "chat", title: "Chat", icon: MessageSquare },
+  { id: "approvals", title: "Approvals", icon: ShieldCheck },
   { id: "connections", title: "Connections", icon: Network },
   { id: "team", title: "Team & keys", icon: Users },
   { id: "audit", title: "Activity", icon: Activity },
 ] as const;
 function currentPage(): Page {
-  const hash = location.hash.slice(1);
+  // Alerts link to one request, as in #approvals/its-id.
+  const hash = location.hash.slice(1).split("/")[0];
   return nav.some((n) => n.id === hash) ? (hash as Page) : "chat";
 }
 export function App() {
@@ -247,6 +262,7 @@ function Workspace({
 }) {
   const health = useResource<Health>("/health");
   const servers = useResource<Server[]>("/servers");
+  const approvals = useResource<PageOf<Approval>>("/approvals?limit=1");
   const sidebar = useRef<HTMLElement>(null);
   const navigationTrigger = useRef<HTMLButtonElement>(null);
   const signingOut = useRef(false);
@@ -298,8 +314,16 @@ function Workspace({
         void servers.refresh();
       }
     }, 30000);
-    return () => clearInterval(timer);
-  }, [health.refresh, servers.refresh]);
+    const soon = setInterval(() => {
+      if (document.visibilityState === "visible") void approvals.refresh();
+    }, 10000);
+    return () => {
+      clearInterval(timer);
+      clearInterval(soon);
+    };
+  }, [health.refresh, servers.refresh, approvals.refresh]);
+  // Moving to another page is a good moment for a current number.
+  useEffect(() => void approvals.refresh(), [page, approvals.refresh]);
   const active = servers.data?.filter(healthy).length ?? 0;
   const enabled = servers.data?.filter((s) => s.enabled).length ?? 0;
   return (
@@ -345,6 +369,12 @@ function Workspace({
               {item.id === "team" && user.role !== "admin"
                 ? "My API keys"
                 : item.title}
+              {item.id === "approvals" && !!approvals.data?.total && (
+                <span className="nav-count is-urgent">
+                  {approvals.data.total}
+                  <span className="sr-only"> waiting</span>
+                </span>
+              )}
               {item.id === "connections" && servers.data && (
                 <span className="nav-count">{servers.data.length}</span>
               )}
@@ -385,7 +415,7 @@ function Workspace({
           </div>
           <div className="sidebar-note">
             <ShieldCheck size={16} />
-            <span>Actions follow your team permissions.</span>
+            <span>Changes follow your team's rules.</span>
           </div>
           <div className="user-profile">
             <span className="avatar">
@@ -497,6 +527,14 @@ function Workspace({
               refreshServers={servers.refresh}
             />
           </div>
+          {page === "approvals" && (
+            <Approvals
+              user={user}
+              highlighted={location.hash.split("/")[1]}
+              notify={notify}
+              onDecided={approvals.refresh}
+            />
+          )}
           {page === "connections" && (
             <Connections
               user={user}
