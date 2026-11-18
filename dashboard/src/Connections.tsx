@@ -11,10 +11,10 @@ import {
   ShieldCheck,
   ShoppingBag,
   Trash2,
-  Truck,
 } from "lucide-react";
-import { api, date, errorMessage, healthy } from "./api";
+import { api, date, errorMessage, healthy, isStore } from "./api";
 import type { Server, User } from "./api";
+import { StoreEditor } from "./Stores";
 import {
   Badge,
   ConfirmModal,
@@ -40,12 +40,19 @@ export function Connections({
   refresh: () => Promise<void>;
   notify: (message: string) => void;
 }) {
-  const [editing, setEditing] = useState<Server | "new">();
+  const [editing, setEditing] = useState<Server | "store" | "server">();
   const [deleting, setDeleting] = useState<Server>();
   const [pending, setPending] = useState<Set<string>>(new Set());
   const pendingActions = useRef(new Set<string>());
   const [actionError, setActionError] = useState("");
   const admin = user.role === "admin";
+  const editedServer =
+    typeof editing === "object"
+      ? (servers?.find((server) => server.id === editing.id) ?? editing)
+      : undefined;
+  const editsStore = editedServer
+    ? isStore(editedServer)
+    : editing === "store";
   function beginAction(id: string) {
     if (!admin || pendingActions.current.has(id)) return false;
     pendingActions.current.add(id);
@@ -86,22 +93,30 @@ export function Connections({
   return (
     <>
       <PageHeading
-        eyebrow="CONNECTED MCP SERVERS"
+        eyebrow="STORES AND MCP SERVERS"
         title="Connections"
         description={
           admin
-            ? "Connect your tools and choose who can use them."
+            ? "Connect your stores and tools, and choose who can use them."
             : "Review your team's connections and the tools you can access."
         }
         action={
           admin ? (
-            <button
-              className="button primary"
-              onClick={() => setEditing("new")}
-            >
-              <Plus size={16} />
-              Add connection
-            </button>
+            <div className="heading-actions">
+              <button
+                className="button secondary"
+                onClick={() => setEditing("server")}
+              >
+                Add MCP server
+              </button>
+              <button
+                className="button primary"
+                onClick={() => setEditing("store")}
+              >
+                <Plus size={16} />
+                Connect a store
+              </button>
+            </div>
           ) : (
             <Badge tone="neutral">Read-only access</Badge>
           )
@@ -138,16 +153,16 @@ export function Connections({
           <Empty icon={<Network size={30} />} title="No connections yet.">
             <p>
               {admin
-                ? "Connect an MCP server to make its tools available through the gateway."
-                : "Ask an administrator to connect a server so your team can start using its tools."}
+                ? "Connect your WooCommerce store, and your AI clients can look things up in it within a minute or two."
+                : "Ask an administrator to connect a store so your team can start using its tools."}
             </p>
             {admin && (
               <button
                 className="button primary"
-                onClick={() => setEditing("new")}
+                onClick={() => setEditing("store")}
               >
                 <Plus size={16} />
-                Add connection
+                Connect a store
               </button>
             )}
           </Empty>
@@ -159,10 +174,8 @@ export function Connections({
               <div className="server-card-header">
                 <div className="server-identity">
                   <div className="server-icon">
-                    {server.slug.includes("woo") ? (
+                    {isStore(server) ? (
                       <ShoppingBag size={22} />
-                    ) : server.slug.includes("shipping") ? (
-                      <Truck size={22} />
                     ) : (
                       <FileText size={22} />
                     )}
@@ -224,7 +237,15 @@ export function Connections({
                 <span>
                   <code>{server.slug}</code>
                   <span className="meta-separator" />
-                  Streamable HTTP
+                  {isStore(server)
+                    ? [
+                        "WooCommerce",
+                        server.store?.currency,
+                        server.store?.timezone,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : "MCP server"}
                 </span>
                 <span>
                   {server.last_checked_at
@@ -291,17 +312,25 @@ export function Connections({
         <ShieldCheck size={17} />
         <p>
           {admin
-            ? "New tools start with administrator-only access. Review each tool before granting member access."
-            : "Read access tools are available to members. Ask an administrator if you need a different tool or connection."}
+            ? "Tools start with administrator-only access. Review each one before the team can use it."
+            : "Ask an administrator if you need a different tool or connection."}
         </p>
       </div>
-      {editing && (
+      {editing && editsStore && (
+        <StoreEditor
+          store={editedServer}
+          onClose={() => setEditing(undefined)}
+          onFailed={refresh}
+          onSaved={async (store) => {
+            setEditing(undefined);
+            await refresh();
+            notify(`${store.name} ${editedServer ? "saved" : "connected"}.`);
+          }}
+        />
+      )}
+      {editing && !editsStore && (
         <ServerEditor
-          server={
-            editing === "new"
-              ? undefined
-              : servers?.find((server) => server.id === editing.id) ?? editing
-          }
+          server={editedServer}
           onClose={() => setEditing(undefined)}
           onFailed={refresh}
           onSaved={async () => {

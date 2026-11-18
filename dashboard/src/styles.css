@@ -732,6 +732,11 @@ code {
 .section-overview > .text-button {
   margin-left: auto;
 }
+.heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
 .server-list {
   display: grid;
   gap: 18px;
@@ -1560,6 +1565,28 @@ select {
   align-items: center;
   font-size: 12px;
   font-weight: 400;
+}
+.form-help {
+  margin: 18px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #f5f7f3;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.form-help p {
+  margin: 3px 0 0;
+  color: var(--muted);
+}
+.form-help a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  margin-top: 6px;
+  color: var(--teal);
+  font-weight: 550;
 }
 .checkbox-label input {
   width: 15px;

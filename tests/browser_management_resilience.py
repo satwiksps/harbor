@@ -507,7 +507,7 @@ async def main():
             ).to_be_visible()
             await expect(page.locator(".server-url")).to_have_text(SERVER["url"])
             await expect(
-                page.get_by_role("button", name="Add connection", exact=True)
+                page.get_by_role("button", name="Connect a store", exact=True)
             ).to_have_count(0)
             await expect(page.get_by_role("switch")).to_have_count(0)
             await assert_mobile_layout(page, "member-connections")
