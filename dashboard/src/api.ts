@@ -146,6 +146,38 @@ export interface Approval {
   second_person: boolean;
   can_approve: boolean;
 }
+export interface Rule {
+  id: string;
+  name: string;
+  effect: "allow" | "ask" | "block";
+  enabled: boolean;
+  connections: string[];
+  tools: string[];
+  people: {
+    who: "everyone" | "members" | "administrators" | "only" | "except";
+    ids: string[];
+  };
+  amount: string | null;
+  daily_amount: string | null;
+  currency: string | null;
+  percent: string | null;
+  daily_calls: number | null;
+  second_person: boolean;
+}
+export interface RuleTrial {
+  checked: number;
+  matched: number;
+  complete: boolean;
+  examples: {
+    timestamp: string;
+    user_name: string;
+    tool: string;
+    amount: string | null;
+    currency: string | null;
+    percent: string | null;
+    effect: Rule["effect"];
+  }[];
+}
 export interface ChatResponse {
   message: string;
   tool_calls: ToolCall[];

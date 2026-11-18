@@ -7,6 +7,7 @@ import {
   Menu,
   MessageSquare,
   Network,
+  Scale,
   ShieldCheck,
   Store,
   Users,
@@ -33,6 +34,7 @@ import { authResponse, InviteAcceptance, Login, Setup } from "./Auth";
 import { Approvals } from "./Approvals";
 import { Chat } from "./Chat";
 import { Connections } from "./Connections";
+import { Rules } from "./Rules";
 import { Team } from "./Team";
 import { AuditPage } from "./Audit";
 
@@ -40,6 +42,7 @@ type Page =
   | "chat"
   | "approvals"
   | "connections"
+  | "rules"
   | "team"
   | "audit";
 const sessionChangeKey = "reeve:session-change";
@@ -54,6 +57,7 @@ const nav = [
   { id: "chat", title: "Chat", icon: MessageSquare },
   { id: "approvals", title: "Approvals", icon: ShieldCheck },
   { id: "connections", title: "Connections", icon: Network },
+  { id: "rules", title: "Rules", icon: Scale },
   { id: "team", title: "Team & keys", icon: Users },
   { id: "audit", title: "Activity", icon: Activity },
 ] as const;
@@ -534,6 +538,9 @@ function Workspace({
               notify={notify}
               onDecided={approvals.refresh}
             />
+          )}
+          {page === "rules" && (
+            <Rules user={user} servers={servers.data ?? []} notify={notify} />
           )}
           {page === "connections" && (
             <Connections

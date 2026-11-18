@@ -897,6 +897,131 @@ code {
   padding: 4px 25px 22px;
   font-size: 14px;
 }
+.rule-default {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 24px;
+}
+.rule-default label {
+  flex: 1 1 260px;
+  margin: 0;
+}
+.rule-default select {
+  width: auto;
+  min-width: 190px;
+  min-height: 44px;
+}
+.rule-list {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 28px;
+}
+.rule-list li {
+  display: grid;
+  grid-template-columns: 96px 1fr auto;
+  align-items: center;
+  gap: 18px;
+  padding: 18px 22px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.rule-list li.is-paused {
+  background: #f5f7f3;
+}
+.rule-list li > div {
+  min-width: 0;
+}
+.rule-list li > .badge {
+  justify-self: start;
+}
+.rule-list h2 {
+  font-size: 16px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.rule-actions,
+.alert-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.alert-error {
+  color: var(--danger) !important;
+}
+.check-group,
+.limit-group {
+  min-width: 0;
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.check-group {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  max-height: 230px;
+  overflow: auto;
+}
+.check-group .checkbox-label {
+  min-height: 32px;
+  margin: 0;
+  font-size: 13px;
+}
+.check-group .field-hint {
+  margin-top: 0;
+}
+.limit-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 0 14px;
+}
+.limit-group legend {
+  padding: 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.limit-group .field-hint {
+  grid-column: 1 / -1;
+  margin: 0 0 4px;
+}
+.rule-sentence {
+  margin: 18px 0 0;
+  padding: 13px 15px;
+  border-radius: 8px;
+  background: var(--soft);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.rule-trial {
+  margin-top: 12px;
+  padding: 13px 15px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.rule-trial ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.rule-trial li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+}
+.rule-try {
+  margin-right: auto;
+}
 @media (max-width: 760px) {
   .rule-list li {
     grid-template-columns: 1fr;
