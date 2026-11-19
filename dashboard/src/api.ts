@@ -70,6 +70,8 @@ export interface Audit {
   duration_ms: number;
   outcome: string;
   error?: string;
+  rule?: string | null;
+  approved_by?: string | null;
   request_id: string;
 }
 export type AuditWindow = "1h" | "24h" | "7d";
