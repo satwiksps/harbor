@@ -178,6 +178,15 @@ export interface RuleTrial {
     effect: Rule["effect"];
   }[];
 }
+export interface AlertChannel {
+  id: string;
+  kind: "slack" | "webhook" | "email";
+  name: string;
+  target: string;
+  enabled: boolean;
+  last_sent_at: string | null;
+  last_error: string | null;
+}
 export interface ChatResponse {
   message: string;
   tool_calls: ToolCall[];

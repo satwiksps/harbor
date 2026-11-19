@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import {
+  BellRing,
   Edit3,
   FlaskConical,
   Plus,
@@ -9,6 +10,7 @@ import {
 } from "lucide-react";
 import { api, date, errorMessage } from "./api";
 import type {
+  AlertChannel,
   Member,
   Rule,
   RuleTrial,
@@ -18,6 +20,7 @@ import type {
 import {
   Badge,
   ConfirmModal,
+  CopyButton,
   Empty,
   ErrorBox,
   Modal,
@@ -255,6 +258,7 @@ export function Rules({
           )}
         </>
       )}
+      {admin && <Alerts notify={notify} />}
       {editing && (
         <RuleForm
           rule={editing === "new" ? undefined : editing}
@@ -732,5 +736,271 @@ function Trial({
         </ul>
       )}
     </section>
+  );
+}
+
+const KINDS = { slack: "Slack", webhook: "Webhook", email: "Email" } as const;
+
+function Alerts({ notify }: { notify: (message: string) => void }) {
+  const alerts = useResource<{
+    email_ready: boolean;
+    channels: AlertChannel[];
+  }>("/alerts");
+  const [adding, setAdding] = useState(false);
+  const [secret, setSecret] = useState("");
+  const [busy, setBusy] = useState("");
+  const [problem, setProblem] = useState("");
+  async function act(id: string, work: () => Promise<unknown>, done: string) {
+    if (busy) return;
+    setBusy(id);
+    setProblem("");
+    try {
+      await work();
+      notify(done);
+    } catch (e) {
+      setProblem(errorMessage(e));
+    } finally {
+      await alerts.refresh();
+      setBusy("");
+    }
+  }
+  return (
+    <section className="panel alert-panel" aria-labelledby="alerts-title">
+      <div className="panel-heading">
+        <div>
+          <h2 id="alerts-title">Alerts</h2>
+          <p className="muted">
+            Hear about requests that wait for approval, wherever your team is.
+          </p>
+        </div>
+        <button
+          className="button secondary small"
+          onClick={() => setAdding(true)}
+        >
+          <Plus size={15} />
+          Add alert
+        </button>
+      </div>
+      {problem && <ErrorBox message={problem} />}
+      {alerts.error && (
+        <ErrorBox message={alerts.error} retry={alerts.refresh} />
+      )}
+      {alerts.data?.channels.length === 0 && (
+        <p className="muted alert-empty">
+          <BellRing size={16} aria-hidden="true" />
+          No alerts yet. Requests only appear in Approvals.
+        </p>
+      )}
+      <ul>
+        {alerts.data?.channels.map((channel) => (
+          <li key={channel.id}>
+            <div>
+              <strong>{channel.name}</strong>
+              <p>
+                {KINDS[channel.kind]}, {channel.target}
+                {channel.last_sent_at &&
+                  `, last sent ${date(channel.last_sent_at)}`}
+              </p>
+              {channel.last_error && (
+                <p className="alert-error">{channel.last_error}</p>
+              )}
+            </div>
+            <div className="alert-actions">
+              <button
+                className="text-button"
+                disabled={!!busy}
+                onClick={() =>
+                  void act(
+                    channel.id,
+                    () => api(`/alerts/${channel.id}/test`, { method: "POST" }),
+                    "Test message sent.",
+                  )
+                }
+              >
+                {busy === channel.id ? <Spinner label="Working" /> : "Send test"}
+              </button>
+              <button
+                className={`switch-label ${channel.enabled ? "is-on" : ""}`}
+                role="switch"
+                aria-checked={channel.enabled}
+                aria-label={`Use ${channel.name}`}
+                disabled={!!busy}
+                onClick={() =>
+                  void act(
+                    channel.id,
+                    () =>
+                      api(`/alerts/${channel.id}`, {
+                        method: "PATCH",
+                        body: { enabled: !channel.enabled },
+                      }),
+                    `${channel.name} ${channel.enabled ? "paused" : "is on"}.`,
+                  )
+                }
+              >
+                <span className="switch-track">
+                  <span />
+                </span>
+                {channel.enabled ? "On" : "Paused"}
+              </button>
+              <button
+                className="icon-button"
+                aria-label={`Remove ${channel.name}`}
+                disabled={!!busy}
+                onClick={() =>
+                  void act(
+                    channel.id,
+                    () => api(`/alerts/${channel.id}`, { method: "DELETE" }),
+                    "Alert removed.",
+                  )
+                }
+              >
+                <Trash2 size={16} />
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {adding && (
+        <AlertForm
+          emailReady={!!alerts.data?.email_ready}
+          onClose={() => setAdding(false)}
+          onSaved={async (created) => {
+            setAdding(false);
+            setSecret(created ?? "");
+            await alerts.refresh();
+            notify("Alert added. Send a test to check it.");
+          }}
+        />
+      )}
+      {secret && (
+        <Modal title="Signing secret" onClose={() => setSecret("")}>
+          <p>
+            Your receiver can use this to check that a message came from Reeve.
+            It is shown once.
+          </p>
+          <pre tabIndex={0}>{secret}</pre>
+          <div className="modal-actions">
+            <CopyButton value={secret} label="Copy secret" />
+            <button className="button primary" onClick={() => setSecret("")}>
+              Done
+            </button>
+          </div>
+        </Modal>
+      )}
+    </section>
+  );
+}
+
+function AlertForm({
+  emailReady,
+  onClose,
+  onSaved,
+}: {
+  emailReady: boolean;
+  onClose: () => void;
+  onSaved: (secret: string | null) => Promise<void>;
+}) {
+  const [kind, setKind] = useState<AlertChannel["kind"]>("slack");
+  const [name, setName] = useState("");
+  const [target, setTarget] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const email = kind === "email";
+  return (
+    <Modal title="Add an alert" busy={busy} onClose={onClose}>
+      <form
+        onSubmit={async (event: FormEvent) => {
+          event.preventDefault();
+          if (busy) return;
+          setBusy(true);
+          setError("");
+          try {
+            const created = await api<{ secret: string | null }>("/alerts", {
+              method: "POST",
+              body: {
+                kind,
+                name: name.trim() || KINDS[kind],
+                ...(email ? { email: target } : { url: target }),
+              },
+            });
+            await onSaved(created.secret);
+          } catch (e) {
+            setError(errorMessage(e));
+            setBusy(false);
+          }
+        }}
+      >
+        <label>
+          Send to
+          <select
+            disabled={busy}
+            value={kind}
+            onChange={(e) => {
+              setKind(e.target.value as AlertChannel["kind"]);
+              setTarget("");
+            }}
+          >
+            <option value="slack">Slack</option>
+            <option value="email">Email</option>
+            <option value="webhook">Another service (webhook)</option>
+          </select>
+        </label>
+        {email && !emailReady && (
+          <p className="field-hint">
+            Email needs a mail server first. Set REEVE_SMTP_URL and
+            REEVE_EMAIL_FROM.
+          </p>
+        )}
+        <label>
+          {email ? "Email address" : "Address"}
+          <input
+            required
+            type={email ? "email" : "url"}
+            disabled={busy}
+            maxLength={2048}
+            autoComplete="off"
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
+            placeholder={
+              email
+                ? "team@example.com"
+                : kind === "slack"
+                  ? "https://hooks.slack.com/services/..."
+                  : "https://example.com/reeve"
+            }
+          />
+          {kind === "slack" && (
+            <span className="field-hint">
+              Create an incoming webhook for your channel in Slack, and paste
+              its address.
+            </span>
+          )}
+        </label>
+        <label>
+          Name (optional)
+          <input
+            disabled={busy}
+            maxLength={100}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Store team"
+          />
+        </label>
+        {error && <ErrorBox message={error} />}
+        <div className="modal-actions">
+          <button
+            type="button"
+            className="button secondary"
+            disabled={busy}
+            onClick={onClose}
+          >
+            Cancel
+          </button>
+          <button className="button primary" disabled={busy}>
+            {busy ? <Spinner label="Saving" /> : "Add alert"}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
