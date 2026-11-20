@@ -115,6 +115,8 @@ jobs:
         run: uv run python -u -m tests.acceptance
       - name: Use every store tool on a real store
         run: uv run python -u -m tests.live_store
+      - name: Ask, wait and approve on a real store
+        run: uv run python -u -m tests.live_approvals
       - name: Verify authentication memory budget
         run: uv run python scripts/verify_auth_budget.py --image ghcr.io/satwiksps/reeve:latest
       - name: Show container logs
@@ -148,6 +150,8 @@ jobs:
         run: uv run python -u -m tests.install_journey --sample-store
       - name: Run the live checks across both copies
         run: uv run python -u -m tests.acceptance
+      - name: Ask on one copy and approve on another
+        run: uv run python -u -m tests.live_approvals
       - name: Stop and crash copies while a client works
         run: uv run python -u -m tests.two_copies
       - name: Show container logs

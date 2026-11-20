@@ -516,9 +516,12 @@ class Journey:
                     cycle,
                     original["status"],
                 )
-                blocked = await self.api(
-                    "member", "/chat/confirm", "POST", {"id": proposal["id"], "approve": True}
-                )
+                decision = {
+                    "id": proposal["id"],
+                    "version": proposal["version"],
+                    "approve": True,
+                }
+                blocked = await self.api("member", "/chat/confirm", "POST", decision)
                 assert blocked.status == 404
                 approve = cycle["number"] != 2
                 page = self.pages["admin"]
@@ -544,10 +547,8 @@ class Journey:
                     cycle,
                     expected_status,
                 )
-                replay = await self.api(
-                    "admin", "/chat/confirm", "POST", {"id": proposal["id"], "approve": True}
-                )
-                assert replay.status == 404
+                replay = await self.api("admin", "/chat/confirm", "POST", decision)
+                assert replay.status == 409
                 self.record(
                     cycle,
                     "Admin chat reads the receipt order; approval isolation, "
@@ -709,6 +710,14 @@ class Journey:
                 result = await client.call_tool(
                     write, {"order_id": cycle["order_id"], "status": "cancelled"}
                 )
+                if (ticket := unpack(result)).get("status") == "waiting_for_approval":
+                    path = f"/approvals/{ticket['approval_id']}"
+                    waiting = await (await self.api("admin", path, "GET")).json()
+                    body = {"version": waiting["version"]}
+                    assert (await self.api("admin", path + "/approve", "POST", body)).ok
+                    result = await client.call_tool(
+                        "reeve_check_approval", {"approval_id": ticket["approval_id"]}
+                    )
                 assert not result.is_error
                 data = unpack(result)
                 assert data["id"] == cycle["order_id"] and data["status"] == "cancelled"
