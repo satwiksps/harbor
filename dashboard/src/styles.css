@@ -737,6 +737,12 @@ code {
   flex-wrap: wrap;
   gap: 9px;
 }
+.tool-traits {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  vertical-align: middle;
+}
 .server-list {
   display: grid;
   gap: 18px;
@@ -886,6 +892,7 @@ code {
   min-width: 0;
 }
 .tool-name {
+  margin-right: 9px;
   color: #375842;
 }
 .tool-row p {

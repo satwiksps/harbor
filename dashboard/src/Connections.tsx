@@ -13,7 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api, date, errorMessage, healthy, isStore } from "./api";
-import type { Server, User } from "./api";
+import type { Server, Tool, User } from "./api";
 import { StoreEditor } from "./Stores";
 import {
   Badge,
@@ -360,6 +360,16 @@ export function Connections({
   );
 }
 
+function ToolTraits({ tool }: { tool: Tool }) {
+  if (!tool.changes && !tool.personal) return null;
+  return (
+    <span className="tool-traits">
+      {tool.changes && <Badge tone="warning-badge">Makes changes</Badge>}
+      {tool.personal && <Badge tone="neutral">Customer details</Badge>}
+    </span>
+  );
+}
+
 function ToolPermissions({
   server,
   admin,
@@ -382,6 +392,7 @@ function ToolPermissions({
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const tools = server.tools ?? [];
+  const store = isStore(server);
   const query = search.trim().toLowerCase();
   const visibleTools = tools.filter((tool) =>
     `${tool.name} ${tool.description ?? ""}`.toLowerCase().includes(query),
@@ -423,9 +434,13 @@ function ToolPermissions({
   return (
     <div className="tools-body">
       <p className="field-hint">
-        {admin
-          ? "Read access lets members and administrators use a tool. Write access is for administrators and requires approval in chat."
-          : "You can use tools marked Read access. Other tools are reserved for administrators."}
+        {store
+          ? admin
+            ? "Choose who can use each tool. In the built-in chat, every change waits for approval."
+            : "Tools marked Whole team are available to you."
+          : admin
+            ? "Read access lets members and administrators use a tool. Write access is for administrators and requires approval in chat."
+            : "You can use tools marked Read access. Other tools are reserved for administrators."}
       </p>
       {tools.length > 0 && (
         <div className="tools-toolbar">
@@ -450,6 +465,7 @@ function ToolPermissions({
           <div className="tool-row" key={tool.name}>
             <div>
               <code className="tool-name">{tool.name}</code>
+              {store && <ToolTraits tool={tool} />}
               <p>
                 {tool.description || "No description provided by this server."}
               </p>
@@ -479,16 +495,26 @@ function ToolPermissions({
                     });
                   }}
                 >
-                  <option value="admin" disabled>
-                    Admin only
+                  {!store && (
+                    <option value="admin" disabled>
+                      Admin only
+                    </option>
+                  )}
+                  <option value="read">
+                    {store ? "Whole team" : "Read access"}
                   </option>
-                  <option value="read">Read access</option>
-                  <option value="write">Write access</option>
+                  <option value="write">
+                    {store ? "Administrators" : "Write access"}
+                  </option>
                 </select>
               </label>
             ) : (
               <Badge tone="neutral">
-                {tool.permission === "read" ? "Read access" : "Admin only"}
+                {tool.permission !== "read"
+                  ? "Admin only"
+                  : store
+                    ? "Whole team"
+                    : "Read access"}
               </Badge>
             )}
           </div>
