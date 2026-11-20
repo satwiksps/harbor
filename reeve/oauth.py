@@ -6,12 +6,21 @@ same table as personal keys, so permissions, rules, approvals, Activity and revo
 work the same for both.
 """
 
+import asyncio
+import json
 import re
+import time
 from urllib.parse import urlsplit
 
+import httpcore2
+import httpx2
 from mcp.shared.auth import OAuthClientInformationFull
 from pydantic import AnyUrl
 
+from reeve.network import validate_url
+
+DOCUMENT_BYTES, DOCUMENT_SECONDS = 16 * 1024, 5
+CACHED_DOCUMENTS = 200
 LOOPBACK = {"localhost", "127.0.0.1", "[::1]", "::1"}
 # Addresses that would run code or read files in the browser instead of opening an app.
 UNSAFE_SCHEMES = {
@@ -96,3 +105,59 @@ def client_from(details: dict, **values) -> Client:
             **values,
         }
     )
+
+
+class AppSignIn:
+    """Reeve as the authorization server for its own MCP endpoint."""
+
+    def __init__(self, db, settings, vault, http_client):
+        self.db, self.settings, self.vault = db, settings, vault
+        self.http_client = http_client
+        self.documents: dict[str, tuple[float, Client]] = {}
+
+    @property
+    def issuer(self) -> str:
+        return self.settings.public_url
+
+    # Clients
+
+    async def get_client(self, client_id: str) -> Client | None:
+        if client_id.startswith("https://"):
+            return await self._described_client(client_id)
+        return None
+
+    async def _described_client(self, address: str) -> Client | None:
+        """Read the description a client publishes at the address it uses as its ID."""
+        expires, client = self.documents.get(address, (0, None))
+        if expires > time.monotonic():
+            return client
+        try:
+            parts = validate_url(address, set())
+            if parts.path in {"", "/"} or "/." in parts.path or len(address) > 2048:
+                return None
+            if not address.isascii():
+                # Letters of other alphabets can imitate the host of a well-known client.
+                return None
+            async with asyncio.timeout(DOCUMENT_SECONDS), self.http_client() as http:
+                response = await http.get(
+                    address,
+                    headers={"Accept": "application/json", "User-Agent": "Reeve"},
+                )
+            if response.status_code != 200 or len(response.content) > DOCUMENT_BYTES:
+                return None
+            details = json.loads(response.content)
+            if not isinstance(details, dict) or details.get("client_id") != address:
+                return None
+            client = client_from(details, client_id=address, verified_host=parts.hostname)
+            if client.token_endpoint_auth_method != "none":
+                return None
+        except (httpx2.HTTPError, httpcore2.NetworkError, httpcore2.TimeoutException):
+            return None
+        except (httpcore2.ProtocolError, TimeoutError, ValueError, RecursionError):
+            return None
+        age = re.search(r"max-age=(\d{1,9})", response.headers.get("cache-control", ""))
+        keep = min(max(int(age.group(1)) if age else 300, 60), 3600)
+        if len(self.documents) >= CACHED_DOCUMENTS:
+            self.documents.clear()
+        self.documents[address] = (time.monotonic() + keep, client)
+        return client
