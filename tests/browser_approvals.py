@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from playwright.async_api import async_playwright, expect
 
+from tests.console_fixtures import OVERVIEW
 from tests.deployed_config import console_url, output_path
 
 BASE = console_url("http://127.0.0.1:5175")
@@ -120,6 +121,7 @@ class Workspace:
             },
             "/servers": SERVERS,
             "/members": MEMBERS,
+            "/overview": OVERVIEW,
             "/approvals": {"items": page, "total": len(page)},
             "/rules": {"default": self.default, "rules": self.rules},
             "/alerts": {"email_ready": False, "channels": self.channels},
@@ -214,18 +216,18 @@ async def main():
 
         state.waiting = [request("one"), request("two", title="Move order 1050 to completed")]
         await page.goto(BASE + "/#approvals/two")
-        cards = page.locator(".approval-card")
+        cards = page.locator(".request")
         await expect(cards).to_have_count(2)
-        await expect(page.locator(".nav-count.is-urgent")).to_have_text("2 waiting")
+        await expect(page.locator(".shell-side .count-waiting")).to_have_text("2 waiting")
         # A link from an alert goes straight to its request.
         await expect(page.locator("#approval-two")).to_be_focused()
         first = page.locator("#approval-one")
         await expect(first).to_contain_text("Morgan Lee asked through Claude Desktop on Tea & Co")
-        await expect(first).to_contain_text("expires in 23 hours")
+        await expect(first).to_contain_text("23 hours left")
         await expect(first.locator("del")).to_contain_text("0.00")
         await expect(first.locator("ins").first).to_contain_text("330.00")
         await expect(first).to_contain_text("This cannot be undone.")
-        await expect(first).to_contain_text("Because of: Large refunds")
+        await expect(first).to_contain_text("Asks because of “Large refunds”.")
         await fits("approvals")
         passed("A request shows who asked, what changes, and why it waits")
 
@@ -233,8 +235,8 @@ async def main():
         await expect(page.get_by_text("Refunded 330.00 INR on order 1042 and")).to_be_visible()
         await expect(cards).to_have_count(1)
         assert state.sent[-1] == ("POST", "/approvals/one/approve", {"version": "v-one"})
-        await expect(page.locator(".nav-count.is-urgent")).to_have_text("1 waiting")
-        await expect(page.locator(".approval-history li")).to_contain_text("decided by Asha Rao")
+        await expect(page.locator(".shell-side .count-waiting")).to_have_text("1 waiting")
+        await expect(page.locator(".decided tbody tr")).to_contain_text("decided by Asha Rao")
         passed("Approving sends the version that was on screen and reports the result")
 
         # The request changes on the server while this page still shows the old one.
@@ -248,8 +250,8 @@ async def main():
         await button("Turn down", dialog).click()
         await expect(cards).to_have_count(0)
         assert state.sent[-1][2] == {"reason": "Wrong order"}
-        await expect(page.get_by_text("Nothing waits for you.")).to_be_visible()
-        await expect(page.locator(".approval-history")).to_contain_text("Reason: Wrong order")
+        await expect(page.get_by_text("Nothing is waiting for you")).to_be_visible()
+        await expect(page.locator(".decided")).to_contain_text("Reason: Wrong order")
         passed("Changed requests need another look, and a refusal can say why")
 
         state.outcome = "unclear"
@@ -259,7 +261,7 @@ async def main():
         ]
         await expect(cards).to_have_count(2)
         own = page.locator("#approval-four")
-        await expect(own).to_contain_text("Someone else has to approve this")
+        await expect(own).to_contain_text("Someone else has to approve it.")
         await expect(button("Approve", own)).to_have_count(0)
         await button("Approve", page.locator("#approval-three")).click()
         await expect(page.get_by_role("alert")).to_contain_text("may have gone through")
@@ -269,7 +271,7 @@ async def main():
         passed("New requests appear by themselves, and an unclear result is not called a success")
 
         await page.goto(BASE + "/#rules")
-        await expect(page.get_by_text("Every change asks for approval.")).to_be_visible()
+        await expect(page.get_by_text("There are no rules yet, so every change")).to_be_visible()
         await button("Add rule").click()
         form = page.get_by_role("dialog", name="Add a rule")
         await form.get_by_label("Name", exact=True).fill("Small refunds")
@@ -336,6 +338,8 @@ async def main():
         assert state.default == "allow"
         passed("Rules can be changed, paused and given a default")
 
+        await fits("rules")
+        await page.goto(BASE + "/#settings")
         await button("Add alert").click()
         form = page.get_by_role("dialog", name="Add an alert")
         await form.get_by_label("Send to").select_option("email")
@@ -351,10 +355,11 @@ async def main():
         await button("Send test").click()
         await expect(page.get_by_role("alert")).to_contain_text("error 404")
         await expect(page.locator(".alert-error")).to_contain_text("error 404")
-        await fits("rules")
+        await fits("settings")
         passed("An alert shows its secret once and says when it does not work")
 
         state.role = "member"
+        await page.goto(BASE + "/#rules")
         await page.reload()
         await expect(page.locator(".rule-list")).to_contain_text("Ask before refund_order")
         for name in ("Add rule", "Edit Small refunds", "Add alert"):

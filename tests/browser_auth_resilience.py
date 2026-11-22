@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 
 from playwright.async_api import async_playwright, expect
 
+from tests.console_fixtures import OVERVIEW, sign_out, signed_in_as
 from tests.deployed_config import console_url, output_path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -105,6 +106,7 @@ class Fixture:
             return
         fixtures = {
             "/api/approvals": {"items": [], "total": 0},
+            "/api/overview": OVERVIEW,
             "/api/health": {
                 "status": "ok",
                 "chat_configured": True,
@@ -125,6 +127,7 @@ class Fixture:
             "/api/members": [{**ADMIN, "active": True, "created_at": "2026-01-01T00:00:00Z"}],
             "/api/invites": [],
             "/api/keys": [],
+            "/api/rules": {"default": "ask", "rules": []},
         }
         if path in fixtures and method == "GET":
             await route.fulfill(json=fixtures[path])
@@ -138,7 +141,7 @@ async def session_change(page, fixture):
     await page.evaluate(
         "window.dispatchEvent(new StorageEvent('storage', {key: 'reeve:session-change', newValue: 'fixture-change'}))"
     )
-    await expect(page.locator(".profile-email")).to_have_text(MEMBER["email"])
+    await expect(signed_in_as(page)).to_have_text(MEMBER["email"])
 
 
 async def release_response(page, gate, path):
@@ -186,7 +189,7 @@ async def main():
             await expect(page.get_by_role("alert")).to_contain_text("Session unavailable")
             fixture.me_status = 200
             await page.get_by_role("button", name="Try again", exact=True).click()
-            await expect(page.locator(".profile-email")).to_have_text(ADMIN["email"])
+            await expect(signed_in_as(page)).to_have_text(ADMIN["email"])
 
         async def invite_retry(page, fixture):
             fixture.invite_status = 503
@@ -199,35 +202,34 @@ async def main():
         async def expired_logout(page, fixture):
             fixture.logout_status = 401
             await page.goto(BASE)
-            await page.get_by_role("button", name="Sign out", exact=True).click()
+            await sign_out(page)
             await expect(page.get_by_role("button", name="Sign in", exact=True)).to_be_visible()
-            await expect(page.locator(".workspace")).to_have_count(0)
+            await expect(page.locator(".shell")).to_have_count(0)
 
         async def failed_logout(page, fixture):
             fixture.logout_status = 503
             await page.goto(BASE)
-            await page.get_by_role("button", name="Sign out", exact=True).click()
+            await sign_out(page)
             await expect(page.get_by_role("alert")).to_have_text("Sign-out unavailable")
-            await expect(page.locator(".profile-email")).to_have_text(ADMIN["email"])
+            await expect(signed_in_as(page)).to_have_text(ADMIN["email"])
             await expect(page.get_by_role("button", name="Sign out", exact=True)).to_be_enabled()
 
         async def logout_race(page, fixture):
             fixture.logout_release.clear()
             await page.goto(BASE)
-            button = page.get_by_role("button", name="Sign out", exact=True)
-            await button.click()
+            button = await sign_out(page)
             await asyncio.wait_for(fixture.logout_started.wait(), timeout=10)
             await expect(button).to_be_disabled()
             await session_change(page, fixture)
             await release_response(page, fixture.logout_release, "/api/auth/logout")
-            await expect(page.locator(".profile-email")).to_have_text(MEMBER["email"])
+            await expect(signed_in_as(page)).to_have_text(MEMBER["email"])
             assert fixture.logout_count == 1
 
         async def old_mutation_notice(page, fixture):
             fixture.pause_release.clear()
-            await page.goto(BASE + "/#connections")
+            await page.goto(BASE + "/#stores")
             await page.get_by_role(
-                "switch", name="Enable Private admin catalog", exact=True
+                "switch", name="Use Private admin catalog", exact=True
             ).click()
             await asyncio.wait_for(fixture.pause_started.wait(), timeout=10)
             await session_change(page, fixture)
@@ -237,14 +239,14 @@ async def main():
         async def obsolete_unauthorized(page, fixture):
             fixture.pause_status = 401
             fixture.pause_release.clear()
-            await page.goto(BASE + "/#connections")
+            await page.goto(BASE + "/#stores")
             await page.get_by_role(
-                "switch", name="Enable Private admin catalog", exact=True
+                "switch", name="Use Private admin catalog", exact=True
             ).click()
             await asyncio.wait_for(fixture.pause_started.wait(), timeout=10)
             await session_change(page, fixture)
             await release_response(page, fixture.pause_release, "/api/servers/1")
-            await expect(page.locator(".profile-email")).to_have_text(MEMBER["email"])
+            await expect(signed_in_as(page)).to_have_text(MEMBER["email"])
 
         async def explicit_login(page, fixture):
             await page.goto(BASE + "/login")
@@ -253,8 +255,8 @@ async def main():
             await page.get_by_label("Email address", exact=True).fill(MEMBER["email"])
             await page.get_by_label("Password", exact=True).fill("fixture-password")
             await page.get_by_role("button", name="Sign in", exact=True).click()
-            await expect(page.locator(".profile-email")).to_have_text(MEMBER["email"])
-            await page.get_by_role("button", name="Sign out", exact=True).click()
+            await expect(signed_in_as(page)).to_have_text(MEMBER["email"])
+            await sign_out(page)
             await expect(page.get_by_role("button", name="Sign in", exact=True)).to_be_visible()
             logout = next(
                 headers for _, path, headers in fixture.requests if path == "/api/auth/logout"
@@ -263,20 +265,20 @@ async def main():
 
         async def obsolete_identity(page, fixture):
             await page.goto(BASE)
-            await expect(page.locator(".profile-email")).to_have_text(ADMIN["email"])
+            await expect(signed_in_as(page)).to_have_text(ADMIN["email"])
             fixture.me_delay_once = True
             fixture.me_release.clear()
             await page.evaluate("window.dispatchEvent(new Event('focus'))")
             await asyncio.wait_for(fixture.me_started.wait(), timeout=10)
             await session_change(page, fixture)
             await release_response(page, fixture.me_release, "/api/auth/me")
-            await expect(page.locator(".profile-email")).to_have_text(MEMBER["email"])
+            await expect(signed_in_as(page)).to_have_text(MEMBER["email"])
 
         async def unreadable_resource(page, fixture):
             fixture.server_body = ""
-            await page.goto(BASE + "/#connections")
+            await page.goto(BASE + "/#stores")
             await expect(page.get_by_role("alert")).to_contain_text("unreadable response")
-            await expect(page.get_by_text("No connections yet.", exact=True)).to_have_count(0)
+            await expect(page.get_by_text("No store yet", exact=True)).to_have_count(0)
             fixture.server_body = "<html>Proxy temporarily unavailable</html>"
             await page.get_by_role("button", name="Try again", exact=True).click()
             await expect(page.get_by_role("alert")).to_contain_text("unreadable response")
@@ -289,7 +291,7 @@ async def main():
 
         async def modal_recovery(page, fixture):
             fixture.delete_release.clear()
-            await page.goto(BASE + "/#connections")
+            await page.goto(BASE + "/#stores")
             trigger = page.get_by_role("button", name="Remove Private admin catalog", exact=True)
             await trigger.click()
             dialog = page.get_by_role("dialog")
@@ -312,27 +314,24 @@ async def main():
 
         async def mobile_navigation(page, fixture):
             await page.goto(BASE)
-            trigger = page.get_by_role("button", name="Open navigation", exact=True)
-            await trigger.click()
-            dialog = page.get_by_role("dialog", name="Workspace navigation")
-            await expect(dialog).to_be_visible()
-            await expect(page.locator(".main-shell")).to_have_attribute("inert", "")
-            await expect(
-                page.get_by_role("button", name="Close navigation", exact=True)
-            ).to_be_focused()
-            await page.keyboard.press("Shift+Tab")
-            await expect(page.get_by_role("button", name="Sign out", exact=True)).to_be_focused()
+            trigger = page.get_by_role("button", name="More", exact=True)
+            await trigger.focus()
+            await page.keyboard.press("Enter")
+            menu = page.locator("#more-menu")
+            await expect(menu).to_be_visible()
             await page.keyboard.press("Tab")
-            await expect(
-                page.get_by_role("button", name="Close navigation", exact=True)
-            ).to_be_focused()
+            await expect(menu.get_by_role("link", name="Stores", exact=True)).to_be_focused()
             await page.keyboard.press("Escape")
+            await expect(menu).to_be_hidden()
             await expect(trigger).to_be_focused()
             await trigger.click()
+            await menu.get_by_role("link", name="Rules", exact=True).click()
+            await expect(menu).to_be_hidden()
+            assert page.url.endswith("#rules")
+            await trigger.click()
             await page.set_viewport_size({"width": 1280, "height": 900})
-            await expect(dialog).to_have_count(0)
-            await expect(page.locator(".main-shell")).not_to_have_attribute("inert", "")
-            await expect(page.locator("#main")).to_be_focused()
+            await expect(menu).to_be_hidden()
+            await expect(page.get_by_role("link", name="Rules", exact=True)).to_be_visible()
 
         async def malformed_auth(page, fixture):
             fixture.auth_body = {"csrf_token": "fixture", "user": None}
@@ -340,7 +339,7 @@ async def main():
             await expect(page.get_by_role("alert")).to_contain_text("invalid sign-in response")
             fixture.auth_body = None
             await page.get_by_role("button", name="Try again", exact=True).click()
-            await expect(page.locator(".profile-email")).to_have_text(ADMIN["email"])
+            await expect(signed_in_as(page)).to_have_text(ADMIN["email"])
             fixture.auth_body = {"csrf_token": "fixture", "user": {**MEMBER, "role": "unknown"}}
             await page.goto(BASE + "/login")
             await page.get_by_label("Email address", exact=True).fill(MEMBER["email"])
@@ -383,7 +382,7 @@ async def main():
             modal_recovery,
         )
         await case(
-            "Round 3: mobile navigation traps and restores keyboard focus",
+            "Round 3: the menu on a phone works with the keyboard and closes by itself",
             mobile_navigation,
             width=390,
         )

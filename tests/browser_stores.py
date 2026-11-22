@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 from playwright.async_api import async_playwright, expect
 
+from tests.console_fixtures import OVERVIEW
 from tests.deployed_config import console_url, output_path
 
 BASE = console_url("http://127.0.0.1:5175")
@@ -75,6 +76,7 @@ async def main():
                 "csrf_token": "fixture-only",
             },
             "/api/approvals": {"items": [], "total": 0},
+            "/api/overview": OVERVIEW,
             "/api/health": {
                 "status": "ok",
                 "chat_configured": True,
@@ -106,8 +108,8 @@ async def main():
         async def button(name):
             return page.get_by_role("button", name=name, exact=True)
 
-        await page.goto(BASE + "/#connections")
-        await expect(page.get_by_text("No connections yet.")).to_be_visible()
+        await page.goto(BASE + "/#stores")
+        await expect(page.get_by_text("No store yet", exact=True)).to_be_visible()
         await (await button("Connect a store")).first.click()
         dialog = page.get_by_role("dialog", name="Connect a WooCommerce store")
         address = dialog.get_by_label("Store address", exact=True)
@@ -154,11 +156,11 @@ async def main():
                 "team_can_read": True,
             },
         )
-        await expect(page.get_by_text("WooCommerce · INR · Asia/Kolkata")).to_be_visible()
+        await expect(page.get_by_text("WooCommerce, INR, Asia/Kolkata")).to_be_visible()
         assert SECRET not in await page.content() and KEY not in await page.content()
         passed("A connected store shows its currency and time zone, and never its keys")
 
-        await page.locator(".server-tools summary").first.click()
+        await page.locator(".connection-tools summary").first.click()
         for name, changes, personal in TOOLS:
             row = page.locator(".tool-row").filter(has=page.get_by_text(name, exact=True))
             await expect(row.get_by_text("Makes changes")).to_have_count(int(changes))
@@ -213,10 +215,10 @@ async def main():
         state["role"] = "member"
         await page.set_viewport_size({"width": 1280, "height": 900})
         await page.reload()
-        await expect(page.get_by_text("WooCommerce · INR · Asia/Kolkata")).to_be_visible()
+        await expect(page.get_by_text("WooCommerce, INR, Asia/Kolkata")).to_be_visible()
         for name in ("Connect a store", "Add MCP server", "Edit Tea & Co"):
             await expect(await button(name)).to_have_count(0)
-        await page.locator(".server-tools summary").first.click()
+        await page.locator(".connection-tools summary").first.click()
         await expect(page.locator(".tool-row").get_by_text("Whole team")).to_have_count(1)
         await expect(page.locator(".tool-row").get_by_text("Admin only")).to_have_count(2)
         passed("Members see what they can use and cannot change it")
