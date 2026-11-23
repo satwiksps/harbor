@@ -14,13 +14,21 @@ from urllib.parse import urlsplit
 
 import httpcore2
 import httpx2
+from mcp.server.auth.provider import (
+    RegistrationError,
+)
 from mcp.shared.auth import OAuthClientInformationFull
 from pydantic import AnyUrl
+from starlette.concurrency import run_in_threadpool
 
+from reeve.models import OAuthClient
 from reeve.network import validate_url
+from reeve.vault import VaultError
 
 DOCUMENT_BYTES, DOCUMENT_SECONDS = 16 * 1024, 5
 CACHED_DOCUMENTS = 200
+# Anyone may register, so each registration has to stay small.
+REGISTRATION_BYTES = 4 * 1024
 LOOPBACK = {"localhost", "127.0.0.1", "[::1]", "::1"}
 # Addresses that would run code or read files in the browser instead of opening an app.
 UNSAFE_SCHEMES = {
@@ -33,6 +41,10 @@ UNSAFE_SCHEMES = {
     "vbscript",
     "view-source",
 }
+
+
+def client_owner(client_id: str) -> str:
+    return f"app:{client_id}"
 
 
 def check_redirect(uri: str) -> str:
@@ -124,7 +136,31 @@ class AppSignIn:
     async def get_client(self, client_id: str) -> Client | None:
         if client_id.startswith("https://"):
             return await self._described_client(client_id)
-        return None
+        return await run_in_threadpool(self._registered_client, client_id)
+
+    async def returning_client(self, client_id: str) -> Client | None:
+        """The client behind a code or token it already holds.
+
+        A client that describes itself has no secret to check, and its code or token names
+        it. Reading its description again would only sign people out whenever its site is down.
+        """
+        if client_id.startswith("https://"):
+            return Client(
+                client_id=client_id, redirect_uris=None, token_endpoint_auth_method="none"
+            )
+        return await run_in_threadpool(self._registered_client, client_id)
+
+    def _registered_client(self, client_id: str) -> Client | None:
+        with self.db.session() as session:
+            row = session.get(OAuthClient, client_id[:36])
+            if not row or row.id != client_id:
+                return None
+            try:
+                secret = self.vault.open(row.secret, client_owner(row.id)) if row.secret else None
+            except VaultError:
+                # The secret key changed without the old one. The client registers again.
+                return None
+            return client_from(row.details, client_id=row.id, client_secret=secret)
 
     async def _described_client(self, address: str) -> Client | None:
         """Read the description a client publishes at the address it uses as its ID."""
@@ -161,3 +197,34 @@ class AppSignIn:
             self.documents.clear()
         self.documents[address] = (time.monotonic() + keep, client)
         return client
+
+    async def register_client(self, client_info: OAuthClientInformationFull) -> None:
+        """Remember a client that registered itself. Its name is only a claim."""
+        details = client_info.model_dump(
+            mode="json",
+            include={"client_name", "redirect_uris", "token_endpoint_auth_method"},
+        )
+        if len(json.dumps(details)) > REGISTRATION_BYTES:
+            raise RegistrationError("invalid_client_metadata", "The registration is too long")
+        try:
+            client_from(details, client_id=client_info.client_id)
+        except ValueError:
+            raise RegistrationError(
+                "invalid_redirect_uri",
+                "Redirect addresses must use https, this computer or an app's own scheme",
+            ) from None
+        secret = client_info.client_secret
+
+        def save():
+            with self.db.session() as session:
+                session.add(
+                    OAuthClient(
+                        id=client_info.client_id,
+                        details=details,
+                        secret=self.vault.seal(secret, client_owner(client_info.client_id))
+                        if secret
+                        else None,
+                    )
+                )
+
+        await run_in_threadpool(save)

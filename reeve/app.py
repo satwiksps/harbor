@@ -33,12 +33,14 @@ from reeve.models import (
     BootstrapState,
     Invite,
     LoginSession,
+    OAuthClient,
     Upstream,
     User,
     now,
     uid,
 )
 from reeve.network import validate_header, validate_url
+from reeve.oauth import client_owner
 from reeve.observability import AuditWindow, audit_summary
 from reeve.schemas import (
     AcceptInvite,
@@ -169,6 +171,12 @@ def renew_credentials(db, vault):
             *(
                 (row, "target", channel_owner(row.id), row.name)
                 for row in session.scalars(select(AlertChannel))
+            ),
+            *(
+                (row, "secret", client_owner(row.id), row.details.get("client_name") or "an app")
+                for row in session.scalars(
+                    select(OAuthClient).where(OAuthClient.secret.is_not(None))
+                )
             ),
         ]
         for row, field, owner, label in sealed:
