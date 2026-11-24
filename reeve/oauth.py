@@ -10,21 +10,31 @@ import asyncio
 import json
 import re
 import time
+from datetime import timedelta
 from urllib.parse import urlsplit
 
 import httpcore2
 import httpx2
+from fastapi import HTTPException
 from mcp.server.auth.provider import (
+    AuthorizationParams,
+    AuthorizeError,
     RegistrationError,
+    construct_redirect_uri,
 )
 from mcp.shared.auth import OAuthClientInformationFull
 from pydantic import AnyUrl
+from sqlalchemy import update
 from starlette.concurrency import run_in_threadpool
 
-from reeve.models import OAuthClient
+from reeve.models import OAuthClient, SignInRequest, now
 from reeve.network import validate_url
+from reeve.security import digest, random_token
 from reeve.vault import VaultError
 
+ENDED = "This request has ended. Start again from your AI client."
+REQUEST_LIFETIME = timedelta(minutes=10)
+CODE_LIFETIME = timedelta(minutes=1)
 DOCUMENT_BYTES, DOCUMENT_SECONDS = 16 * 1024, 5
 CACHED_DOCUMENTS = 200
 # Anyone may register, so each registration has to stay small.
@@ -228,3 +238,76 @@ class AppSignIn:
                 )
 
         await run_in_threadpool(save)
+
+    # Asking the person
+
+    async def authorize(self, client: Client, params: AuthorizationParams) -> str:
+        """Save the request and send the browser to the console, where the person decides."""
+        wanted = (params.resource or self.settings.gateway_url).rstrip("/")
+        if wanted.lower() not in {self.settings.gateway_url.lower(), self.issuer.lower()}:
+            raise AuthorizeError("invalid_target", "This server only signs in to its own address")
+        if len(params.state or "") > 4096 or not 43 <= len(params.code_challenge) <= 128:
+            raise AuthorizeError("invalid_request", "The state or code challenge has a wrong size")
+        request_id = random_token()
+
+        def save():
+            with self.db.session() as session:
+                session.add(
+                    SignInRequest(
+                        id=request_id,
+                        client_id=client.client_id,
+                        client_name=client.client_name,
+                        verified_host=client.verified_host,
+                        redirect_uri=str(params.redirect_uri),
+                        redirect_given=params.redirect_uri_provided_explicitly,
+                        code_challenge=params.code_challenge,
+                        state=params.state,
+                        expires_at=now() + REQUEST_LIFETIME,
+                    )
+                )
+
+        await run_in_threadpool(save)
+        return f"{self.issuer}/connect/{request_id}"
+
+    def _open_request(self, session, request_id: str) -> SignInRequest:
+        request = session.get(SignInRequest, request_id)
+        if not request or request.decided_at or request.expires_at <= now():
+            raise HTTPException(404, ENDED)
+        return request
+
+    def describe(self, request_id: str) -> dict:
+        """What the person needs to know before they agree."""
+        with self.db.session() as session:
+            request = self._open_request(session, request_id)
+            target = urlsplit(request.redirect_uri)
+            local = target.hostname in LOOPBACK
+            return {
+                "client_name": request.client_name,
+                "verified_host": request.verified_host,
+                "sends_to": "this computer"
+                if local
+                else target.hostname
+                if target.scheme == "https"
+                else f"an app on this device ({target.scheme})",
+                "local": local or target.scheme != "https",
+            }
+
+    def decide(self, request_id: str, principal, approve: bool, read_only: bool) -> str:
+        """Settle a request and return the address that takes the person back to the client."""
+        with self.db.session() as session:
+            request = self._open_request(session, request_id)
+            # Whoever gets here first decides, also when two pages answer at once.
+            claimed = session.execute(
+                update(SignInRequest)
+                .where(SignInRequest.id == request.id, SignInRequest.decided_at.is_(None))
+                .values(decided_at=now(), user_id=principal.id)
+            )
+            if not claimed.rowcount:
+                raise HTTPException(404, ENDED)
+            answer = {"state": request.state, "iss": self.issuer}
+            if not approve:
+                return construct_redirect_uri(request.redirect_uri, error="access_denied", **answer)
+            code = random_token()
+            request.code_hash, request.read_only = digest(code), read_only
+            request.expires_at = now() + CODE_LIFETIME
+            return construct_redirect_uri(request.redirect_uri, code=code, **answer)
