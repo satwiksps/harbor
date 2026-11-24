@@ -13,6 +13,7 @@ from pathlib import Path
 import httpx
 from playwright.async_api import async_playwright, expect
 
+from tests.console_fixtures import sign_out, signed_in_as
 from tests.deployed_config import console_url, credentials_path, output_path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,7 +26,7 @@ async def sign_in(page, email, password):
     await page.get_by_label("Email address", exact=True).fill(email)
     await page.get_by_label("Password", exact=True).fill(password)
     await page.get_by_role("button", name="Sign in", exact=True).click()
-    await page.locator(".main-shell").wait_for(timeout=30000)
+    await page.locator(".shell").wait_for(timeout=30000)
 
 
 async def accept(page, url, password):
@@ -48,8 +49,8 @@ async def accept(page, url, password):
     result = await response.json()
     assert result["user"]["role"] == "member" and result["csrf_token"]
     STAGE = scenario + ": enter member workspace"
-    await page.locator(".main-shell").wait_for(timeout=30000)
-    await expect(page.locator(".topbar").get_by_text("Member access", exact=True)).to_be_visible()
+    await page.locator(".shell").wait_for(timeout=30000)
+    await expect(page.locator(".account-name").get_by_text("Member", exact=True)).to_be_visible()
     return result
 
 
@@ -94,15 +95,16 @@ async def main():
                     STAGE = "administrator browser setup"
                     await sign_in(chat, credentials["admin_email"], credentials["admin_password"])
                     await expect(
-                        chat.locator(".topbar").get_by_text("Admin access", exact=True)
+                        chat.locator(".account-name").get_by_text("Administrator", exact=True)
                     ).to_be_visible()
+                    await chat.get_by_role("link", name="Assistant", exact=True).click()
                     await chat.get_by_label("Message the Reeve assistant").fill(
                         "Private admin draft"
                     )
                     team = await context.new_page()
-                    await team.goto(BASE + "/#team")
+                    await team.goto(BASE + "/#people")
                     await expect(
-                        team.get_by_role("button", name="Invite teammate", exact=True)
+                        team.get_by_role("button", name="Invite someone", exact=True)
                     ).to_be_visible()
                     unrelated = await browser.new_context()
                     unrelated_page = await unrelated.new_page()
@@ -117,7 +119,7 @@ async def main():
                     email, invitation_url = invitations[0]
                     accepted = await accept(invited, invitation_url, password)
                     assert accepted["user"]["email"] == email
-                    await expect(invited.locator(".profile-email")).to_have_text(email)
+                    await expect(signed_in_as(invited)).to_have_text(email)
                     identity = await context.request.get(BASE + "/api/auth/me")
                     assert (await identity.json())["user"]["id"] == accepted["user"]["id"]
                     record("Admin-cookie invitation enters the invited member session")
@@ -126,7 +128,7 @@ async def main():
                         "admin_email"
                     ]
                     await expect(
-                        unrelated_page.locator(".topbar").get_by_text("Admin access", exact=True)
+                        unrelated_page.locator(".account-name").get_by_text("Administrator", exact=True)
                     ).to_be_visible()
                     record("An unrelated browser profile keeps its administrator session")
                     await unrelated.close()
@@ -134,23 +136,23 @@ async def main():
                     STAGE = "cross-tab identity refresh"
                     for page in [chat, team]:
                         await expect(
-                            page.locator(".topbar").get_by_text("Member access", exact=True)
+                            page.locator(".account-name").get_by_text("Member", exact=True)
                         ).to_be_visible(timeout=30000)
-                        await expect(page.locator(".profile-email")).to_have_text(email)
+                        await expect(signed_in_as(page)).to_have_text(email)
                         await expect(
-                            page.get_by_role("link", name="Team & keys", exact=True)
+                            page.get_by_role("link", name="People", exact=True)
                         ).to_have_count(0)
                     await expect(chat.get_by_label("Message the Reeve assistant")).to_have_value(
                         ""
                     )
                     await expect(
-                        team.get_by_role("heading", name="My API keys", exact=True)
+                        team.get_by_role("heading", name="AI clients", exact=True)
                     ).to_be_visible()
                     await expect(
-                        team.get_by_role("button", name="Invite teammate", exact=True)
+                        team.get_by_role("button", name="Invite someone", exact=True)
                     ).to_have_count(0)
                     await expect(
-                        team.get_by_role("heading", name="Workspace members", exact=False)
+                        team.get_by_role("heading", name="Your team")
                     ).to_have_count(0)
                     record(
                         "Other tabs discard admin identity, controls, cached team data, and chat draft"
@@ -160,10 +162,10 @@ async def main():
                     for endpoint in ["/api/members", "/api/invites"]:
                         denied = await context.request.get(BASE + endpoint)
                         assert denied.status == 403
-                    await invited.get_by_role("link", name="My API keys", exact=True).click()
+                    await invited.get_by_role("link", name="AI clients", exact=True).click()
                     await invited.get_by_role("button", name="Create key", exact=True).click()
                     dialog = invited.get_by_role("dialog")
-                    await dialog.get_by_label("Key name", exact=True).fill(
+                    await dialog.get_by_label("Name", exact=True).fill(
                         "Invitation regression key"
                     )
                     async with invited.expect_response(
@@ -176,7 +178,7 @@ async def main():
                     key_ids.append(key["record"]["id"])
                     assert key["record"]["user_id"] == accepted["user"]["id"]
                     await invited.get_by_role(
-                        "button", name="I have saved my key", exact=True
+                        "button", name="I have saved it", exact=True
                     ).click()
                     assert key["key"] not in await invited.locator("body").inner_text()
                     await admin.delete(f"/api/keys/{key_ids[-1]}")
@@ -187,9 +189,9 @@ async def main():
                     STAGE = "reload and cross-tab logout"
                     await invited.reload()
                     await expect(
-                        invited.locator(".topbar").get_by_text("Member access", exact=True)
+                        invited.locator(".account-name").get_by_text("Member", exact=True)
                     ).to_be_visible(timeout=30000)
-                    await invited.get_by_role("button", name="Sign out", exact=True).click()
+                    await sign_out(invited)
                     for page in [invited, chat, team]:
                         await expect(
                             page.get_by_role("button", name="Sign in", exact=True)
@@ -205,7 +207,7 @@ async def main():
                     identity = await context.request.get(BASE + "/api/auth/me")
                     assert (await identity.json())["user"]["role"] == "admin"
                     await invited.get_by_role(
-                        "link", name="Already joined? Sign in to your account"
+                        "link", name="Sign in to your account"
                     ).click()
                     await expect(
                         invited.get_by_role("button", name="Sign in", exact=True)
@@ -214,9 +216,9 @@ async def main():
                     await invited.get_by_label("Password", exact=True).fill(password)
                     await invited.get_by_role("button", name="Sign in", exact=True).click()
                     await expect(
-                        invited.locator(".topbar").get_by_text("Member access", exact=True)
+                        invited.locator(".account-name").get_by_text("Member", exact=True)
                     ).to_be_visible(timeout=30000)
-                    await expect(invited.locator(".profile-email")).to_have_text(email)
+                    await expect(signed_in_as(invited)).to_have_text(email)
                     record(
                         "Used invitation preserves existing session and offers an explicit member sign-in path"
                     )

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from playwright.async_api import async_playwright, expect
 
+from tests.console_fixtures import sign_out
 from tests.deployed_config import console_url, credentials_path, output_path, store_url
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,14 +55,14 @@ async def main():
             await page.get_by_label("Email address", exact=True).fill(credentials["admin_email"])
             await page.get_by_label("Password", exact=True).fill(credentials["admin_password"])
             await page.get_by_role("button", name="Sign in", exact=True).click()
-            await page.locator(".main-shell").wait_for(timeout=45000)
+            await page.locator(".shell").wait_for(timeout=45000)
             await page.get_by_role("button", name="Dismiss notification", exact=True).click()
-            for route in ["chat", "connections", "team", "audit"]:
+            for route in ["overview", "assistant", "stores", "clients", "people", "activity"]:
                 STAGE = f"{route} layouts"
                 await page.goto(BASE + "/#" + route)
-                await page.locator(".main-shell").wait_for(timeout=45000)
-                await expect(page.locator(".loading-panel")).to_have_count(0, timeout=45000)
-                if route == "connections":
+                await page.locator(".shell").wait_for(timeout=45000)
+                await expect(page.locator("main .loading-inline")).to_have_count(0, timeout=45000)
+                if route == "stores":
                     await expect(page.get_by_text("Connected", exact=True).first).to_be_visible(
                         timeout=45000
                     )
@@ -73,37 +74,37 @@ async def main():
                     (320, 720),
                 ]:
                     await capture(route, width, height)
-                if route in ["connections", "team"]:
-                    action = "Connect a store" if route == "connections" else "Invite teammate"
-                    await page.get_by_role("button", name=action, exact=True).click()
+                actions = {
+                    "stores": "Connect a store",
+                    "people": "Invite someone",
+                    "clients": "Create key",
+                }
+                if route in actions:
+                    await page.get_by_role("button", name=actions[route], exact=True).click()
                     await expect(page.get_by_role("dialog")).to_be_visible()
                     for width, height in [(1440, 1000), (390, 844), (320, 720)]:
                         await capture(route + "-dialog", width, height)
                     await page.keyboard.press("Escape")
                     await expect(page.get_by_role("dialog")).to_have_count(0)
-                if route == "connections":
-                    tools = page.locator(".server-tools").first
+                if route == "stores":
+                    tools = page.locator(".connection-tools").first
                     await tools.locator("summary").first.click()
                     for width, height in [(1440, 1000), (390, 844), (320, 720)]:
                         await capture("tool-permissions", width, height)
                     await tools.locator("summary").first.click()
-                if route == "team":
-                    await page.get_by_role("button", name="Create key", exact=True).click()
+                if route == "activity":
+                    await page.locator(".activity-list .text-button").first.click()
                     for width, height in [(1440, 1000), (390, 844), (320, 720)]:
-                        await capture("key-dialog", width, height)
-                    await page.keyboard.press("Escape")
-                if route == "audit":
-                    await page.locator(".audit-table .text-button").first.click()
-                    for width, height in [(1440, 1000), (390, 844), (320, 720)]:
-                        await capture("audit-dialog", width, height)
+                        await capture("activity-dialog", width, height)
                     await page.keyboard.press("Escape")
             STAGE = "mobile navigation"
-            await page.get_by_role("button", name="Open navigation", exact=True).click()
-            await expect(page.get_by_role("link", name="Chat", exact=True)).to_be_visible()
+            await page.set_viewport_size({"width": 390, "height": 844})
+            await page.get_by_role("button", name="More", exact=True).click()
+            await expect(page.get_by_role("link", name="Settings", exact=True)).to_be_visible()
             await capture("navigation", 390, 844)
-            await page.get_by_role("button", name="Close navigation", exact=True).first.click()
+            await page.keyboard.press("Escape")
             await page.set_viewport_size({"width": 1440, "height": 1000})
-            await page.get_by_role("button", name="Sign out", exact=True).click()
+            await sign_out(page)
             await expect(page.get_by_role("button", name="Sign in", exact=True)).to_be_visible()
 
             for route in ["/", "/cart/", "/checkout/"]:
