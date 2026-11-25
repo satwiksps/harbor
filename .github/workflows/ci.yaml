@@ -72,7 +72,7 @@ jobs:
             echo "::error::Dashboard preview failed to start at $REEVE_URL"
             exit 1
           fi
-          for suite in observability accessibility console auth_resilience chat_resilience management_resilience activity_resilience; do
+          for suite in observability accessibility console auth_resilience chat_resilience management_resilience activity_resilience stores; do
             echo "::group::tests.browser_$suite"
             if ! uv run python -m "tests.browser_$suite" 2>&1 | tee "$REEVE_TEST_OUTPUT_DIR/$suite.log"; then
               echo "::endgroup::"
