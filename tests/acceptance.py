@@ -76,7 +76,7 @@ class Acceptance:
             self.record("All three upstreams connected")
             # UI stores each credential once; registry reads may only describe it.
             serialized = json.dumps(servers)
-            for name in ("upstream_woo", "upstream_policies", "upstream_shipping", "woo_secret"):
+            for name in ("upstream_policies", "upstream_shipping", "woo_key", "woo_secret"):
                 assert credentials[name] not in serialized
             self.record("Registry never returns stored credentials")
 
@@ -131,7 +131,7 @@ class Acceptance:
                 admin_tools = (await ac.list_tools()).tools
                 member_tools = (await bc.list_tools()).tools
                 a_names, b_names = {t.name for t in admin_tools}, {t.name for t in member_tools}
-                create = next(n for n in a_names if "__create_product_" in n)
+                create = next(n for n in a_names if "woo__create_product_" in n)
                 assert create not in b_names
                 assert len([n for n in b_names if "__search_" in n]) == 2
                 self.record(
@@ -142,10 +142,10 @@ class Acceptance:
                 assert denied.is_error
                 self.record("Hidden write tool rejected on direct member call")
                 for fragment, arguments in [
-                    ("__get_policy_", {"topic": "shipping"}),
-                    ("__quote_shipping_", {"subtotal": "1500.00"}),
-                    ("__list_products_", {}),
-                    ("__list_orders_", {}),
+                    ("policies__get_policy_", {"topic": "shipping"}),
+                    ("shipping__quote_shipping_", {"subtotal": "1500.00"}),
+                    ("woo__list_products_", {}),
+                    ("woo__list_orders_", {}),
                 ]:
                     name = next(n for n in b_names if fragment in n)
                     result = await bc.call_tool(name, arguments)

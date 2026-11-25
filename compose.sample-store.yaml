@@ -17,9 +17,6 @@ x-store-environment: &store-environment
     define('WP_SITEURL', getenv('STORE_PUBLIC_URL'));
     define('DISALLOW_FILE_EDIT', true);
     define('AUTOMATIC_UPDATER_DISABLED', true);
-x-store-keys: &store-keys
-  WOO_KEY: ck_sample0000000000000000000000000000000000
-  WOO_SECRET: cs_sample0000000000000000000000000000000000
 x-connector: &connector
   image: ghcr.io/satwiksps/reeve:${REEVE_VERSION:-latest}
   build: .
@@ -41,12 +38,12 @@ services:
   reeve:
     environment:
       REEVE_STORE_URL: http://localhost:8081
-      REEVE_ALLOWED_INTERNAL_HOSTS: woo-connector,policies-connector,shipping-connector
+      REEVE_ALLOWED_INTERNAL_HOSTS: store,policies-connector,shipping-connector
       # Read on first start only. Later changes happen in the console.
       REEVE_INITIAL_CONNECTIONS: >-
-        [{"name": "WooCommerce", "slug": "woo", "url": "http://woo-connector:8001/mcp",
-          "credential": "sample-store-connector-token",
-          "read_tools": ["list_products", "list_orders", "get_order"]},
+        [{"kind": "woocommerce", "name": "Reeve Supply", "slug": "woo", "url": "http://store:8080",
+          "consumer_key": "ck_sample0000000000000000000000000000000000",
+          "consumer_secret": "cs_sample0000000000000000000000000000000000"},
          {"name": "Store policies", "slug": "policies", "url": "http://policies-connector:8001/mcp",
           "credential": "sample-store-connector-token", "read_tools": ["get_policy", "search"]},
          {"name": "Shipping", "slug": "shipping", "url": "http://shipping-connector:8001/mcp",
@@ -79,7 +76,9 @@ services:
     depends_on:
       store: {condition: service_healthy}
     environment:
-      <<: [*store-environment, *store-keys]
+      <<: *store-environment
+      WOO_KEY: ck_sample0000000000000000000000000000000000
+      WOO_SECRET: cs_sample0000000000000000000000000000000000
       WP_TITLE: Reeve Supply
       WP_ADMIN_USER: storekeeper
       WP_ADMIN_PASSWORD: sample-store-only
@@ -102,18 +101,11 @@ services:
       timeout: 5s
       retries: 60
 
-  woo-connector:
-    <<: *connector
-    depends_on:
-      store-setup: {condition: service_completed_successfully}
-    environment:
-      <<: *store-keys
-      UPSTREAM_KIND: woo
-      UPSTREAM_TOKEN: sample-store-connector-token
-      WOO_URL: http://store:8080
-      WOO_PUBLIC_URL: http://localhost:8081
   policies-connector:
     <<: *connector
+    # Makes `docker compose up` return once the store is ready to use.
+    depends_on:
+      store-setup: {condition: service_completed_successfully}
     environment: {UPSTREAM_KIND: policies, UPSTREAM_TOKEN: sample-store-connector-token}
   shipping-connector:
     <<: *connector
