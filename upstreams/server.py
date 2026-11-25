@@ -1,4 +1,4 @@
-"""Three independent authenticated Streamable HTTP MCP services, one small runtime."""
+"""Two small MCP services for trying Reeve with something other than a store."""
 
 import hmac
 import os
@@ -12,17 +12,9 @@ from pydantic import Field
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
-from upstreams.commerce import StoreError, WooCommerce
 from upstreams.rules import get_policy, quote_shipping, search_policies
 
-Page = Annotated[int, Field(ge=1, le=10000)]
-PageSize = Annotated[int, Field(ge=1, le=50)]
-OrderId = Annotated[int, Field(gt=0)]
-OrderStatus = Literal[
-    "pending", "processing", "on-hold", "completed", "cancelled", "refunded", "failed"
-]
 READ = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True)
-WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False)
 
 
 class GatewayOnly:
@@ -45,81 +37,11 @@ class GatewayOnly:
         await self.app(scope, receive, send)
 
 
-def build_server(kind: str, woo: WooCommerce | None = None) -> MCPServer:
-    if kind not in {"woo", "policies", "shipping"}:
-        raise ValueError("UPSTREAM_KIND must be woo, policies, or shipping")
+def build_server(kind: str) -> MCPServer:
+    if kind not in {"policies", "shipping"}:
+        raise ValueError("UPSTREAM_KIND must be policies or shipping")
     server = MCPServer(f"Reeve {kind}", version="0.1.0")
-    if kind == "woo":
-        store = woo or WooCommerce(
-            os.getenv("WOO_URL", "http://wordpress"),
-            os.getenv("WOO_KEY", ""),
-            os.getenv("WOO_SECRET", ""),
-            os.getenv("WOO_PUBLIC_URL", ""),
-            os.getenv("STORE_TIMEZONE", "Asia/Kolkata"),
-        )
-
-        async def call(method, **kwargs):
-            try:
-                return await method(**kwargs)
-            except (StoreError, ValueError) as exc:
-                raise ToolError(str(exc)) from None
-
-        @server.tool(annotations=READ)
-        async def list_products(
-            search: Annotated[str, Field(max_length=150)] = "",
-            page: Page = 1,
-            per_page: PageSize = 20,
-        ) -> dict[str, Any]:
-            """List store products. Follow total_pages to retrieve additional pages."""
-            return await call(store.list_products, search=search, page=page, per_page=per_page)
-
-        @server.tool(annotations=WRITE)
-        async def create_product(
-            name: Annotated[str, Field(min_length=1, max_length=200)],
-            price: Annotated[str, Field(max_length=20)],
-            description: Annotated[str, Field(max_length=4000)] = "",
-            sku: Annotated[str | None, Field(max_length=100)] = None,
-        ) -> dict[str, Any]:
-            """Publish a simple product in INR. Price is a decimal string. A unique SKU helps reconcile uncertain results. Never retry an ambiguous timeout automatically."""
-            return await call(
-                store.create_product, name=name, price=price, description=description, sku=sku
-            )
-
-        @server.tool(annotations=READ)
-        async def list_orders(
-            period: Literal["today", "all"] = "today",
-            status: str = "any",
-            page: Page = 1,
-            per_page: PageSize = 20,
-        ) -> dict[str, Any]:
-            """List orders, defaulting to today in the store timezone. Follow total_pages. Returns delivery region without customer names, email or street addresses."""
-            valid = {
-                "any",
-                "pending",
-                "processing",
-                "on-hold",
-                "completed",
-                "cancelled",
-                "refunded",
-                "failed",
-            }
-            if status not in valid:
-                raise ToolError("Unsupported order status")
-            return await call(
-                store.list_orders, period=period, status=status, page=page, per_page=per_page
-            )
-
-        @server.tool(annotations=READ)
-        async def get_order(order_id: OrderId) -> dict[str, Any]:
-            """Get an order by its numeric ID, with line items, totals and delivery region."""
-            return await call(store.get_order, order_id=order_id)
-
-        @server.tool(annotations=WRITE)
-        async def update_order_status(order_id: OrderId, status: OrderStatus) -> dict[str, Any]:
-            """Change an order status. Marking refunded does not issue a payment refund. Requires administrator permission."""
-            return await call(store.update_order_status, order_id=order_id, status=status)
-
-    elif kind == "policies":
+    if kind == "policies":
 
         @server.tool(name="get_policy", annotations=READ)
         def policy(topic: Literal["shipping", "returns", "fulfillment"]) -> dict[str, Any]:
@@ -165,14 +87,13 @@ def build_server(kind: str, woo: WooCommerce | None = None) -> MCPServer:
 
     @server.custom_route("/health/ready", methods=["GET"])
     async def ready(request: Request):
-        # This checks the MCP workload, not downstream store health, to avoid restart cascades.
         return JSONResponse({"status": "ok", "service": kind})
 
     return server
 
 
 def create_app(kind: str | None = None, token: str | None = None):
-    server = build_server(kind or os.getenv("UPSTREAM_KIND", "woo"))
+    server = build_server(kind or os.getenv("UPSTREAM_KIND", "policies"))
     app = server.streamable_http_app(stateless_http=True, json_response=True, host="0.0.0.0")
     return GatewayOnly(app, token or os.getenv("UPSTREAM_TOKEN", ""))
 
