@@ -36,7 +36,7 @@ docker compose exec postgres pg_restore -U reeve -d reeve --clean --if-exists tm
 docker compose up -d
 ```
 
-Sign in, open **Connections** and check that each one says Connected. Practise this once before you need it.
+Sign in, open **Stores** and check that each one says Connected. Practise this once before you need it.
 
 ## Upgrade
 

@@ -12,12 +12,12 @@ Reeve is an MCP **gateway**. AI clients connect to one address, where each perso
 
 | Part | What it does |
 | --- | --- |
-| **Connections** | Your [WooCommerce stores](woocommerce.md) and any MCP servers, each with its own encrypted credential |
+| **Stores** | Your [WooCommerce stores](woocommerce.md) and any MCP servers, each with its own encrypted credential |
 | **Permissions** | Every new tool is administrator-only until you allow members to use it |
 | **Rules** | What may happen by itself, what [a person approves first](approvals.md), and what is blocked |
 | **Connected apps and keys** | People sign in from [their AI client](external-clients.md), or use a personal key. Ending one takes effect on the next call |
 | **Activity** | Who called which tool, how long it took and how it ended |
-| **Chat** | An optional assistant in the console, under the same rules |
+| **Assistant** | An optional chat in the console, under the same rules |
 
 ## Choose a guide
 

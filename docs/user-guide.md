@@ -2,17 +2,21 @@
 
 Sign in with the account created during [installation](getting-started.md#start-reeve), or accept an invitation from an administrator. Reeve does not have public self-registration.
 
-| Page | What you can do |
+| Page | What it is for |
 | --- | --- |
-| **Chat** | Ask about the store and review proposed changes |
+| **Overview** | What waits for you, what AI clients did lately, and whether your stores answer |
 | **Approvals** | Decide about changes that wait for a person, or follow your own requests |
-| **Connections** | See connected services and available tools; administrators also manage them |
-| **Rules** | See which changes ask first; administrators also change them and set up alerts |
-| **Team & keys** | Administrators invite users, manage roles, see connected apps and issue API keys |
-| **My API keys** | Members manage their own connected apps and API keys |
-| **Activity** | Inspect tool calls and connection performance |
+| **Activity** | Every call: who made it, through which client, and how it went |
+| **Assistant** | Ask about the store without leaving the console |
+| **Stores** | Your stores and MCP servers, and who may use their tools |
+| **AI clients** | Connect Claude, ChatGPT and others, and create keys |
+| **Rules** | What may happen without asking. Administrators change them |
+| **People** | Invite people and manage roles. Only for administrators |
+| **Settings** | Your password, the theme and, for administrators, alerts |
 
-On a phone, open the navigation menu to switch pages. The sign-out button sits beside your account details at the bottom of the navigation. Reeve and WordPress use separate accounts.
+The first four are at the bottom of the screen on a phone, and **More** has the rest. The console follows the light or dark theme of your device. Choose another one in **Settings** or in the account menu, where you also sign out. Reeve and WordPress use separate accounts.
+
+A new installation shows its next steps on the Overview: connect a store, connect an AI client, decide what may happen without you, and invite your team. Once calls come in, their numbers take over. Days start at midnight where you are.
 
 ## Roles and permissions
 
@@ -24,7 +28,7 @@ The bundled connections start with these permissions:
 | See customers' names, contact details and addresses | Yes | No |
 | Change products, stock, orders and coupons, or refund | Yes, under your [rules](approvals.md) | Only with tools you open to the team, under the same rules |
 | Approve changes and edit rules | Yes | No |
-| View connection summaries | Yes | Yes |
+| See stores and their state | Yes | Yes |
 | Connect, edit or pause stores and MCP servers | Yes | No |
 | Change tool permissions or manage the team | Yes | No |
 | Create and revoke API keys | Own keys or another member's keys | Own keys |
@@ -34,29 +38,29 @@ The bundled connections start with these permissions:
 
 These rules are enforced by the backend. Newly discovered tools default to administrator-only until an administrator reviews them and marks them as read tools. A read permission means the tool is made available to members; only assign it to a tool whose behavior you trust to be read-only. For a store's own tools Reeve knows which ones make changes, and says so next to each one.
 
-[Rules and approvals](approvals.md) apply on top of these permissions, to chat and to every other AI client.
+[Rules and approvals](approvals.md) apply on top of these permissions, to the assistant and to every other AI client.
 
-## Use chat and review writes
+## Use the assistant
 
-Chat uses the tools available to the signed-in user. Start with a read, such as:
+The assistant uses the tools that are open to you. Start with a question, such as:
 
 > What products are in the store?
 
-The starter cards place a suggested question in the message box so you can edit it before sending. Replies support headings, lists, tables and code. Images appear as links. If you scroll back while a reply arrives, your reading position stays in place; use **Jump to latest** to return to the newest message.
+The suggestions put a question in the message box, so you can edit it before sending. Answers can have headings, lists, tables and code. Images appear as links. If you scroll back while an answer arrives, your place is kept; **Jump to latest** takes you to the end.
 
-Tool calls and their results remain visible in the conversation. You can also ask for a change:
+What each tool was sent and what it answered stays visible in the conversation. You can also ask for a change:
 
 > Publish a product called Field notebook priced at INR 249, SKU FIELD-NOTEBOOK-01.
 
-Unless a [rule](approvals.md) allows it, a card shows what would change. Administrators approve it right there. A member's request waits in **Approvals** for an administrator, and the conversation can go on meanwhile. New products stay drafts unless you ask to publish them. Choose a SKU that is not already in the store.
+Unless a [rule](approvals.md) allows it, the change is shown with its values before and after. Administrators approve it right there. A member's request waits in **Approvals** for an administrator, and the conversation can go on meanwhile. New products stay drafts unless you ask to publish them. Choose a SKU that is not already in the store.
 
-If a write times out, check the store before trying again. A lost response does not prove that the store rejected the change, and the gateway does not automatically retry writes.
+If a change times out, check the store before trying again. A lost answer does not prove that the store refused the change, and Reeve does not repeat changes by itself.
 
-Conversation content stays in memory in the current browser tab. Reloading, signing out or starting a new chat clears it; switching workspace pages does not. Completed tool activity remains in PostgreSQL. Long chats send only a bounded recent context to Gemini, so restate an older detail if it is needed for the next request.
+The conversation is kept in this browser tab. Reloading, signing out or starting a new chat clears it; opening another page does not. The calls it made stay in Activity. Only a limited part of a long conversation is sent to Gemini, so repeat an older detail if the next request needs it.
 
 ### Provider rate limits
 
-If Gemini returns a quota error, chat keeps your message available to retry and shows a countdown before you can send it again. It does not resend automatically. Reeve pauses new model requests for everyone using the same copy of Reeve during this cooldown. It uses the provider's retry hint when available, otherwise 60 seconds. A cooldown ending does not guarantee that daily quota has reset. Connections, Activity and [direct MCP calls](external-clients.md#connect-by-signing-in) remain available without Gemini.
+If Gemini returns a quota error, the assistant keeps your message available to retry and shows a countdown before you can send it again. It does not resend automatically. Reeve pauses new model requests for everyone using the same copy of Reeve during this cooldown. It uses the provider's retry hint when available, otherwise 60 seconds. A cooldown ending does not guarantee that daily quota has reset. Connections, Activity and [direct MCP calls](external-clients.md#connect-by-signing-in) remain available without Gemini.
 
 [Gemini quotas](https://ai.google.dev/gemini-api/docs/rate-limits) apply per project, not per API key. Check the configured project's limits in Google AI Studio. Extra keys do not increase that project's allowance. To use less quota, ask focused questions, request smaller result pages, and start a new chat when earlier context is no longer needed. Reeve does not switch accounts or enable billing automatically.
 
@@ -76,7 +80,7 @@ The store uses INR and the Asia/Kolkata timezone. It has no outbound email provi
 
 ## Invite a member
 
-In **Team & keys**, create a member invitation and copy its link. Invitations are delivered by copying the link; the application does not send email. They expire after two days and can be accepted once.
+In **People**, choose **Invite someone** and copy the link. Invitations are delivered by copying the link; the application does not send email. They expire after two days and can be accepted once.
 
 Accepting an invitation signs in as that invited account, replacing any existing session in the same browser profile. Other tabs refresh their identity and clear the previous account's workspace state. Use a separate browser profile if you need administrator and member sessions open simultaneously.
 
@@ -84,11 +88,11 @@ An invalid, expired or used link leaves the current session unchanged. An existi
 
 ## Connect an AI client
 
-**Connected apps** shows the address to enter in Claude, ChatGPT, VS Code or another MCP client. The client opens Reeve, where you sign in and agree; [AI clients](external-clients.md) explains the page and lists the steps for each client. Every app you connect appears in the list with its last use. Select **Disconnect** to end its access at once.
+**AI clients** shows the address to enter in Claude, ChatGPT, VS Code or another MCP client. The client opens Reeve, where you sign in and agree; [AI clients](external-clients.md) explains the page and lists the steps for each client. Every app you connect appears in the list with its last use. Select **Disconnect** to end its access at once.
 
 ## Create an API key
 
-Scripts and clients that cannot sign in use a key. Open **My API keys** as a member, or **Team & keys** as an administrator. Select **Create key**, give it a recognizable name, choose when it expires and copy the full key when it appears. The complete key is shown only once. Administrators can also issue a key for another active user; that key uses the selected user's permissions.
+Scripts and clients that cannot sign in use a key. Open **AI clients** and select **Create key**, give it a recognizable name, choose when it expires and copy the full key when it appears. The complete key is shown only once. Administrators can also issue a key for another active user; that key uses the selected user's permissions.
 
 Keys last 90 days unless you choose otherwise. The list marks a key **Expires soon** in its last week and **Expired** after that. An expired key cannot be extended: create a new one and replace it in the client. Choose **Never** only for something that has to run unattended.
 
@@ -104,7 +108,7 @@ This combines the Store policies and Shipping connections. Shipping quotes use t
 
 ## Manage connections and access
 
-Administrators manage connections and who can use each tool in **Connections**. For a store, follow [WooCommerce stores](woocommerce.md). For an MCP server:
+Administrators manage connections and who can use each tool in **Stores**. For a store, follow [WooCommerce stores](woocommerce.md). For an MCP server:
 
 1. Choose **Add MCP server** and enter a name, a unique slug, its MCP URL and the authentication it requires. A slug is a short identifier such as `inventory`. Public destinations must use HTTPS; internal destinations must be approved in deployment configuration.
 2. Check the connection and expand its tools. The slug becomes part of each external tool name and cannot be changed later.
@@ -115,30 +119,25 @@ Use the tool search inside a connection to find a tool by name or description. F
 
 Connection status refreshes while the page is visible. Disabling a connection removes its tools from discovery; removing it also deletes the registration. Both preserve past activity. Stale direct calls are rejected even if a client retains a cached tool name. A blank credential field during editing preserves the existing credential; use the explicit removal option to clear it.
 
-Revoke a key or disconnect an app in **Team & keys** or **My API keys** when it is no longer needed. Its next request fails, including requests on an initialized MCP transport. An operation that has already been dispatched may still finish. The system also prevents demoting or deactivating the last active administrator.
+Revoke a key or disconnect an app in **AI clients** when it is no longer needed. Its next request fails, including requests on an initialized MCP transport. An operation that has already been dispatched may still finish. The system also prevents demoting or deactivating the last active administrator.
 
-The team list shows active members by default. Use **Show deactivated members** to inspect or reactivate an earlier account. Keys and invitations also have history controls, so completed records remain available without crowding the active view.
+Lists show what is active. Use **Show deactivated**, **Show revoked** or **Show earlier ones** for the rest, for example to let someone back in.
+
+Change your own password in **Settings**. Every other browser is signed out. Keys and connected apps keep working, so end them too if someone else may have used your account.
 
 ## Read activity and recover from errors
 
-Use **Activity** to inspect tool calls, their outcomes and performance. Members see only their own activity; administrators can inspect the team or select a teammate. Connection and teammate filters apply to both the overview and history.
+**Activity** lists every call with its time, the person, the AI client and the outcome. Changes are described in words, such as "Refund 210.00 INR on order 1039". Members see their own calls; administrators see everyone's. Filter by store, person, outcome, or only changes. **Details** shows the rule that applied, who approved it, the exact tool, the error and the request ID.
 
-The overview shows calls started within the last hour, 24 hours or seven days. It reports call counts, failure rate, median and p95 latency, with a breakdown by connection and outcome. Median is the middle response time; p95 is the time within which approximately 95% of measured calls finished. **Refresh** updates both sections; the overview shows when it was measured.
-
-History shows calls across all time, regardless of the overview's time window. Its outcome filter does not change the overview. Open **Details** for a call's request ID and error.
-
-Use **View history** at the top to jump directly to the call list. The per-connection metrics table can scroll sideways when the available width is limited.
-
-Latency measures the complete gateway call, including waiting, connection setup and execution. Denied, invalid, cancelled and in-progress calls count toward activity but do not enter failure-rate or latency calculations. **No data** means there is no eligible measurement. Small samples can vary widely. For exact calculations, see the [activity API reference](CONTRACT.md#activity).
+**Speed and failures** counts the last hour, day or week. **Usual time** is the median: half of the calls were faster. **Slow calls** is the 95th percentile: 19 of 20 were faster. Both cover the whole call, including Reeve and the connection. Calls that were blocked, cancelled or are waiting count as calls, but not as failures. **No data** means that nothing ran, and a few calls are not enough to judge by. For exact definitions, see the [API reference](CONTRACT.md#activity).
 
 | What you see | What to do |
 | --- | --- |
-| Chat is not configured | Ask the operator to configure the provider key; connections and external MCP remain available |
+| The assistant is off | Ask the operator to configure the provider key; connections and external MCP remain available |
 | Provider quota error | Wait for the provider's quota to become available; external MCP tools do not need Gemini |
 | A call timed out | Check the store and Activity before repeating a write; for a large read, request fewer records |
-| Connection is Unreachable | Inspect its error and check the service; other connections can still work |
-| Activity overview is unavailable | Use **Try again**; the history can remain available while summary metrics are unavailable |
-| No calls in this window | Choose a longer window or change your filters |
+| A store is not reachable | Inspect its error and check the service; other connections can still work |
+| "These numbers are unavailable" in Activity | Use **Try again**. The list of calls can still work |
 | A request expired, or the values changed | Ask for the change again, or review the new values |
 | Key was revoked or expired, or the session ended | Create a new key, or sign in again |
 

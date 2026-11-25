@@ -6,7 +6,7 @@ Changes follow your [rules](approvals.md) in every client, and by default each o
 
 ## Connect by signing in
 
-Replace the address if your installation has its own domain. **Team & keys** (or **My API keys**) shows the right one to copy.
+Replace the address if your installation has its own domain. **AI clients** in the console shows the right one to copy.
 
 ### Claude Code
 
@@ -52,13 +52,13 @@ The page in Reeve names the app, says where your browser goes next, and shows wh
 - Administrators choose between **Look things up and make changes** and **Only look things up**. With the second, the app does not even see tools that change something.
 - An app acts as you, with your current role. It cannot approve changes.
 
-An app stays connected while it is used. After 30 days without use, it has to sign in again. **Disconnect** in **Team & keys** ends its access at once.
+An app stays connected while it is used. After 30 days without use, it has to sign in again. **Disconnect** in **AI clients** ends its access at once.
 
 ## Connect with a key
 
 Use a personal key for scripts, for clients that cannot sign in, and when Reeve has neither HTTPS nor a `localhost` address.
 
-1. Open **My API keys**, or **Team & keys** if you are an administrator.
+1. Open **AI clients** in the console.
 2. Create a key named after the client and choose how long it should work. Tick **Only look things up** if it should never change anything.
 3. Copy the key. Reeve shows it once.
 

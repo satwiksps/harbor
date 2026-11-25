@@ -19,7 +19,7 @@ Create a key for Reeve alone. You can then revoke it in WooCommerce without brea
 
 ## Connect the store
 
-In Reeve, open **Connections** and choose **Connect a store**. Enter the address, the consumer key and the consumer secret. Reeve tries them before saving anything, and tells you what to fix if the store refuses.
+In Reeve, open **Stores** and choose **Connect a store**. Enter the address, the consumer key and the consumer secret. Reeve tries them before saving anything, and tells you what to fix if the store refuses.
 
 The store's title, currency and time zone come from WooCommerce. The title becomes the start of each tool's name, so AI clients can tell stores apart.
 

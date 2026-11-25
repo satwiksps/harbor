@@ -71,7 +71,7 @@ An "allow" rule is therefore an exception to asking, not to other rules.
 
 ## Let members ask
 
-Tools that change a store start as administrator-only. To let a member's AI client ask for refunds, open **Connections**, expand the store's tools and give `refund_order` to the **Whole team**. With the default setting, each refund then waits for an administrator.
+Tools that change a store start as administrator-only. To let a member's AI client ask for refunds, open **Stores**, expand the store's tools and give `refund_order` to the **Whole team**. With the default setting, each refund then waits for an administrator.
 
 Do this only for tools whose rules you have thought about: if a rule allows a call, a member's client can make it without asking.
 
