@@ -28,6 +28,7 @@ These are HTTP API errors. A valid MCP `tools/call` request can instead return a
 | `POST /api/auth/login` | `{email, password}` | `{user, csrf_token}` and a session cookie |
 | `GET /api/auth/me` | None | `{user, csrf_token}` |
 | `POST /api/auth/logout` | None | Revokes the current session and clears its cookie |
+| `POST /api/auth/password` | `{current, new}` | Changes the password and ends the person's other sessions. `403` if the current one is wrong |
 | `GET /api/invites/{token}` | None | `{email, role, expires_at}` |
 | `POST /api/auth/accept-invite` | `{token, name, password}` | `{user, csrf_token}` and a fresh invited-account session |
 | `GET /api/health` | None | `{status, chat_configured, store_url, gateway_url}` |
@@ -177,6 +178,21 @@ The console settles a request with two routes of its own, for a signed-in person
 
 A request can be decided once, within ten minutes.
 
+## Overview
+
+`GET /api/overview` returns what the first page of the console shows. `days` is 7 to 90, by default 7, and `zone` is a time zone name such as `Asia/Kolkata`, by default UTC. Days start at midnight in that zone.
+
+| Field | Meaning |
+| --- | --- |
+| `days` | `{date, changes, lookups}` for each day, oldest first, counting calls that succeeded |
+| `changes`, `lookups` | The totals of those days |
+| `blocked`, `failed` | Calls that were denied, and calls that ended in an error or timed out |
+| `turned_down` | Requests for approval that someone else refused |
+| `recent` | The latest six changes: `{id, timestamp, title, user_name, client, outcome, rule, approved_by, error}` |
+| `setup` | For administrators: whether there is a client, a rule and a team yet |
+
+Members see numbers about their own calls.
+
 ## Activity
 
 `GET /api/audit` returns `{items, total}` and accepts these query parameters:
@@ -186,10 +202,11 @@ A request can be decided once, within ten minutes.
 | `limit` | Page size, default 50; allowed range 1 to 200 |
 | `offset` | Non-negative offset, default 0 |
 | `outcome` | Exact outcome, such as `success`, `error`, `denied` or `pending` |
+| `changes` | `true` for calls that make changes, `false` for look-ups |
 | `server_id` | Upstream filter |
 | `user_id` | User filter for administrators |
 
-Members always see only their own records. Entries include the originating user, server and tool names, timestamp, duration, outcome, error and request ID. Changes also have the `amount`, `currency` and `percent` that rules use, the deciding `rule`, and `approval_id` and `approved_by`. The outcome `waiting` means the call became a request for approval; its run is an entry of its own.
+Members always see only their own records. Entries include the originating user, server and tool names, timestamp, duration, outcome, error and request ID. `client` is the name of the key or app that was used, or `Reeve chat`. Changes also have a `title` in words, the `amount`, `currency` and `percent` that rules use, the deciding `rule`, and `approval_id` and `approved_by`. The outcome `waiting` means the call became a request for approval; its run is an entry of its own.
 
 `GET /api/audit/summary` aggregates the same audit trail without pagination or an outcome filter:
 
