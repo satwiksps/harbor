@@ -26,6 +26,7 @@ nav:
   - Overview: index.md
   - Get started:
       - Installation: getting-started.md
+      - WooCommerce stores: woocommerce.md
       - Console guide: user-guide.md
       - AI clients: external-clients.md
   - Operate:
