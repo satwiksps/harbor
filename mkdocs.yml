@@ -27,6 +27,7 @@ nav:
   - Get started:
       - Installation: getting-started.md
       - WooCommerce stores: woocommerce.md
+      - Rules and approvals: approvals.md
       - Console guide: user-guide.md
       - AI clients: external-clients.md
   - Operate:
