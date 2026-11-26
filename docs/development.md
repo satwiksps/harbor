@@ -81,10 +81,28 @@ uv run python -m tests.browser_activity_resilience
 uv run python -m tests.browser_stores
 uv run python -m tests.browser_approvals
 uv run python -m tests.browser_connect
+uv run python -m tests.browser_overview
+uv run python -m tests.browser_pages
 Remove-Item Env:REEVE_URL
 ```
 
-They cover keyboard access, responsive layouts, Activity metrics and filters, formatted replies, unsafe Markdown, reading position, approval focus, agreeing to connect an app, unsaved permission edits and member controls. The resilience checks exercise expired sessions, account changes during pending requests, provider cooldowns, malformed replies, uncertain mutations and concurrent connection edits. CI runs all ten harnesses against a production frontend build. Browser fixtures cannot establish that a deployed backend or provider works.
+They cover keyboard access, responsive layouts, Activity metrics and filters, formatted replies, unsafe Markdown, reading position, approval focus, agreeing to connect an app, unsaved permission edits and member controls. The resilience checks exercise expired sessions, account changes during pending requests, provider cooldowns, malformed replies, uncertain mutations and concurrent connection edits. `tests.browser_pages` opens every page in both themes and three sizes, and checks each view with [axe-core](https://github.com/dequelabs/axe-core) for contrast, names and structure. Add new pages and dialogs to its list. CI runs all twelve harnesses against a production frontend build. Browser fixtures cannot establish that a deployed backend or provider works.
+
+The pictures in the README show the made-up shop from `tests/console_sample.py`. After a visible change, take them again with the preview running:
+
+```sh
+REEVE_URL=http://127.0.0.1:5175 uv run python scripts/take-screenshots.py
+```
+
+### Changing how the console looks
+
+Every colour is a pair for light and dark in `dashboard/src/styles/tokens.css`. Use those names and write no colour anywhere else, and both themes stay complete. `parts.css` has the buttons, forms, lists and dialogs that pages share; look there before adding a class.
+
+Three habits keep it readable:
+
+- Amber means that something waits for a person. Nothing else is amber.
+- A state has an icon and a word, never only a colour.
+- A changed value is shown before and after, with figures lined up.
 
 ## Checks against a running installation
 
