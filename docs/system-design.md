@@ -11,7 +11,8 @@ Reeve gives a team one Model Context Protocol (MCP) gateway to its store and oth
 | MCP | Official Python SDK; Streamable HTTP gateway and clients |
 | Chat | Google Gen AI SDK and Gemini; tool selection and response generation |
 | Application data | PostgreSQL, SQLAlchemy and Alembic migrations |
-| Sample store | Optional: WordPress, WooCommerce and MariaDB, with three sample MCP services |
+| Stores | Built-in WooCommerce connection over its REST API |
+| Sample store | Optional: WordPress, WooCommerce and MariaDB, with two sample MCP services |
 | Deployment | One container image and PostgreSQL, started with Docker Compose |
 | Documentation | MkDocs with Material; built as a static site |
 
@@ -22,7 +23,8 @@ Dependency lockfiles and container definitions record exact versions. See [devel
 | Decision | Alternatives considered | Reason |
 | --- | --- | --- |
 | One FastAPI service for identity, registry, gateway, chat and audit | Separate management API and gateway services | One team and one replica do not need independent scaling. A single process shares the session check, permission check and audit code across the console API, `/mcp` and chat. A split would add an internal API with its own authentication. The modules (`reeve/gateway.py`, `reeve/chat.py`) are separable if that changes. |
-| WooCommerce REST API for the commerce upstream | WP-CLI; SQL against MariaDB | REST applies WooCommerce's own validation, hooks and stock rules, and works over the network with a scoped key. WP-CLI would need a shell on the store's server for every call. SQL would bypass WooCommerce's rules, and its schema is not a stable interface. |
+| Store connections run inside Reeve | A separate MCP service per store; WooCommerce's own MCP tools | A service per store is one more thing to deploy, secure and upgrade, and it hides from Reeve what a call means. Built in, Reeve knows which tools change something, which reveal customers and whether a failed call reached the store. WooCommerce's own tools need a plugin, cover one store and follow WordPress roles; they still work as an ordinary MCP server. |
+| WooCommerce REST API for stores | WP-CLI; SQL against MariaDB | REST applies WooCommerce's own validation, hooks and stock rules, and works over the network with a scoped key. WP-CLI would need a shell on the store's server for every call. SQL would bypass WooCommerce's rules, and its schema is not a stable interface. |
 | Public tool names `slug__name_hash` | Server prefix only; opaque IDs | A prefix alone can still collide after names are sanitized and shortened. An eight-character hash of the original name keeps aliases unique and stable, and the readable part helps people and models. Aliases stay within 60 characters. |
 | SHA-256 for API keys, Argon2 for passwords | Argon2 for both | Keys are 256-bit random values, so a fast hash is not guessable, and every MCP request must look one up. Argon2 costs 64 MiB per check and would sit on that path. Passwords are low-entropy, so they need a slow hash. |
 | Credentials encrypted in PostgreSQL, in the same row as their connection | A Kubernetes Secret; a separate secrets manager | Earlier versions used a Kubernetes Secret. Saving a connection then meant two writes that could succeed separately, every tool call waited on a lock and an API request, and Reeve could only run on Kubernetes. One row makes a change atomic, and a call reads the address, revision and credential together. The cost is that the secret key must be backed up apart from the database. |
@@ -33,7 +35,7 @@ Dependency lockfiles and container definitions record exact versions. See [devel
 
 ## Components
 
-An upstream is a connected MCP service. The gateway is the shared entry point that authenticates clients, applies permissions and routes their calls.
+An upstream is a connected store or MCP server. The gateway is the shared entry point that authenticates clients, applies permissions and routes their calls.
 
 ```mermaid
 ---
@@ -49,12 +51,12 @@ config:
 ---
 flowchart TB
     accTitle: Reeve service architecture
-    accDescr: The console and external clients reach the FastAPI application and MCP gateway. The gateway stores identity, encrypted credentials and activity in PostgreSQL and routes tools to the connected MCP servers, which call the store. Chat optionally uses a model provider.
+    accDescr: The console and external clients reach the FastAPI application and MCP gateway. The gateway stores identity, encrypted credentials and activity in PostgreSQL and routes tools to connected stores and MCP servers. Chat optionally uses a model provider.
     UI[React console] -->|Session cookie| API[FastAPI and MCP gateway]
     CLI[External MCP client] -->|Bearer key| API
     API --> PG[(PostgreSQL)]
-    API -->|Connection credentials| MCP[Connected MCP servers]
-    MCP -->|For example, REST| STORE[Your store]
+    API -->|REST with the store's key| STORE[WooCommerce stores]
+    API -->|Connection credentials| MCP[Other MCP servers]
     API -.->|Optional| LLM[Model provider]
 ```
 
@@ -70,7 +72,7 @@ FastAPI serves the console's static files and contains the identity, registry, g
 
 The Reeve container runs without root, with a read-only file system, no Linux capabilities and `/data` as its only persistent path.
 
-The sample store adds WordPress with MariaDB, and three small MCP services. WooCommerce owns products, checkout, prices and orders; its adapter uses the REST API. The policies and shipping services answer from fixed sample rules and connect to no carrier. Their source is in `upstreams/`.
+The sample store adds WordPress with MariaDB, connected like any other store, and two small MCP services. The policies and shipping services answer from fixed sample rules and connect to no carrier. Their source is in `upstreams/`.
 
 ## One tool execution path
 
@@ -157,9 +159,9 @@ Each upstream's tool catalogue is refreshed independently under a timeout. Tool 
 
 Execution has per-upstream concurrency limits and an overall deadline. Untrusted schema work runs in one reusable subprocess. Starting the process and importing its validator have a separate five-second readiness limit; each untrusted validation operation retains a two-second execution deadline. Timeout or cancellation kills and reaps the worker. Input is capped at 512 KiB, 64 nesting levels and 20,000 JSON nodes. Linux deployments also restrict the worker's address space. Startup, queueing and execution remain subject to the surrounding tool or discovery deadline, and ordinary API requests do not wait on the worker.
 
-Writes are not automatically retried. Any failure after write dispatch can mean the store committed a mutation before the response was usable, so the response and audit record advise reconciling state before retrying. A unique SKU helps reconcile product creation; exactly-once delivery is not guaranteed.
+Writes are not automatically retried. Any failure after write dispatch can mean the store committed a mutation before the response was usable, so the response and audit record advise reconciling state before retrying. A unique SKU helps reconcile product creation; exactly-once delivery is not guaranteed. [Built-in store tools](#built-in-stores) know whether they sent a change, so they give this warning only when it applies.
 
-Upstream calls bypass the MCP client's automatic output-schema validation and retry behavior. The gateway validates successful structured results against the reviewed output schema in the same bounded worker used for input validation. A malformed or expensive output schema cannot occupy the API event loop. Tools must return a completed result; interactive continuations are reported as unsupported. The WooCommerce adapter also enforces a ten-second total request deadline, a two-megabyte response limit and strict JSON number parsing. It requests uncompressed responses and rejects compressed replies before decoding. It closes timed-out streams and reports an uncertain outcome for writes.
+Upstream calls bypass the MCP client's automatic output-schema validation and retry behavior. The gateway validates successful structured results against the reviewed output schema in the same bounded worker used for input validation. A malformed or expensive output schema cannot occupy the API event loop. Tools must return a completed result; interactive continuations are reported as unsupported.
 
 Chat shares a provider-rate-limit cooldown across the users of one copy. It honors structured retry hints and rejects excess concurrent requests immediately. The only automatic model retry is one explicit provider `503`; it retries that generation request without repeating completed tool calls. A quota error never triggers account switching or a write retry. See [provider rate limits](user-guide.md#provider-rate-limits) for user-facing recovery steps.
 
@@ -181,11 +183,27 @@ An administrator's edit locks the connection's row, checks that the administrato
 
 A new installation offers setup until its first account exists. Unattended installations can provide the administrator and connections through the environment; those are read once, so later starts never bring back something an administrator deleted.
 
-## Sample store correctness
+## Built-in stores
 
-The adapter uses OAuth 1.0 HMAC-SHA256 for internal HTTP requests, with credentials in the Authorization header. WooCommerce signs against its public home URL, so transport and signing origins are configured separately. The consumer secret is not sent in a URL. Request signing is not payload encryption.
+`reeve/stores/` turns a store's API into tools. Each tool is a Python function: its signature becomes the input schema and its docstring the description, so what a model reads cannot drift from what runs. The gateway treats a store like any other upstream, with the same permission checks, call slots, deadlines and Activity.
 
-Prices remain decimal strings and Python Decimal values. The sample store uses INR and Asia/Kolkata. Today's order bounds use the configured store timezone. Lists expose page counts so callers can request further pages. Order tools project only the fields needed for operations and shipping regions.
+**Connecting.** Reeve reads WordPress's public index for the store's title, time zone and address, then uses the key to read the currency. Nothing is saved until both succeed. The answers are kept with the connection, because every call needs them. A working store is checked every five minutes rather than every few seconds, since each check starts WordPress.
+
+**Signing in.** Over HTTPS, WooCommerce takes the key and secret with each request. When WordPress does not notice that its visitors use HTTPS, which happens behind some proxies, it accepts only OAuth 1.0 signatures; Reeve finds this out while connecting. Signatures are calculated for the address WordPress knows itself by, which can differ from the one Reeve connects to.
+
+**Changing things once.** WooCommerce's API has no idempotency keys, so a refund whose answer got lost cannot simply be repeated. Three measures work together:
+
+1. The request carries the value it expects to replace: the amount refunded so far, or the current stock. Reeve compares it before changing anything. WooCommerce records a refund before it contacts the payment provider, so even one still in progress is visible.
+2. A lease in PostgreSQL, one per order or product, makes changes take turns across copies of Reeve. After an unclear result it is kept until it runs out, 60 seconds after the change began, which covers a request that is still on its way.
+3. Stock is changed by the difference, not to a total. A sale between the check and the change is kept.
+
+Reeve could instead have searched for a hidden marker on each refund. That finds a refund that worked but proves nothing when there is none yet, so the caller would still have to wait.
+
+**Refund amounts.** A refund with items is spread over the lines and each of their taxes in proportion, and units lost to rounding go to the parts that lost the most, so the parts always equal the amount. Without this, WooCommerce's tax reports would not show the refund. Newer versions can calculate it themselves; doing it here keeps older stores correct.
+
+**What is kept.** Results contain only named fields. Orders leave out the customer, and Reeve does not even request those fields from the store. Activity records Reeve's own wording for a failure, and the store's message goes only to the caller.
+
+Amounts are decimal strings and Python Decimal values, never floating point, until the refund request itself, whose format requires numbers.
 
 ## Starting, upgrading and scaling
 
@@ -197,7 +215,7 @@ Copies share nothing but the database, and coordinate through it in three ways:
 
 - **Row locks** serialize edits to one connection, member or approval.
 - **Rate limits** store one number per caller: the moment at which it would have used up its allowance. A request moves that moment forward in a single `INSERT ... ON CONFLICT` statement, or is refused. There is no list of past requests to keep, and no gap between checking and counting. Callers are stored as hashes, in an unlogged table, because losing these numbers in a crash costs nothing.
-- **A lease** decides which copy checks connections and deletes old records. The holder renews it every 15 seconds and it lasts 45. A copy that shuts down gives it up at once.
+- **A lease** decides which copy checks connections and deletes old records. The holder renews it every 15 seconds and it lasts 45. A copy that shuts down gives it up at once. The same mechanism makes [refunds and stock changes](#built-in-stores) take turns.
 
 All three use the database's clock, so copies on servers with different clocks agree. A lease row works through connection poolers, which session-level advisory locks do not. A copy that stalls past its lease could briefly overlap with its successor, so the jobs are written to be harmless when repeated.
 
