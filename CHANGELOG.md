@@ -6,6 +6,9 @@ Notable changes to Reeve. The format follows [Keep a Changelog](https://keepacha
 
 ### Added
 
+- A new console, with a dark theme and a layout for phones. The Overview shows what waits for you and what AI clients did, and Activity describes changes in words.
+- Activity records which AI client made each call.
+- Change your own password in the settings. It signs out every other browser.
 - AI clients connect by signing in. Claude, ChatGPT, VS Code and others need only the address; the person agrees in the browser and can disconnect the app later. Personal keys still work.
 - Keys and apps that can only look things up, whatever their owner may do.
 - Rules that allow, ask about or block a change by tool, connection, person, amount, percentage and daily total. A rule can be tried on past calls before it is saved.
@@ -25,6 +28,7 @@ Notable changes to Reeve. The format follows [Keep a Changelog](https://keepacha
 
 ### Changed
 
+- "Connections" is now called Stores, "Team & keys" became AI clients and People, and alerts moved to Settings. Old bookmarks still work.
 - Every change now asks for approval until a rule or the default allows it. Before, only the built-in chat asked, and an administrator's API key could change a store directly.
 - Approvals in chat wait 24 hours instead of five minutes, and any administrator can decide about them.
 - The project is now called Reeve. It was developed as Harbor. Environment variables, request headers, the session cookie, key prefix, images and Kubernetes resources use the new name, so an existing Harbor installation cannot be upgraded in place.
@@ -37,6 +41,7 @@ Notable changes to Reeve. The format follows [Keep a Changelog](https://keepacha
 
 ### Fixed
 
+- The assistant timed out on every question when about twenty tools were connected. It no longer asks Gemini for a fixed amount of thinking.
 - Reeve waits for the database instead of exiting during startup.
 - Tool calls no longer wait while an administrator edits another connection.
 - Opening Reeve at the wrong address explains which one to use.
