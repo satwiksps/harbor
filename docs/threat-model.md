@@ -14,13 +14,19 @@ Members see their own Activity and keys. They can read any store records exposed
 
 Dashboard sessions use opaque tokens stored as hashes, HttpOnly cookies, origin checks and CSRF protection. Passwords use Argon2. API keys have sufficient random entropy for SHA-256 storage and are shown in full only when created.
 
-## Chat and write approval
+## Rules and approvals
 
-The model chooses tools; the gateway independently authorizes execution. Dashboard chat pauses mutations for a one-use, session-bound confirmation. A proposal binds the intended tool to its connection, schema and permissions. Those values are checked again before dispatch. Automatic chat calls must still be read-only when execution begins.
+The model chooses tools; the gateway decides whether they run. [Rules](approvals.md) are applied inside the gateway, after the permission check and right before a call is made, so no client can go around them. The built-in chat uses the same path as every other client. Without a matching rule, a change waits for a person.
 
-External administrator clients can invoke write tools directly. The dashboard confirmation dialog does not apply to their calls. Use member keys for external clients that should only read.
+What a person approves is what runs. The exact arguments are stored with the request, and Reeve makes the call itself. Before it does, it reads the current values again and stops if they differ from what was reviewed, or if the connection, tool, permission or rules changed. An approval works once: starting it is a single step in the database, so two administrators, or two copies of Reeve, cannot run it twice.
 
-Untrusted descriptions or results may influence a model. Role checks, confirmation and credential isolation limit the consequences, but cannot prevent a user from approving an unwanted authorized action. Neither the model nor the browser receives upstream credentials.
+Only a browser session with an administrator's account can approve, and the request must carry that session's anti-forgery token. API keys and MCP clients have no way to approve. A client that runs on an administrator's own computer with control over their browser is outside this protection.
+
+A request runs with the access of whoever asked for it. Revoking their key, deactivating them or taking away the tool stops a request that was approved too late.
+
+One account can have at most 25 requests waiting, so a runaway client cannot bury the others. Alerts leave out arguments, and webhook addresses are stored encrypted, because anyone who has one could post to it.
+
+Untrusted descriptions or results may influence a model. Role checks, rules, approvals and credential isolation limit the consequences, but cannot prevent a user from approving an unwanted authorized action. Neither the model nor the browser receives upstream credentials.
 
 Assistant Markdown disables raw HTML, rejects unsafe link schemes and renders remote images as links rather than fetching them. User messages and displayed tool data remain escaped text. External clients are responsible for their own rendering.
 
@@ -86,7 +92,7 @@ Each upstream instead receives only the credential an administrator configured f
 Such a server can return tool descriptions written to steer the model, oversized or malformed results, hostile schemas and slow responses. It also sees its own credential and the arguments of calls routed to it. The gateway limits the damage:
 
 - Newly discovered tools are administrator-only until reviewed. A catalog with duplicate names, colliding aliases or a tool name containing its own credential is rejected.
-- Descriptions are data, not instructions. Authorization is decided by the gateway, and chat writes need explicit approval of the exact tool and arguments.
+- Descriptions are data, not instructions. Authorization is decided by the gateway, and changes follow your rules, which ask by default.
 - Schemas allow only in-document references and are checked in a killable worker with size, depth and time limits. Results are size-limited and validated against the reviewed output schema.
 - Deadlines and per-upstream concurrency limits keep other servers working while this one stalls.
 - It never receives user keys, sessions or other servers' credentials. URL checks stop it being registered at internal or metadata addresses, and redirects are not followed.
