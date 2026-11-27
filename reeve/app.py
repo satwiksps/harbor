@@ -63,6 +63,7 @@ from reeve.security import (
     check_password,
     csrf,
     digest,
+    find_key,
     hash_password,
     random_token,
     refresh_principal,
@@ -202,7 +203,7 @@ class BoundaryMiddleware:
         if body.get("method") != "tools/call":
             return
         with self.db.session() as session:
-            key = session.scalar(select(ApiKey).where(ApiKey.token_hash == digest(bearer)))
+            key = find_key(session, bearer)
             user = session.get(User, key.user_id) if key else None
             if user:
                 session.add(
