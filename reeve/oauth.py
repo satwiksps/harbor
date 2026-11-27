@@ -17,24 +17,29 @@ import httpcore2
 import httpx2
 from fastapi import HTTPException
 from mcp.server.auth.provider import (
+    AuthorizationCode,
     AuthorizationParams,
     AuthorizeError,
     RegistrationError,
+    TokenError,
     construct_redirect_uri,
 )
-from mcp.shared.auth import OAuthClientInformationFull
+from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 from pydantic import AnyUrl
-from sqlalchemy import update
+from sqlalchemy import select, update
 from starlette.concurrency import run_in_threadpool
 
-from reeve.models import OAuthClient, SignInRequest, now
+from reeve.models import ApiKey, AppToken, OAuthClient, SignInRequest, User, now
 from reeve.network import validate_url
-from reeve.security import digest, random_token
+from reeve.security import ACCESS_TOKEN, digest, random_token
 from reeve.vault import VaultError
 
 ENDED = "This request has ended. Start again from your AI client."
 REQUEST_LIFETIME = timedelta(minutes=10)
 CODE_LIFETIME = timedelta(minutes=1)
+ACCESS_LIFETIME = timedelta(hours=1)
+# An app that nobody uses for this long has to sign in again.
+IDLE_LIFETIME = timedelta(days=30)
 DOCUMENT_BYTES, DOCUMENT_SECONDS = 16 * 1024, 5
 CACHED_DOCUMENTS = 200
 # Anyone may register, so each registration has to stay small.
@@ -311,3 +316,99 @@ class AppSignIn:
             request.code_hash, request.read_only = digest(code), read_only
             request.expires_at = now() + CODE_LIFETIME
             return construct_redirect_uri(request.redirect_uri, code=code, **answer)
+
+    # Codes and tokens
+
+    async def load_authorization_code(self, client: Client, code: str) -> AuthorizationCode | None:
+        return await run_in_threadpool(self._load_code, client, code)
+
+    def _load_code(self, client, code):
+        with self.db.session() as session:
+            request = session.scalar(
+                select(SignInRequest).where(SignInRequest.code_hash == digest(code))
+            )
+            if not request or request.client_id != client.client_id:
+                return None
+            if request.key_id:
+                # Someone else has the code too. Nobody can tell which of them is right.
+                self._end(session, request.key_id)
+                return None
+            return AuthorizationCode(
+                code=code,
+                scopes=[],
+                # The library compares with the current time in seconds.
+                expires_at=time.time() + (request.expires_at - now()).total_seconds(),
+                client_id=request.client_id,
+                code_challenge=request.code_challenge,
+                redirect_uri=request.redirect_uri,
+                redirect_uri_provided_explicitly=request.redirect_given,
+                subject=request.user_id,
+            )
+
+    async def exchange_authorization_code(self, client, code: AuthorizationCode) -> OAuthToken:
+        return self._answer(await run_in_threadpool(self._exchange_code, client, code))
+
+    def _answer(self, result: OAuthToken | str) -> OAuthToken:
+        """Raise outside the transaction, so that what was found out there is kept."""
+        if isinstance(result, str):
+            raise TokenError("invalid_grant", result)
+        return result
+
+    def _exchange_code(self, client, code) -> OAuthToken | str:
+        with self.db.session() as session:
+            matches = SignInRequest.code_hash == digest(code.code)
+            # Changes nothing, but makes others with this code wait until this one is done.
+            # Row locks would do the same, except on SQLite.
+            session.execute(
+                update(SignInRequest).where(matches).values(code_hash=SignInRequest.code_hash)
+            )
+            request = session.scalar(select(SignInRequest).where(matches))
+            if not request or request.expires_at <= now():
+                return "The code has expired"
+            if request.key_id:
+                self._end(session, request.key_id)
+                return "The code was used already"
+            if not self._has_access(session, request.user_id):
+                return "This person no longer has access"
+            key = ApiKey(
+                user_id=request.user_id,
+                name=request.client_name,
+                prefix="",
+                # Never matches anything: apps only use their tokens.
+                token_hash=digest(random_token()),
+                kind="app",
+                client_id=request.client_id,
+                audience=self.settings.gateway_url,
+                read_only=request.read_only,
+            )
+            session.add(key)
+            session.flush()
+            request.key_id = key.id
+            row = session.get(OAuthClient, client.client_id[:36])
+            if row:
+                row.last_used_at = now()
+            return self._issue(session, key)
+
+    def _has_access(self, session, user_id: str) -> bool:
+        user = session.get(User, user_id)
+        return bool(user and user.active)
+
+    def _issue(self, session, key: ApiKey) -> OAuthToken:
+        access, refresh = ACCESS_TOKEN + random_token(), "reeverefresh_" + random_token()
+        key.expires_at = now() + IDLE_LIFETIME
+        for kind, token, expires in (
+            ("access", access, now() + ACCESS_LIFETIME),
+            ("refresh", refresh, key.expires_at),
+        ):
+            session.add(
+                AppToken(key_id=key.id, kind=kind, token_hash=digest(token), expires_at=expires)
+            )
+        return OAuthToken(
+            access_token=access,
+            refresh_token=refresh,
+            expires_in=int(ACCESS_LIFETIME.total_seconds()),
+        )
+
+    def _end(self, session, key_id: str):
+        key = session.get(ApiKey, key_id)
+        key.revoked_at = key.revoked_at or now()
