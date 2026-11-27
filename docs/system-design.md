@@ -60,7 +60,7 @@ flowchart TB
     API -.->|Optional| LLM[Model provider]
 ```
 
-FastAPI serves the console's static files and contains the identity, registry, gateway, chat and audit modules in one process. PostgreSQL stores users, hashed keys, sessions, invitations, connections with their encrypted credentials, tool catalogs, permissions, pending confirmations and audit records. Chat calls the model provider from FastAPI and executes tools through the gateway.
+FastAPI serves the console's static files and contains the identity, registry, gateway, chat and audit modules in one process. PostgreSQL stores users, hashed keys, sessions, invitations, connections with their encrypted credentials, tool catalogs, permissions, rules, approvals and audit records. Chat calls the model provider from FastAPI and executes tools through the gateway.
 
 ### Compose services
 
@@ -110,12 +110,12 @@ The user's key never leaves the gateway. Steps 6 to 13 run under the tool deadli
 
 Dashboard chat uses a short-lived, signed delegation token bound to the verified dashboard session. The gateway checks that session and the user's current role for each delegated call. Browser-supplied user IDs never establish identity. The chat module uses an HTTP MCP client for execution, so the same gateway authorization and audit code applies. The LLM and browser never receive upstream credentials.
 
-The chat loop disables automatic SDK function execution. It presents permitted tools, receives function calls, executes read operations through MCP and supplies results back to the model. Mutations pause for a one-use confirmation bound to the user and session. Calls bind the intended tool to its upstream revision, destination, schema and permissions. The gateway checks that binding and current authority again after waiting for capacity and completing the upstream handshake. Automatic chat calls also require the tool to remain read-only. A changed connection or permission requires a fresh proposal. A bounded number of rounds, calls, output bytes and concurrent requests limits resource use.
+The chat loop disables automatic SDK function execution. It presents permitted tools, receives function calls, sends them through the MCP gateway like any other client, and supplies results back to the model. When the gateway answers with a ticket instead of a result, chat shows the request as a card. A bounded number of rounds, calls, output bytes and concurrent requests limits resource use.
 
 ```mermaid
 sequenceDiagram
     accTitle: Dashboard chat acting as the signed-in user
-    accDescr: The chat module lists tools permitted for the user, sends them to Gemini, and executes each function call through the gateway with a signed delegation token. Read tools run immediately; write tools wait for the user's approval.
+    accDescr: The chat module lists tools permitted for the user, sends them to Gemini, and executes each function call through the gateway with a signed delegation token. The gateway's rules decide whether a call runs or waits for a person.
     participant B as Browser
     participant A as Chat module
     participant M as Gemini
@@ -124,22 +124,21 @@ sequenceDiagram
     A->>A: List tools permitted for this user
     A->>M: Conversation and permitted tool declarations
     M-->>A: Function call
-    alt Read tool
-        A->>G: tools/call with a 5-minute delegation token for this session
+    A->>G: tools/call with a 5-minute delegation token for this session
+    alt The rules allow it
         G-->>A: Result, audited under the user
         A->>M: Function result
         M-->>A: Answer
         A-->>B: Answer and the tool calls made
-    else Write tool
-        A-->>B: Confirmation card with the exact tool and arguments
-        B->>A: POST /api/chat/confirm
-        A->>G: tools/call bound to the reviewed target
-        G-->>A: Result, audited under the user
+    else A person has to decide
+        G-->>A: Ticket with an approval ID
+        A-->>B: Card with the values before and after
+        B->>A: Approve
+        A->>G: Run the saved request, once
+        G-->>A: Result
         A-->>B: Result
     end
 ```
-
-The confirmation flow is part of dashboard chat. External administrator clients may invoke write tools directly. Member keys remain limited to tools the administrator has classified as read operations.
 
 ### Large tool catalogs in chat
 
@@ -147,9 +146,51 @@ Small catalogs go directly to Gemini. If the permitted catalog exceeds 40 tools 
 
 Search ranks the permitted tool names, server names and descriptions locally. It returns at most five matches and enables their complete schemas for the next model round. A new search replaces the selection; pagination and query refinement let the model reach later tools without accumulating the whole catalog. A schema that cannot fit is reported explicitly and remains unavailable in chat. It is never truncated to make execution possible.
 
-Every selected schema is bound to its upstream revision, destination and permissions. Chat refreshes the identity before discovery and execution, rejects changed targets, and keeps the same write-confirmation flow. Search requests share the existing 12-function-call and eight-round limits. Discovery inspects a catalog; only actual gateway calls create tool-execution audit records.
+Every selected schema is bound to its upstream revision, destination and permissions. Chat refreshes the identity before discovery and execution, rejects changed targets, and applies the same rules. Search requests share the existing 12-function-call and eight-round limits. Discovery inspects a catalog; only actual gateway calls create tool-execution audit records.
 
 External MCP clients still receive the ordinary tool list, paginated at 100 entries, and invoke the original public aliases. They control their own model context. The standalone reference agent follows all pages but reports an explicit error above its smaller 40-tool/48-KiB model budget.
+
+## Rules and approvals
+
+Rules apply in one place: inside the gateway, after permissions and argument checks, with the connection already open. Every client passes through there, including the built-in chat.
+
+```mermaid
+sequenceDiagram
+    accTitle: A change that needs approval
+    accDescr: The gateway previews the change, applies the rules and saves a request. The client gets a ticket. An administrator approves in the console. The gateway checks that nothing changed, makes the call once and keeps the result, which the client fetches.
+    participant C as MCP client
+    participant G as Gateway
+    participant S as Store
+    participant P as Person in the console
+    C->>G: refund_order
+    G->>S: Read the order
+    G->>G: Preview, facts, rules: ask
+    G-->>C: Ticket, nothing has changed
+    G->>P: Alert and Approvals page
+    P->>G: Approve the version on screen
+    G->>S: Read the order again
+    G->>G: Same as reviewed?
+    G->>S: Refund, once
+    G-->>P: Result
+    C->>G: reeve_check_approval
+    G-->>C: Result
+```
+
+| Decision | Alternatives considered | Reason |
+| --- | --- | --- |
+| Answer with a ticket, and let the client ask for the result | Keep the call open; MCP elicitation | People take minutes or hours, and connections do not last that long. Elicitation needs support in each client and asks the person at the keyboard, who is not always the one who may decide. Any client can call a second tool. |
+| Reeve makes the approved call | Let the client repeat it with a permit | A client could change the arguments, repeat the call or never come back. The person approves saved arguments, and those run. |
+| The strictest rule wins | First match in an ordered list | Order is easy to get wrong: "ask above 500" placed before "block above 5,000" would never block. Without an order, a new block rule always holds. |
+| Rules see facts, not arguments | Expressions over arguments | Amount, percentage and count mean the same for every tool, are easy to check, and can be kept in Activity. That allows trying a rule on past calls without storing customer data. |
+| Ask when no rule applies | Allow | A new tool or a forgotten case should reach a person, not the store. |
+
+**Previews.** Every built-in tool that changes a store has a second function that takes the same arguments, runs the same checks and describes the result. An impossible request is refused before anyone is asked. A test fails if a tool has no preview. Tools of other MCP servers show their name and arguments, because Reeve cannot know what they do.
+
+**Running once.** Approving moves a request from waiting to running in one locked step. Whoever loses that race gets a conflict. If the copy stops half way, the request ends as unclear and is never run again. Combined with [checks in the store tools](#built-in-stores), a refund is paid at most once even when an answer gets lost.
+
+**Daily totals** come from Activity. A call saves its amount before the rules are applied, so of two simultaneous calls at least one sees the other. Both may then ask, but they cannot both slip under a limit.
+
+**Alerts** are saved in the same transaction as the request and sent by the copy that runs the background jobs. A restart loses none, and a slow receiver delays nobody. A message can arrive twice if a copy stops right after sending it.
 
 ## Discovery, routing and failures
 
@@ -213,9 +254,9 @@ Reeve waits up to a minute for PostgreSQL, then applies its migrations under an 
 
 Copies share nothing but the database, and coordinate through it in three ways:
 
-- **Row locks** serialize edits to one connection, member or approval.
+- **Row locks** serialize edits to one connection or member, and decisions about one approval.
 - **Rate limits** store one number per caller: the moment at which it would have used up its allowance. A request moves that moment forward in a single `INSERT ... ON CONFLICT` statement, or is refused. There is no list of past requests to keep, and no gap between checking and counting. Callers are stored as hashes, in an unlogged table, because losing these numbers in a crash costs nothing.
-- **A lease** decides which copy checks connections and deletes old records. The holder renews it every 15 seconds and it lasts 45. A copy that shuts down gives it up at once. The same mechanism makes [refunds and stock changes](#built-in-stores) take turns.
+- **A lease** decides which copy checks connections, sends alerts and deletes old records. The holder renews it every 15 seconds and it lasts 45. A copy that shuts down gives it up at once. The same mechanism makes [refunds and stock changes](#built-in-stores) take turns.
 
 All three use the database's clock, so copies on servers with different clocks agree. A lease row works through connection poolers, which session-level advisory locks do not. A copy that stalls past its lease could briefly overlap with its successor, so the jobs are written to be harmless when repeated.
 
