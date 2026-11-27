@@ -40,7 +40,7 @@ Successful login and invitation acceptance revoke only the browser session they 
 
 ## Server registry
 
-All authenticated users can see non-secret connection summaries. Registry mutations require an administrator.
+All authenticated users can see non-secret connection summaries. Registry mutations require an administrator. Stores and MCP servers share one registry; `kind` tells them apart.
 
 | Method and route | Behavior |
 | --- | --- |
@@ -65,7 +65,7 @@ A create request uses:
 
 `auth_type` accepts `none`, `bearer` or `header`. Supply `credential` for authenticated servers and `header_name` for custom-header authentication. The slug is immutable after creation and must match `^[a-z][a-z0-9-]{0,23}$`. A blank or omitted credential on update preserves the current value; `clear_credential: true` removes it. Public upstream URLs require HTTPS; only exact configured internal service hosts can use HTTP.
 
-Connection summaries include `id`, `name`, `slug`, `url`, `enabled`, `status`, `auth_type`, `header_name`, `has_credential`, `last_error`, `last_checked_at` and `tools`. Each tool includes `name`, `description`, `inputSchema`, and `permission`. Credential values are excluded.
+Connection summaries include `id`, `name`, `slug`, `kind`, `url`, `enabled`, `status`, `auth_type`, `header_name`, `has_credential`, `last_error`, `last_checked_at`, `store` and `tools`. `store` holds a store's `name`, `currency` and `timezone`, and is null for MCP servers. Each tool includes `name`, `description`, `inputSchema`, `permission`, `changes` (whether it can change something) and `personal` (whether it returns customer details, for store tools). Credential values are excluded.
 
 Tool permissions are `read` or `write`. New tools default to administrator-only. To update permissions, send original upstream names:
 
@@ -77,6 +77,27 @@ Tool permissions are `read` or `write`. New tools default to administrator-only.
   }
 }
 ```
+
+### Stores
+
+| Method and route | Behavior |
+| --- | --- |
+| `POST /api/stores` | Tries the address and keys, then creates the connection |
+| `PATCH /api/stores/{id}` | Updates `name`, `url`, `enabled` or the keys |
+
+```json
+{
+  "platform": "woocommerce",
+  "url": "https://shop.example.com",
+  "consumer_key": "ck_...",
+  "consumer_secret": "cs_...",
+  "team_can_read": true
+}
+```
+
+`name` and `slug` are optional and default to the store's title. `team_can_read` gives members the tools that neither change the store nor show customer details; without it, every tool is administrator-only. When the store cannot be reached or refuses the keys, the response is `422` with the reason and nothing is saved.
+
+An update that changes `url` must include both keys, and resets permissions. It returns `409` if someone else changed the store meanwhile. The other registry routes work for stores too, but `PATCH /api/servers/{id}` accepts only `name` and `enabled` for them. See [WooCommerce stores](woocommerce.md) for the tools.
 
 ## API keys and team
 
@@ -174,9 +195,9 @@ Exceeding a limit returns `429` with `Retry-After`. These limits are separate fr
 | Reeve | 8080, or `PORT` | `python -m reeve` | `/health/live`, `/health/ready` |
 | Sample MCP service | 8001 | `python -m upstreams.server` | `/health/live`, `/health/ready` |
 
-The sample services in `upstreams/` serve MCP at `/mcp`. `UPSTREAM_KIND` selects `woo`, `policies` or `shipping`, and `UPSTREAM_TOKEN` is required. Commerce also needs `WOO_URL`, `WOO_KEY` and `WOO_SECRET`. Set `WOO_PUBLIC_URL` to the store's public origin for OAuth signing when it differs from the internal transport URL. `STORE_TIMEZONE` defaults to `Asia/Kolkata`.
+The sample services in `upstreams/` serve MCP at `/mcp`. `UPSTREAM_KIND` selects `policies` or `shipping`, and `UPSTREAM_TOKEN` is required.
 
-Readiness of Reeve checks PostgreSQL. Readiness of a sample service checks the MCP process itself, not the downstream store, so a WooCommerce outage is reported by tool calls without restarting every dependent service.
+Readiness of Reeve checks PostgreSQL. A store that is down is reported by its connection and by tool calls, and never restarts Reeve.
 
 Tool-call guards use `X-Reeve-Read-Only` and `X-Reeve-Target`. A read-only header set to `true` rejects write tools. A target that no longer matches the reviewed connection, schema and permissions is denied and audited.
 
