@@ -99,6 +99,46 @@ Tool permissions are `read` or `write`. New tools default to administrator-only.
 
 An update that changes `url` must include both keys, and resets permissions. It returns `409` if someone else changed the store meanwhile. The other registry routes work for stores too, but `PATCH /api/servers/{id}` accepts only `name` and `enabled` for them. See [WooCommerce stores](woocommerce.md) for the tools.
 
+## Approvals
+
+| Method and route | Behavior |
+| --- | --- |
+| `GET /api/approvals?status=waiting&limit=50&offset=0` | Lists requests; `status` is `waiting` or `decided`. Members see their own |
+| `GET /api/approvals/{id}` | Reads one request |
+| `POST /api/approvals/{id}/approve` | `{version}`. Runs the request and returns it with its outcome. Administrators only |
+| `POST /api/approvals/{id}/reject` | `{reason?}`. Administrators, or the person who asked |
+
+A request includes `id`, `status`, `title`, `changes` (`label`, `from`, `to`), `notes`, `arguments`, `rules`, `requested_by`, `client`, `server_name`, `tool`, `created_at`, `expires_at`, `decided_at`, `decided_by`, `reason`, `answer`, `second_person`, `can_approve` and `version`. Send back the `version` you showed to the person: `409` means the request changed or was already decided. `status` is `waiting`, `running`, `done`, `failed`, `unclear`, `rejected` or `expired`. An approved request that did not work still answers `200`, with `failed` or `unclear`.
+
+MCP clients receive a ticket from the tool they called, with `structuredContent` of `{status: "waiting_for_approval", approval_id, title, review_url}`. They call `reeve_check_approval` with `{approval_id, wait_seconds?}` for the result. It waits up to 25 seconds for an answer. The tool is listed for accounts that have at least one tool that can ask.
+
+## Rules and alerts
+
+| Method and route | Behavior | Access |
+| --- | --- | --- |
+| `GET /api/rules` | `{default, rules}` | Everyone |
+| `PUT /api/rules/default` | `{effect}`: `ask` or `allow` when no rule applies | Administrator |
+| `POST /api/rules`, `PUT /api/rules/{id}`, `DELETE /api/rules/{id}` | Adds, replaces or removes a rule | Administrator |
+| `POST /api/rules/try` | `{rule, replaces?, days?}`. Applies a rule to past calls without saving it | Administrator |
+| `GET /api/alerts` | Alert channels, without their addresses | Administrator |
+| `POST /api/alerts` | `{kind, name, url}` or `{kind: "email", name, email}`. Returns a webhook's `secret` once | Administrator |
+| `PATCH /api/alerts/{id}`, `DELETE /api/alerts/{id}`, `POST /api/alerts/{id}/test` | Renames or pauses, removes, or sends a test | Administrator |
+
+```json
+{
+  "name": "Large refunds",
+  "effect": "ask",
+  "connections": [],
+  "tools": ["refund_order"],
+  "people": {"who": "everyone"},
+  "amount": "500",
+  "currency": "INR",
+  "second_person": true
+}
+```
+
+`effect` is `allow`, `ask` or `block`. Empty lists mean every connection, and every tool that makes changes. `people.who` is `everyone`, `members`, `administrators`, `only` or `except`; the last two need `ids`. The limits are `amount`, `daily_amount`, `percent` and `daily_calls`. They are upper bounds for `allow` and thresholds for the others. See [Rules and approvals](approvals.md) for what they mean.
+
 ## API keys and team
 
 | Method and route | Request or result | Access |
@@ -125,7 +165,7 @@ Key records contain `id`, `name`, `prefix`, `user_id`, `created_at`, `expires_at
 | `server_id` | Upstream filter |
 | `user_id` | User filter for administrators |
 
-Members always see only their own records. Entries include the originating user, server and tool names, timestamp, duration, outcome, error and request ID.
+Members always see only their own records. Entries include the originating user, server and tool names, timestamp, duration, outcome, error and request ID. Changes also have the `amount`, `currency` and `percent` that rules use, the deciding `rule`, and `approval_id` and `approved_by`. The outcome `waiting` means the call became a request for approval; its run is an entry of its own.
 
 `GET /api/audit/summary` aggregates the same audit trail without pagination or an outcome filter:
 
@@ -139,7 +179,7 @@ The response contains `window`, UTC `from` and `to`, `scope` (`team` or `self`),
 
 | Metric | Meaning |
 | --- | --- |
-| `calls`, `outcomes` | Total attempts and counts for `success`, `tool_error`, `error`, `timeout`, `pending`, `denied`, `invalid_arguments`, `cancelled` and `other` |
+| `calls`, `outcomes` | Total attempts and counts for `success`, `tool_error`, `error`, `timeout`, `pending`, `waiting`, `denied`, `invalid_arguments`, `cancelled` and `other` |
 | `completed_calls`, `failed_calls` | Completed outcomes are success, tool error, connection error and timeout; failures exclude success |
 | `failure_rate` | `failed_calls / completed_calls`, from 0 to 1; `null` with no completed calls |
 | `latency_samples` | Completed calls with a recorded non-negative duration |
@@ -163,9 +203,9 @@ Groups retain their stable upstream IDs through renames and deletion. A current 
 
 Roles are `user` or `assistant`, and the last message must be from the user. A request accepts up to 30 messages, 16,000 characters per message and 40,000 characters in total.
 
-The response contains `message` and `tool_calls`. Tool calls include `name`, `arguments`, `result`, `is_error` and `duration_ms`. A write proposal also returns `confirmation` with `id`, `summary`, `tool_name` and `arguments`.
+The response contains `message` and `tool_calls`. Tool calls include `name`, `arguments`, `result`, `is_error` and `duration_ms`. A call that waits for approval also returns `confirmation` with `id`, `summary`, `tool_name`, `arguments`, `changes`, `notes`, `version` and `can_approve`.
 
-Send `POST /api/chat/confirm` with `{id, approve}` to approve or cancel a proposal. The server binds it to the session and user, enforces its five-minute expiry and one-use limit, and rechecks the reviewed target and current authority. Actual tool calls use the MCP HTTP gateway with a session-derived credential. These confirmations govern dashboard chat; an external administrator client can call permitted write tools directly.
+Send `POST /api/chat/confirm` with `{id, version, approve}` to decide without leaving the conversation. It follows the same rules as [approvals](#approvals), only for requests of the signed-in user, and answers with a chat response. The request stays in **Approvals** until someone decides.
 
 Responses are not streamed. Missing Gemini configuration produces a `503` error. Chat history is supplied by the browser on each request, not stored as a server-side conversation.
 
