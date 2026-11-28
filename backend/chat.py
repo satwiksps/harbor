@@ -74,7 +74,10 @@ def function_response_part(function, response):
 
 def confirmed_message(name, result):
     if result["is_error"]:
-        return "The change could not be completed. Open the tool result for details."
+        return (
+            "The change could not be confirmed. Open the tool result and check "
+            "the current state before retrying."
+        )
     structured = result["result"].get("structuredContent", {})
     if isinstance(structured, dict):
         if "__create_product_" in name and structured.get("name"):

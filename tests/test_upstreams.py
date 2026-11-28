@@ -174,6 +174,49 @@ async def test_unconfirmed_write_response_is_ambiguous(status, body):
     assert calls == 1
 
 
+async def test_redirected_write_is_ambiguous_and_never_followed():
+    requests = []
+
+    def redirect(request):
+        requests.append(request)
+        return httpx.Response(303, headers={"Location": "/products/3"})
+
+    wc = WooCommerce("http://wordpress", "key", "secret", transport=httpx.MockTransport(redirect))
+    with pytest.raises(StoreError, match="outcome is unknown"):
+        await wc.create_product("Tea", "99.00")
+    assert len(requests) == 1
+
+
+async def test_order_lookup_rejects_a_different_order():
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json={"id": 2}))
+    wc = WooCommerce("http://wordpress", "key", "secret", transport=transport)
+    with pytest.raises(StoreError, match="different order"):
+        await wc.get_order(1)
+
+
+@pytest.mark.parametrize(
+    "payload", [{"id": 2, "status": "completed"}, {"id": 1}, {"id": 1, "status": "processing"}]
+)
+async def test_order_update_requires_confirmation_of_id_and_status(payload):
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(200, json=payload)
+
+    wc = WooCommerce("http://wordpress", "key", "secret", transport=httpx.MockTransport(handler))
+    with pytest.raises(StoreError, match="outcome is unknown"):
+        await wc.update_order_status(1, "completed")
+    assert len(requests) == 1
+
+
+async def test_confirmed_order_update_returns_order_summary():
+    payload = {"id": 1, "status": "completed", "total": "89.00"}
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json=payload))
+    wc = WooCommerce("http://wordpress", "key", "secret", transport=transport)
+    assert await wc.update_order_status(1, "completed") == order_summary(payload)
+
+
 async def test_product_write_normalizes_fields_and_rejects_blank_name():
     calls = []
 

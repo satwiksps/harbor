@@ -100,8 +100,10 @@ def product_summary(item: dict[str, Any]) -> dict[str, Any]:
     return {key: item[key] for key in fields if key in item}
 
 
-def order_summary(item: dict[str, Any]) -> dict[str, Any]:
+def order_summary(item: dict[str, Any], *, expected_id: int | None = None) -> dict[str, Any]:
     item = require_record(item)
+    if expected_id is not None and item["id"] != expected_id:
+        raise StoreError("The store returned a different order")
     lines = item.get("line_items", [])
     shipping = item.get("shipping", {})
     if not isinstance(lines, list) or any(not isinstance(line, dict) for line in lines):
@@ -178,8 +180,9 @@ class WooCommerce:
                     method, self.url + suffix, headers=headers, json=body
                 ) as response:
                     if response.is_redirect:
-                        raise StoreError(
-                            "The store redirected the API request. Check the configured store URLs"
+                        raise uncertain_error(
+                            "The store redirected the API request. Check the configured store URLs",
+                            method,
                         )
                     encoding = response.headers.get("content-encoding", "identity")
                     if encoding.strip().lower() not in {"", "identity"}:
@@ -293,11 +296,14 @@ class WooCommerce:
 
     async def get_order(self, order_id: int) -> dict:
         item, _ = await self.request("GET", f"orders/{order_id}")
-        return order_summary(item)
+        return order_summary(item, expected_id=order_id)
 
     async def update_order_status(self, order_id: int, status: str) -> dict:
         item, _ = await self.request("PUT", f"orders/{order_id}", body={"status": status})
         try:
-            return order_summary(item)
+            order = order_summary(item, expected_id=order_id)
+            if order.get("status") != status:
+                raise StoreError("The store did not confirm the requested order status")
+            return order
         except StoreError as error:
             raise uncertain_error(str(error), "PUT") from None
