@@ -20,6 +20,7 @@ from mcp.server.auth.provider import (
     AuthorizationCode,
     AuthorizationParams,
     AuthorizeError,
+    RefreshToken,
     RegistrationError,
     TokenError,
     construct_redirect_uri,
@@ -40,6 +41,8 @@ CODE_LIFETIME = timedelta(minutes=1)
 ACCESS_LIFETIME = timedelta(hours=1)
 # An app that nobody uses for this long has to sign in again.
 IDLE_LIFETIME = timedelta(days=30)
+# A client whose connection broke may honestly send the same refresh token twice.
+RETRY_WINDOW = timedelta(seconds=60)
 DOCUMENT_BYTES, DOCUMENT_SECONDS = 16 * 1024, 5
 CACHED_DOCUMENTS = 200
 # Anyone may register, so each registration has to stay small.
@@ -408,6 +411,46 @@ class AppSignIn:
             refresh_token=refresh,
             expires_in=int(ACCESS_LIFETIME.total_seconds()),
         )
+
+    async def load_refresh_token(self, client, token: str) -> RefreshToken | None:
+        return await run_in_threadpool(self._load_refresh, client, token)
+
+    def _load_refresh(self, client, token):
+        with self.db.session() as session:
+            found = self._find(session, token, "refresh")
+            if not found or found.ApiKey.client_id != client.client_id:
+                return None
+            key, row = found.ApiKey, found.AppToken
+            if key.revoked_at or row.expires_at <= now():
+                return None
+            if key.audience != self.settings.gateway_url:
+                # Reeve moved to another address. New tokens would not work here either.
+                return None
+            if row.replaced_at and row.replaced_at < now() - RETRY_WINDOW:
+                # The real client has moved on, so this copy is stolen or badly out of date.
+                self._end(session, key.id)
+                return None
+            return RefreshToken(token=token, client_id=client.client_id, scopes=[])
+
+    async def exchange_refresh_token(self, client, token: RefreshToken, scopes) -> OAuthToken:
+        return self._answer(await run_in_threadpool(self._exchange_refresh, token))
+
+    def _exchange_refresh(self, token) -> OAuthToken | str:
+        with self.db.session() as session:
+            found = self._find(session, token.token, "refresh")
+            if not found or found.ApiKey.revoked_at:
+                return "This app was disconnected"
+            if not self._has_access(session, found.ApiKey.user_id):
+                return "This person no longer has access"
+            found.AppToken.replaced_at = found.AppToken.replaced_at or now()
+            return self._issue(session, found.ApiKey)
+
+    def _find(self, session, token: str, kind: str):
+        return session.execute(
+            select(ApiKey, AppToken)
+            .join(AppToken, AppToken.key_id == ApiKey.id)
+            .where(AppToken.token_hash == digest(token), AppToken.kind == kind)
+        ).one_or_none()
 
     def _end(self, session, key_id: str):
         key = session.get(ApiKey, key_id)
