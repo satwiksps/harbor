@@ -7,7 +7,7 @@ Connect any MCP client that supports Streamable HTTP and a request header. You n
 1. Sign in to Reeve and open **My API keys**, or **Team & keys** if you are an administrator.
 2. Create a key named after the client, choose how long it should work, and copy it. Reeve shows it once.
 
-Use a member account for clients that should only read. An administrator's key can change data directly: the approval step in console chat does not apply to other clients.
+Use a member account for clients that should only look things up. Changes follow your [rules](approvals.md) in every client, and by default each one waits for a person to approve it. The client says so and can fetch the result later with `reeve_check_approval`.
 
 ## Connect
 
