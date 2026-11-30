@@ -1,6 +1,6 @@
 # Roadmap
 
-Reeve lets AI agents work in an online store while the people running it keep the final say. Today it is a gateway for the MCP servers you connect. This page describes the path to 1.0. Order can change, and items are only done when they are in the [changelog](CHANGELOG.md).
+Reeve lets AI agents work in an online store while the people running it keep the final say. Today it connects WooCommerce stores and any MCP server. This page describes the path to 1.0. Order can change, and items are only done when they are in the [changelog](CHANGELOG.md).
 
 ## Before 1.0
 
@@ -11,9 +11,7 @@ Reeve lets AI agents work in an online store while the people running it keep th
 
 **Your own stores**
 
-- WooCommerce: products, stock, orders, refunds, coupons and customers, for more than one store
-- Shopify with the same tools and rules
-- Any other MCP server, as today
+- Shopify with the same tools and rules as WooCommerce
 
 **Rules and approvals**
 

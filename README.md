@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <strong>A self-hosted gateway between AI clients and the tools that run your store.</strong>
+  <strong>A self-hosted gateway between AI clients and your WooCommerce stores.</strong>
 </p>
 
 <p align="center">
@@ -18,8 +18,10 @@
 
 Your team wants Claude, Cursor or ChatGPT to look up orders and update products. Handing everyone the store's API keys is not a good answer. Reeve gives each person one address and one personal key instead:
 
+- **Works with the store you have.** Enter its address and an API key. Products, stock, orders, refunds, coupons, customers and sales, for as many stores as you run. No plugin.
 - **Credentials stay on your server.** AI clients and teammates never see them. They are encrypted in your database.
-- **You decide what each person may do.** New tools are administrator-only until you allow them.
+- **You decide what each person may do**, one tool at a time. Customers' names and addresses have tools of their own, so order lookups don't reveal them.
+- **Careful with money.** A refund that timed out is not paid twice when someone tries again.
 - **You can see what happened.** Every call has a name, a tool, a duration and an outcome.
 - **Works with the clients people already use**, through the [Model Context Protocol](https://modelcontextprotocol.io/).
 
@@ -36,7 +38,7 @@ docker compose logs reeve
 
 The log prints a link. Open it to create your account. Reeve is at [localhost:8080](http://localhost:8080), already connected to a sample WooCommerce shop at [localhost:8081](http://localhost:8081). The first start builds the images, which takes a few minutes.
 
-To use your own tools instead of the sample shop, run `docker compose up -d` on its own.
+To start with your own store instead, run `docker compose up -d` on its own and choose **Connect a store**. The [WooCommerce guide](https://docs.harbor.satwiksps.site/woocommerce/) shows where to create the key.
 
 ## Connect an AI client
 
@@ -67,15 +69,15 @@ flowchart LR
     subgraph S[Your server]
         R[Reeve<br>identity, permissions,<br>activity] --> P[(PostgreSQL)]
     end
-    R -->|Connection credential| M[MCP servers]
-    M --> T[Store and<br>other services]
+    R -->|Store key| T[WooCommerce<br>stores]
+    R -->|Connection credential| M[Any other<br>MCP server]
 ```
 
 For every call, Reeve checks the person and their permissions, validates the arguments, adds the connection's credential, and records the outcome. It blocks connections to private networks, limits how long and how much a tool can return, and never repeats a change by itself. The [architecture](https://docs.harbor.satwiksps.site/system-design/) page explains the design and the alternatives considered, and the [security model](https://docs.harbor.satwiksps.site/threat-model/) says what it does and does not protect against.
 
 ## Status
 
-Reeve has not reached 1.0, and settings may still change between versions. Next are built-in WooCommerce and Shopify connections, approval rules that work with every AI client, and OAuth sign-in. Follow the [roadmap](ROADMAP.md) and the [changelog](CHANGELOG.md).
+Reeve has not reached 1.0, and settings may still change between versions. Next are approval rules that work with every AI client, OAuth sign-in, and a built-in Shopify connection. Follow the [roadmap](ROADMAP.md) and the [changelog](CHANGELOG.md).
 
 It was developed as Harbor, and some addresses still use that name.
 
