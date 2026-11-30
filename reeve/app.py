@@ -40,7 +40,8 @@ from reeve.models import (
     uid,
 )
 from reeve.network import validate_header, validate_url
-from reeve.oauth import client_owner
+from reeve.oauth import AppSignIn, client_owner
+from reeve.oauth_routes import OPEN_TO_OTHER_SITES, protocol_routes
 from reeve.observability import AuditWindow, audit_summary
 from reeve.schemas import (
     AcceptInvite,
@@ -224,7 +225,11 @@ class BoundaryMiddleware:
             return await self.app(scope, receive, send)
         request = StarletteRequest(scope, receive)
         origin = request.headers.get("origin")
-        if origin and origin.rstrip("/") != self.settings.public_url:
+        if (
+            origin
+            and origin.rstrip("/") != self.settings.public_url
+            and not scope["path"].startswith(OPEN_TO_OTHER_SITES)
+        ):
             return await JSONResponse(
                 {
                     "detail": f"Open Reeve at {self.settings.public_url}. This address does not "
@@ -959,6 +964,10 @@ def create_app(settings: Settings | None = None):
     async def confirm(body: ConfirmBody, principal=Depends(current)):
         return await agent.confirm(principal, body.id, body.approve, body.version)
 
+    if settings.offers_app_sign_in:
+        app_sign_in = AppSignIn(db, settings, vault, gateway.http_client)
+        app.state.app_sign_in = app_sign_in
+        app.router.routes.extend(protocol_routes(app_sign_in, limiter))
     app.include_router(approval_routes(db, settings, vault, gateway, alerts, current, admin))
 
     # REST routes are matched first. Everything else is the MCP endpoint or the console.
