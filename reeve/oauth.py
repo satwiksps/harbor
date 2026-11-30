@@ -17,6 +17,7 @@ import httpcore2
 import httpx2
 from fastapi import HTTPException
 from mcp.server.auth.provider import (
+    AccessToken,
     AuthorizationCode,
     AuthorizationParams,
     AuthorizeError,
@@ -455,3 +456,24 @@ class AppSignIn:
     def _end(self, session, key_id: str):
         key = session.get(ApiKey, key_id)
         key.revoked_at = key.revoked_at or now()
+
+    async def load_access_token(self, token: str) -> AccessToken | None:
+        """Only used to disconnect. Calls are checked by reeve.security."""
+
+        def load():
+            with self.db.session() as session:
+                found = self._find(session, token, "access")
+                return found and AccessToken(
+                    token=token, client_id=found.ApiKey.client_id, scopes=[]
+                )
+
+        return await run_in_threadpool(load)
+
+    async def revoke_token(self, token: AccessToken | RefreshToken) -> None:
+        def revoke():
+            with self.db.session() as session:
+                kind = "refresh" if isinstance(token, RefreshToken) else "access"
+                if found := self._find(session, token.token, kind):
+                    self._end(session, found.ApiKey.id)
+
+        await run_in_threadpool(revoke)
