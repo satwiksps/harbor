@@ -1,6 +1,6 @@
 # Roadmap
 
-Reeve lets AI agents work in an online store while the people running it keep the final say. Today it connects WooCommerce stores and any MCP server. This page describes the path to 1.0. Order can change, and items are only done when they are in the [changelog](CHANGELOG.md).
+Reeve lets AI agents work in an online store while the people running it keep the final say. Today it connects WooCommerce stores and any MCP server, and asks a person before changes that your rules do not allow. This page describes the path to 1.0. Order can change, and items are only done when they are in the [changelog](CHANGELOG.md).
 
 ## Before 1.0
 
@@ -12,13 +12,6 @@ Reeve lets AI agents work in an online store while the people running it keep th
 **Your own stores**
 
 - Shopify with the same tools and rules as WooCommerce
-
-**Rules and approvals**
-
-- Allow, block or ask for approval by tool, person, amount, percentage change and daily total
-- Try a rule against past activity before turning it on
-- An approval queue that works for every connected AI client, showing values before and after
-- Alerts by webhook, Slack and email
 
 **Access**
 
