@@ -7,8 +7,9 @@ You need Python 3.12 through [uv](https://docs.astral.sh/uv/) and Node.js 24. Do
 | Directory | Responsibility |
 | --- | --- |
 | `reeve/` | Gateway, sessions, permissions, connections, chat and migrations |
+| `reeve/stores/` | Built-in store connections and their tools |
 | `dashboard/` | React and TypeScript console |
-| `upstreams/` | Sample MCP services: WooCommerce, policies and shipping |
+| `upstreams/` | Sample MCP services: policies and shipping |
 | `docker/wordpress/` | Sample store image, theme, product artwork and setup |
 | `tests/` | Unit, protocol, browser and live checks |
 | `scripts/` | Documentation build and image checks |
@@ -77,10 +78,11 @@ uv run python -m tests.browser_auth_resilience
 uv run python -m tests.browser_chat_resilience
 uv run python -m tests.browser_management_resilience
 uv run python -m tests.browser_activity_resilience
+uv run python -m tests.browser_stores
 Remove-Item Env:REEVE_URL
 ```
 
-They cover keyboard access, responsive layouts, Activity metrics and filters, formatted replies, unsafe Markdown, reading position, approval focus, unsaved permission edits and member controls. The resilience checks exercise expired sessions, account changes during pending requests, provider cooldowns, malformed replies, uncertain mutations and concurrent connection edits. CI runs all seven harnesses against a production frontend build. Browser fixtures cannot establish that a deployed backend or provider works.
+They cover keyboard access, responsive layouts, Activity metrics and filters, formatted replies, unsafe Markdown, reading position, approval focus, unsaved permission edits and member controls. The resilience checks exercise expired sessions, account changes during pending requests, provider cooldowns, malformed replies, uncertain mutations and concurrent connection edits. CI runs all eight harnesses against a production frontend build. Browser fixtures cannot establish that a deployed backend or provider works.
 
 ## Checks against a running installation
 
@@ -93,6 +95,7 @@ docker compose -f compose.yaml -f compose.sample-store.yaml up -d --build
 uv run playwright install chromium
 uv run python -m tests.install_journey --sample-store
 uv run python -m tests.acceptance
+uv run python -m tests.live_store
 uv run python -m tests.browser_ui
 uv run python -m tests.browser_invitation
 uv run python -m tests.browser_visual
@@ -100,7 +103,7 @@ uv run python -m tests.browser_visual
 
 `tests.install_journey` follows the installation guide: it reads the setup link from the log, creates the administrator in a browser, connects an MCP client, restarts Reeve and checks that everything survived. The other suites sign in with the public sample account in `tests/sample_store.json`.
 
-Acceptance covers all three MCP upstreams, hidden write tools, disabled connections, SSRF protection, revoked keys and audit isolation. UI regressions combine real sign-in with browser fixtures for failure and race conditions. The invitation check accepts real invitations and changes its browser session. Visual checks inspect widths from 320 to 1440 px. Reports and screenshots stay under `.runtime`; temporary API keys are revoked during cleanup.
+Acceptance covers the sample store and both MCP servers, hidden write tools, disabled connections, SSRF protection, revoked keys and audit isolation. UI regressions combine real sign-in with browser fixtures for failure and race conditions. `tests.live_store` uses every built-in store tool through a real MCP connection and compares the results with WooCommerce itself. The invitation check accepts real invitations and changes its browser session. Visual checks inspect widths from 320 to 1440 px. Reports and screenshots stay under `.runtime`; temporary API keys are revoked during cleanup.
 
 ### Storefront
 

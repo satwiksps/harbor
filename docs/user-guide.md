@@ -18,15 +18,16 @@ The bundled connections start with these permissions:
 
 | Action | Administrator | Member |
 | --- | --- | --- |
-| Read products, orders, policies and shipping estimates | Yes | Yes, for tools marked as read |
-| Create products and update orders | Yes | No |
+| Look up products, stock, orders, sales, policies and shipping estimates | Yes | Yes, for tools open to the team |
+| See customers' names, contact details and addresses | Yes | No |
+| Change products, stock, orders and coupons, or refund | Yes | No |
 | View connection summaries | Yes | Yes |
-| Register, edit or disable upstream servers | Yes | No |
+| Connect, edit or pause stores and MCP servers | Yes | No |
 | Change tool permissions or manage the team | Yes | No |
 | Create and revoke API keys | Own keys or another member's keys | Own keys |
 | View activity | All users | Own activity |
 
-These rules are enforced by the backend. Newly discovered tools default to administrator-only until an administrator reviews them and marks them as read tools. A read permission means the tool is made available to members; only assign it to a tool whose behavior you trust to be read-only.
+These rules are enforced by the backend. Newly discovered tools default to administrator-only until an administrator reviews them and marks them as read tools. A read permission means the tool is made available to members; only assign it to a tool whose behavior you trust to be read-only. For a store's own tools Reeve knows which ones make changes, and says so next to each one.
 
 The approval dialog belongs to dashboard chat. An external client using an administrator key can call write tools directly. Use a member key for a client that should only read data.
 
@@ -40,9 +41,9 @@ The starter cards place a suggested question in the message box so you can edit 
 
 Tool calls and their results remain visible in the conversation. An administrator can propose a change:
 
-> Create a product called Field notebook priced at INR 249, SKU FIELD-NOTEBOOK-01.
+> Publish a product called Field notebook priced at INR 249, SKU FIELD-NOTEBOOK-01.
 
-Review the proposed tool and arguments before approving. Choose a SKU that is not already in the store. Confirmations are tied to the user session, expire after five minutes and can be used only once. The gateway checks the target and current permissions again before dispatch.
+Review the proposed tool and arguments before approving. New products stay drafts unless you ask to publish them. Choose a SKU that is not already in the store. Confirmations are tied to the user session, expire after five minutes and can be used only once. The gateway checks the target and current permissions again before dispatch.
 
 If a write times out, check the store before trying again. A lost response does not prove that the store rejected the change, and the gateway does not automatically retry writes.
 
@@ -92,9 +93,9 @@ This combines the Store policies and Shipping connections. Shipping quotes use t
 
 ## Manage connections and access
 
-Administrators manage upstreams and their tool permissions in **Connections**:
+Administrators manage connections and who can use each tool in **Connections**. For a store, follow [WooCommerce stores](woocommerce.md). For an MCP server:
 
-1. Add a connection with a name, a unique slug, its MCP URL and the authentication it requires. A slug is a short identifier such as `inventory`. Public destinations must use HTTPS; internal destinations must be approved in deployment configuration.
+1. Choose **Add MCP server** and enter a name, a unique slug, its MCP URL and the authentication it requires. A slug is a short identifier such as `inventory`. Public destinations must use HTTPS; internal destinations must be approved in deployment configuration.
 2. Check the connection and expand its tools. The slug becomes part of each external tool name and cannot be changed later.
 3. Review each tool before granting **Read access**. **Write access** keeps it restricted to administrators and requires approval in dashboard chat.
 4. Save permission changes, then refresh the external client's catalog if it is already connected.
