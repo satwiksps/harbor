@@ -41,7 +41,7 @@ from reeve.models import (
 )
 from reeve.network import validate_header, validate_url
 from reeve.oauth import AppSignIn, client_owner
-from reeve.oauth_routes import OPEN_TO_OTHER_SITES, protocol_routes
+from reeve.oauth_routes import OPEN_TO_OTHER_SITES, challenge, protocol_routes
 from reeve.observability import AuditWindow, audit_summary
 from reeve.schemas import (
     AcceptInvite,
@@ -294,11 +294,12 @@ class BoundaryMiddleware:
                         await run_in_threadpool(self.record_rejected_call, bearer, body, exc.detail)
                     except Exception:
                         logger.warning("Unable to record rejected MCP request")
+                headers = dict(exc.headers or {})
+                if exc.status_code == 401 and self.settings.offers_app_sign_in:
+                    headers["WWW-Authenticate"] = challenge(self.settings, bool(bearer))
                 return await JSONResponse(
-                    {"detail": exc.detail}, exc.status_code, headers=exc.headers
-                )(
-                    scope, receive, send
-                )
+                    {"detail": exc.detail}, exc.status_code, headers=headers
+                )(scope, receive, send)
             except SQLAlchemyError:
                 logger.warning("Database unavailable during MCP authentication")
                 return await JSONResponse(

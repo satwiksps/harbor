@@ -36,6 +36,14 @@ OPEN_TO_OTHER_SITES = (
 )
 
 
+def challenge(settings, presented: bool) -> str:
+    """Tell a client that got 401 where it can sign the person in."""
+    parts = [f'resource_metadata="{settings.public_url}{RESOURCE_METADATA}/mcp"']
+    if presented:
+        parts.insert(0, 'error="invalid_token"')
+    return "Bearer " + ", ".join(parts)
+
+
 async def complete(request: Request) -> Request:
     """Fill in what the library insists on but the standards leave to the client."""
     form = {name: text for name, text in (await request.form()).items() if isinstance(text, str)}
