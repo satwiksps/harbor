@@ -5,7 +5,7 @@ import binascii
 from types import SimpleNamespace
 from urllib.parse import unquote, urlencode
 
-from fastapi import HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from mcp.server.auth.handlers.authorize import AuthorizationHandler
 from mcp.server.auth.handlers.metadata import MetadataHandler, ProtectedResourceMetadataHandler
 from mcp.server.auth.handlers.register import RegistrationHandler
@@ -22,6 +22,7 @@ from starlette.responses import JSONResponse, RedirectResponse
 from starlette.routing import Route, request_response
 
 from reeve.oauth import AppSignIn
+from reeve.schemas import Model
 
 RESOURCE_METADATA = "/.well-known/oauth-protected-resource"
 SERVER_METADATA = "/.well-known/oauth-authorization-server"
@@ -144,3 +145,24 @@ def protocol_routes(app_sign_in: AppSignIn, limiter) -> list[Route]:
         route("/oauth/register", registration.handle, ["POST"], "register", 10),
         route("/oauth/revoke", revoke, ["POST"], "disconnect", 60),
     ]
+
+
+class ConnectBody(Model):
+    approve: bool
+    read_only: bool = False
+
+
+def console_routes(app_sign_in: AppSignIn, current) -> APIRouter:
+    router = APIRouter(prefix="/api/connect")
+
+    @router.get("/{request_id}")
+    def describe(request_id: str, principal=Depends(current)):
+        return app_sign_in.describe(request_id)
+
+    @router.post("/{request_id}")
+    def decide(request_id: str, body: ConnectBody, principal=Depends(current)):
+        return {
+            "redirect_url": app_sign_in.decide(request_id, principal, body.approve, body.read_only)
+        }
+
+    return router

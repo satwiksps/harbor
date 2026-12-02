@@ -41,7 +41,7 @@ from reeve.models import (
 )
 from reeve.network import validate_header, validate_url
 from reeve.oauth import AppSignIn, client_owner
-from reeve.oauth_routes import OPEN_TO_OTHER_SITES, challenge, protocol_routes
+from reeve.oauth_routes import OPEN_TO_OTHER_SITES, challenge, console_routes, protocol_routes
 from reeve.observability import AuditWindow, audit_summary
 from reeve.schemas import (
     AcceptInvite,
@@ -540,6 +540,7 @@ def create_app(settings: Settings | None = None):
             "chat_configured": bool(settings.gemini_api_key),
             "store_url": settings.store_url,
             "gateway_url": settings.gateway_url,
+            "app_sign_in": settings.offers_app_sign_in,
         }
 
     @app.get("/api/setup")
@@ -969,6 +970,7 @@ def create_app(settings: Settings | None = None):
         app_sign_in = AppSignIn(db, settings, vault, gateway.http_client)
         app.state.app_sign_in = app_sign_in
         app.router.routes.extend(protocol_routes(app_sign_in, limiter))
+        app.include_router(console_routes(app_sign_in, current))
     app.include_router(approval_routes(db, settings, vault, gateway, alerts, current, admin))
 
     # REST routes are matched first. Everything else is the MCP endpoint or the console.
