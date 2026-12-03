@@ -2,14 +2,28 @@
 
 from datetime import timedelta
 
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import delete, func, or_, select, update
 
 from reeve.approvals import CLOSED, RUN_LIMIT
 from reeve.coordination import database_clock
-from reeve.models import Approval, Audit, Invite, Lease, LoginSession, RateLimit, now
+from reeve.models import (
+    ApiKey,
+    Approval,
+    AppToken,
+    Audit,
+    Invite,
+    Lease,
+    LoginSession,
+    OAuthClient,
+    RateLimit,
+    SignInRequest,
+    now,
+)
 
 # Expired sign-ins, approvals and invitations stay briefly, to help explain a recent problem.
 GRACE = timedelta(days=7)
+# Anyone can register an app, so ones that nobody connects do not stay forever.
+UNUSED_APP = timedelta(days=90)
 # Small batches keep each transaction short on an installation with years of history.
 BATCH = 1000
 
@@ -66,6 +80,25 @@ def clean_up(db, activity_days: int, moment=None) -> dict[str, int]:
         ),
         "invitations": delete_in_batches(
             db, Invite.id, or_(Invite.expires_at < old, Invite.accepted_at < old)
+        ),
+        "app requests": delete_in_batches(
+            db, SignInRequest.id, SignInRequest.created_at < moment - timedelta(days=1)
+        ),
+        # Replaced tokens stay until they would have ended, so that a stolen copy is noticed.
+        "app tokens": delete_in_batches(db, AppToken.id, AppToken.expires_at < moment),
+        "unused apps": delete_in_batches(
+            db,
+            OAuthClient.id,
+            func.coalesce(OAuthClient.last_used_at, OAuthClient.created_at)
+            < moment - UNUSED_APP,
+            OAuthClient.id.not_in(
+                select(ApiKey.client_id).where(
+                    ApiKey.kind == "app",
+                    ApiKey.client_id.is_not(None),
+                    ApiKey.revoked_at.is_(None),
+                    ApiKey.expires_at > moment,
+                )
+            ),
         ),
         "limits": delete_in_batches(db, RateLimit.caller, RateLimit.spent_until < database_clock(db)),
         "leases": delete_in_batches(db, Lease.name, Lease.expires_at < database_clock(db)),

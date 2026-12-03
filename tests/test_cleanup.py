@@ -7,7 +7,19 @@ from reeve import cleanup
 from reeve.cleanup import clean_up
 from reeve.coordination import RateLimiter
 from reeve.db import Database
-from reeve.models import Approval, Audit, Invite, LoginSession, RateLimit, User, now
+from reeve.models import (
+    ApiKey,
+    Approval,
+    AppToken,
+    Audit,
+    Invite,
+    LoginSession,
+    OAuthClient,
+    RateLimit,
+    SignInRequest,
+    User,
+    now,
+)
 
 NOW = now()
 
@@ -149,6 +161,63 @@ def test_approvals_settle_and_then_forget_the_details(db):
     assert rows["recent"].arguments and rows["open"].arguments
     assert rows["settled"].arguments is None and rows["settled"].result is None
     assert rows["settled"].title == "Refund 100.00 INR"
+
+
+def connection(name, client_id, expires, revoked=None):
+    return ApiKey(
+        id=name,
+        user_id="asha",
+        name="Desk agent",
+        prefix="",
+        token_hash=name,
+        kind="app",
+        client_id=client_id,
+        expires_at=ago(expires),
+        revoked_at=None if revoked is None else ago(revoked),
+    )
+
+
+def test_apps_are_forgotten_once_nobody_uses_them(db):
+    def app(name, created, used=None):
+        return OAuthClient(
+            id=name,
+            details={},
+            created_at=ago(created),
+            last_used_at=None if used is None else ago(used),
+        )
+
+    def asked(name, created):
+        return SignInRequest(
+            id=name,
+            client_id="new",
+            client_name="Desk agent",
+            redirect_uri="http://127.0.0.1/callback",
+            redirect_given=True,
+            code_challenge="x",
+            created_at=ago(created),
+            expires_at=ago(created),
+        )
+
+    add(
+        db,
+        *(app("new", 1), app("never-used", 91), app("lately", 300, 5)),
+        *(app("connected", 300, 100), app("ended", 300, 100), app("idle", 300, 100)),
+        connection("k1", "connected", expires=-20),
+        connection("k2", "ended", expires=-20, revoked=1),
+        connection("k3", "idle", expires=1),
+        connection("k4", "https://claude.ai/oauth/client", expires=-20),
+        asked("today", 0.5),
+        asked("yesterday", 1.5),
+        *(
+            AppToken(id=name, key_id="k1", kind="refresh", token_hash=name, expires_at=ago(days))
+            for name, days in (("current", -20), ("over", 1))
+        ),
+    )
+    removed = clean_up(db, 90, NOW)
+    assert ids(db, OAuthClient) == {"new", "lately", "connected"} and removed["unused apps"] == 3
+    assert ids(db, SignInRequest) == {"today"} and ids(db, AppToken) == {"current"}
+    # What a person connected stays visible to them.
+    assert ids(db, ApiKey) == {"k1", "k2", "k3", "k4"}
 
 
 def test_large_backlogs_are_removed_in_batches(db, monkeypatch):
