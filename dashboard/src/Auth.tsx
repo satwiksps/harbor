@@ -37,7 +37,7 @@ export function authResponse(value: unknown): AuthResponse {
   );
 }
 
-function AuthLayout({ children }: { children: React.ReactNode }) {
+export function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="auth-layout">
       <div className="auth-intro">
@@ -86,11 +86,13 @@ export function Login({
   error: initialError,
   retryAuth,
   switchingAccount = false,
+  connecting = false,
   onLogin,
 }: {
   error: string;
   retryAuth: () => Promise<void>;
   switchingAccount?: boolean;
+  connecting?: boolean;
   onLogin: (auth: AuthResponse) => void;
 }) {
   const [email, setEmail] = useState("");
@@ -128,7 +130,9 @@ export function Login({
         <p className="muted">
           {switchingAccount
             ? "Sign in with the account you want to use in this browser. Other open workspace tabs will use this account too."
-            : "Sign in to your Reeve workspace."}
+            : connecting
+              ? "An app wants to use your team's tools. Sign in first, then decide."
+              : "Sign in to your Reeve workspace."}
         </p>
         {(error || initialError) && (
           <ErrorBox

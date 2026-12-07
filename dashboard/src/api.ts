@@ -52,6 +52,12 @@ export interface ApiKey {
   last_used_at?: string;
   revoked_at?: string;
 }
+export interface ConnectRequest {
+  client_name: string;
+  verified_host: string | null;
+  sends_to: string;
+  local: boolean;
+}
 export interface Invite {
   id: number | string;
   email: string;

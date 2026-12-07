@@ -33,6 +33,7 @@ import { Badge, ErrorBox, Logo, Spinner, Toast, useResource } from "./ui";
 import { authResponse, InviteAcceptance, Login, Setup } from "./Auth";
 import { Approvals } from "./Approvals";
 import { Chat } from "./Chat";
+import { Connect, ConnectProblem } from "./Connect";
 import { Connections } from "./Connections";
 import { Rules } from "./Rules";
 import { Team } from "./Team";
@@ -92,6 +93,10 @@ export function App() {
       : null);
   const isInvite = location.pathname.includes("invite") && !!acceptToken;
   const isSignIn = location.pathname === "/login";
+  // An AI client sent the person here to decide about its access.
+  const connectId = location.pathname.startsWith("/connect/")
+    ? location.pathname.slice("/connect/".length)
+    : "";
   const loadAuth = useCallback(async () => {
     const request = ++authRequest.current;
     setAuthError("");
@@ -120,7 +125,8 @@ export function App() {
   }, []);
   const enterWorkspace = useCallback((response: AuthResponse) => {
     authRequest.current++;
-    history.replaceState({}, "", "/");
+    if (!location.pathname.startsWith("/connect/"))
+      history.replaceState({}, "", "/");
     setCsrf(response.csrf_token);
     setAuth(response);
     setAuthError("");
@@ -178,6 +184,7 @@ export function App() {
     return (
       <InviteAcceptance token={acceptToken!} onAccepted={enterWorkspace} />
     );
+  if (connectId === "invalid") return <ConnectProblem />;
   if (auth === undefined && !isSignIn)
     return (
       <div className="boot-screen">
@@ -202,8 +209,44 @@ export function App() {
         error={authError}
         retryAuth={loadAuth}
         switchingAccount={isSignIn}
+        connecting={!!connectId}
         onLogin={enterWorkspace}
       />
+    );
+  async function logOut() {
+    try {
+      try {
+        await api("/auth/logout", { method: "POST" });
+      } catch (e) {
+        // An expired cookie is already signed out on the server.
+        if (!(e instanceof ApiError && e.status === 401)) throw e;
+      }
+      if (currentSession !== getSessionVersion()) return;
+      authRequest.current++;
+      setCsrf("");
+      setAuth(null);
+      setAuthError("");
+      setToast(null);
+      announceSessionChange();
+    } catch (e) {
+      if (currentSession === getSessionVersion())
+        setToast({ message: errorMessage(e), error: true });
+    }
+  }
+  const message = toast && (
+    <Toast message={toast.message} error={toast.error} close={closeToast} />
+  );
+  if (connectId)
+    return (
+      <>
+        <Connect
+          key={`${connectId}:${auth.user.id}`}
+          id={connectId}
+          user={auth.user}
+          onSwitchAccount={logOut}
+        />
+        {message}
+      </>
     );
   return (
     <Workspace
@@ -215,30 +258,9 @@ export function App() {
       mobile={mobile}
       setMobile={setMobile}
       notify={notify}
-      onLogout={async () => {
-        try {
-          try {
-            await api("/auth/logout", { method: "POST" });
-          } catch (e) {
-            // An expired cookie is already signed out on the server.
-            if (!(e instanceof ApiError && e.status === 401)) throw e;
-          }
-          if (currentSession !== getSessionVersion()) return;
-          authRequest.current++;
-          setCsrf("");
-          setAuth(null);
-          setAuthError("");
-          setToast(null);
-          announceSessionChange();
-        } catch (e) {
-          if (currentSession === getSessionVersion())
-            setToast({ message: errorMessage(e), error: true });
-        }
-      }}
+      onLogout={logOut}
     >
-      {toast && (
-        <Toast message={toast.message} error={toast.error} close={closeToast} />
-      )}
+      {message}
     </Workspace>
   );
 }
