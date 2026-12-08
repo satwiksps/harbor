@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   Code2,
   KeyRound,
+  PlugZap,
   Plus,
   RefreshCw,
   ShieldCheck,
@@ -49,9 +50,13 @@ export function Team({
   const activeMembers = members.data?.filter((member) => member.active) ?? [];
   const deactivatedCount = (members.data?.length ?? 0) - activeMembers.length;
   const visibleMembers = showDeactivated ? members.data : activeMembers;
-  const activeKeys = keys.data?.filter((key) => !key.revoked_at) ?? [];
-  const revokedCount = (keys.data?.length ?? 0) - activeKeys.length;
-  const visibleKeys = showRevoked ? keys.data : activeKeys;
+  const apiKeys = keys.data?.filter((key) => key.kind !== "app");
+  const activeKeys = apiKeys?.filter((key) => !key.revoked_at) ?? [];
+  const revokedCount = (apiKeys?.length ?? 0) - activeKeys.length;
+  const visibleKeys = showRevoked ? apiKeys : activeKeys;
+  const apps =
+    keys.data?.filter((key) => key.kind === "app" && !key.revoked_at) ?? [];
+  const address = health?.gateway_url || `${location.origin}/mcp`;
   return (
     <>
       <PageHeading
@@ -59,7 +64,7 @@ export function Team({
         title={admin ? "Team & keys" : "My API keys"}
         description={
           admin
-            ? "Manage workspace roles, invitations, and revocable API keys."
+            ? "Manage roles, invitations and what AI clients can reach."
             : "Connect your editor or another MCP client to your team's tools."
         }
         action={
@@ -224,6 +229,57 @@ export function Team({
           </div>
         </section>
       )}
+      {(health?.app_sign_in || apps.length > 0) && (
+        <section className="panel" aria-labelledby="connected-apps">
+          <div className="panel-heading">
+            <div>
+              <h2 id="connected-apps">
+                Connected apps{" "}
+                {keys.data && (
+                  <span className="count-bubble">{apps.length}</span>
+                )}
+              </h2>
+              <p>
+                {admin
+                  ? "AI clients your team signed in to. Each follows its owner's permissions."
+                  : "AI clients you signed in to. Each follows your permissions."}
+              </p>
+            </div>
+          </div>
+          {apps.length > 0 && (
+            <>
+              <p className="table-scroll-hint management-scroll-hint">
+                Scroll sideways for details and actions.
+              </p>
+              <AccessTable
+                label="Connected apps"
+                items={apps}
+                owners={admin ? (members.data ?? []) : undefined}
+                onRevoke={setRevoke}
+              />
+            </>
+          )}
+          {health?.app_sign_in && (
+            <div className="connect-address">
+              <div>
+                <strong>Connect another app</strong>
+                <p>
+                  Add this address in Claude, ChatGPT, VS Code or another MCP
+                  client. It opens Reeve, where you sign in and agree.
+                </p>
+              </div>
+              <div className="copy-field">
+                <input
+                  readOnly
+                  aria-label="Address for AI clients"
+                  value={address}
+                />
+                <CopyButton value={address} label="Copy address" />
+              </div>
+            </div>
+          )}
+        </section>
+      )}
       <section className="panel">
         <div className="panel-heading">
           <div>
@@ -235,8 +291,8 @@ export function Team({
             </h2>
             <p>
               {admin
-                ? "Manage keys for your team. Each key follows its owner's permissions."
-                : "Create a separate key for each client. Revoke a key to stop its access."}
+                ? "For clients and scripts that cannot sign in. Each key follows its owner's permissions."
+                : "For clients and scripts that cannot sign in. Create a separate key for each."}
             </p>
           </div>
           <div className="server-header-actions">
@@ -291,79 +347,12 @@ export function Team({
             </p>
           </Empty>
         ) : keys.data ? (
-          <div
-            className="table-scroll"
-            tabIndex={0}
-            role="region"
-            aria-label="API keys"
-          >
-            <table className="management-table keys-table" role="table">
-              <thead>
-                <tr>
-                  <th>Key</th>
-                  {admin && <th>Owner</th>}
-                  <th>Created</th>
-                  <th>Last used</th>
-                  <th>Expires</th>
-                  <th>Status</th>
-                  <th>
-                    <span className="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleKeys?.map((key) => (
-                  <tr key={key.id}>
-                    <td data-label="Key">
-                      <div className="key-name">
-                        <KeyRound size={15} />
-                        <strong>{key.name}</strong>
-                      </div>
-                      <code className="key-prefix">{key.prefix}••••</code>
-                    </td>
-                    {admin && (
-                      <td data-label="Owner">
-                        {members.data?.find(
-                          (member) => member.id === key.user_id,
-                        )?.name ?? `User ${key.user_id}`}
-                      </td>
-                    )}
-                    <td className="nowrap" data-label="Created">
-                      {day(key.created_at)}
-                    </td>
-                    <td className="nowrap" data-label="Last used">
-                      {key.last_used_at ? day(key.last_used_at) : "Never used"}
-                    </td>
-                    <td className="nowrap" data-label="Expires">
-                      {key.expires_at ? day(key.expires_at) : "Never"}
-                    </td>
-                    <td data-label="Status">
-                      <KeyStatus
-                        value={key}
-                        ownerInactive={
-                          members.data?.some(
-                            (member) =>
-                              member.id === key.user_id && !member.active,
-                          ) ?? false
-                        }
-                      />
-                    </td>
-                    <td data-label="Access">
-                      {!key.revoked_at && (
-                        <button
-                          className="text-button danger-text"
-                          aria-label={`Revoke ${key.name}`}
-                          onClick={() => setRevoke(key)}
-                        >
-                          Revoke
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <AccessTable
+            label="API keys"
+            items={visibleKeys ?? []}
+            owners={admin ? (members.data ?? []) : undefined}
+            onRevoke={setRevoke}
+          />
         ) : null}
         <div className="key-help">
           <Code2 size={18} />
@@ -434,9 +423,13 @@ export function Team({
       )}{" "}
       {revoke && (
         <ConfirmModal
-          title={`Revoke ${revoke.name}?`}
-          description="Any client using this key will lose access immediately. This cannot be undone. You can create a replacement key."
-          label="Revoke key"
+          title={`${revoke.kind === "app" ? "Disconnect" : "Revoke"} ${revoke.name}?`}
+          description={
+            revoke.kind === "app"
+              ? "The app loses access immediately. Its owner can connect it again by signing in."
+              : "Any client using this key will lose access immediately. This cannot be undone. You can create a replacement key."
+          }
+          label={revoke.kind === "app" ? "Disconnect" : "Revoke key"}
           onClose={() => setRevoke(undefined)}
           onConfirm={async () => {
             try {
@@ -444,7 +437,11 @@ export function Team({
             } finally {
               await keys.refresh();
             }
-            notify("API key revoked.");
+            notify(
+              revoke.kind === "app"
+                ? `${revoke.name} disconnected.`
+                : "API key revoked.",
+            );
           }}
         />
       )}{" "}
@@ -496,18 +493,19 @@ export function Team({
           onClose={() => setConnectionHelp(false)}
         >
           <p className="muted">
-            Choose a client that supports Streamable HTTP. Set its server URL
-            and an Authorization header using your own API key.
+            {health?.app_sign_in
+              ? "Most clients only need the address below and let you sign in. For one that cannot, add an Authorization header with your own API key."
+              : "Choose a client that supports Streamable HTTP. Set its server URL and an Authorization header using your own API key."}
           </p>
           <label>
             Gateway endpoint
             <div className="copy-field">
               <input
                 readOnly
-                value={health?.gateway_url || `${location.origin}/mcp`}
+                value={address}
               />
               <CopyButton
-                value={health?.gateway_url || `${location.origin}/mcp`}
+                value={address}
               />
             </div>
           </label>
@@ -520,7 +518,7 @@ export function Team({
                     mcpServers: {
                       reeve: {
                         type: "http",
-                        url: health?.gateway_url || `${location.origin}/mcp`,
+                        url: address,
                         headers: { Authorization: "Bearer YOUR_API_KEY" },
                       },
                     },
@@ -536,7 +534,7 @@ export function Team({
                   mcpServers: {
                     reeve: {
                       type: "http",
-                      url: health?.gateway_url || `${location.origin}/mcp`,
+                      url: address,
                       headers: { Authorization: "Bearer YOUR_API_KEY" },
                     },
                   },
@@ -815,6 +813,93 @@ function InviteModal({
   );
 }
 const DAY = 86_400_000;
+/** Keys and apps, which differ in little more than how they came to be. */
+function AccessTable({
+  label,
+  items,
+  owners,
+  onRevoke,
+}: {
+  label: string;
+  items: ApiKey[];
+  owners?: Member[];
+  onRevoke: (item: ApiKey) => void;
+}) {
+  const apps = label === "Connected apps";
+  const ownerOf = (item: ApiKey) =>
+    owners?.find((member) => member.id === item.user_id);
+  return (
+    <div className="table-scroll" tabIndex={0} role="region" aria-label={label}>
+      <table className="management-table keys-table" role="table">
+        <thead>
+          <tr>
+            <th>{apps ? "App" : "Key"}</th>
+            {owners && <th>Owner</th>}
+            <th>{apps ? "Connected" : "Created"}</th>
+            <th>Last used</th>
+            <th>{apps ? "Ends if unused" : "Expires"}</th>
+            <th>Status</th>
+            <th>
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => (
+            <tr key={item.id}>
+              <td data-label={apps ? "App" : "Key"}>
+                <div className="key-name">
+                  {apps ? <PlugZap size={15} /> : <KeyRound size={15} />}
+                  <strong>{item.name}</strong>
+                </div>
+                {!apps && (
+                  <code className="key-prefix">{item.prefix}••••</code>
+                )}
+              </td>
+              {owners && (
+                <td data-label="Owner">
+                  {ownerOf(item)?.name ?? `User ${item.user_id}`}
+                </td>
+              )}
+              <td
+                className="nowrap"
+                data-label={apps ? "Connected" : "Created"}
+              >
+                {day(item.created_at)}
+              </td>
+              <td className="nowrap" data-label="Last used">
+                {item.last_used_at ? day(item.last_used_at) : "Never used"}
+              </td>
+              <td
+                className="nowrap"
+                data-label={apps ? "Ends if unused" : "Expires"}
+              >
+                {item.expires_at ? day(item.expires_at) : "Never"}
+              </td>
+              <td data-label="Status">
+                <KeyStatus
+                  value={item}
+                  ownerInactive={ownerOf(item)?.active === false}
+                />
+              </td>
+              <td data-label="Access">
+                {!item.revoked_at && (
+                  <button
+                    className="text-button danger-text"
+                    aria-label={`${apps ? "Disconnect" : "Revoke"} ${item.name}`}
+                    onClick={() => onRevoke(item)}
+                  >
+                    {apps ? "Disconnect" : "Revoke"}
+                  </button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 function KeyStatus({
   value,
   ownerInactive,

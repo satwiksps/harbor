@@ -14,6 +14,7 @@ export interface Health {
   chat_configured: boolean;
   store_url: string;
   gateway_url: string;
+  app_sign_in?: boolean;
 }
 export interface Tool {
   name: string;
@@ -51,6 +52,8 @@ export interface ApiKey {
   expires_at?: string | null;
   last_used_at?: string;
   revoked_at?: string;
+  /** An app is an AI client that someone signed in to. It has no key to copy. */
+  kind?: "key" | "app";
 }
 export interface ConnectRequest {
   client_name: string;
