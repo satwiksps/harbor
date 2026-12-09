@@ -41,6 +41,22 @@ def principal(app, role="admin"):
     return Principal(id=admin_id(app), name="Admin", email="admin@example.test", role=role)
 
 
+async def test_history_breaks_timestamp_ties_consistently_across_pages(environment):
+    app, http = environment
+    user_id = admin_id(app)
+    with app.state.db.session() as session:
+        for call_id in ("b", "c", "a"):
+            add_call(session, user_id, id=call_id)
+        add_call(session, user_id, id="d", timestamp=UNTIL - timedelta(hours=1))
+
+    calls = []
+    for offset in (0, 2):
+        response = await http.get("/api/audit", params={"limit": 2, "offset": offset})
+        assert response.status_code == 200
+        calls.extend(row["id"] for row in response.json()["items"])
+    assert calls == ["c", "b", "a", "d"]
+
+
 def seed_known_data(app):
     user_id = admin_id(app)
     upstream_id = seed_upstream(app)

@@ -784,7 +784,7 @@ def create_app(settings: Settings | None = None):
             rows = session.scalars(
                 select(Audit)
                 .where(*conditions)
-                .order_by(Audit.timestamp.desc())
+                .order_by(Audit.timestamp.desc(), Audit.id.desc())
                 .limit(limit)
                 .offset(offset)
             )
