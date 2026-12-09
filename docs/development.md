@@ -80,10 +80,11 @@ uv run python -m tests.browser_management_resilience
 uv run python -m tests.browser_activity_resilience
 uv run python -m tests.browser_stores
 uv run python -m tests.browser_approvals
+uv run python -m tests.browser_connect
 Remove-Item Env:REEVE_URL
 ```
 
-They cover keyboard access, responsive layouts, Activity metrics and filters, formatted replies, unsafe Markdown, reading position, approval focus, unsaved permission edits and member controls. The resilience checks exercise expired sessions, account changes during pending requests, provider cooldowns, malformed replies, uncertain mutations and concurrent connection edits. CI runs all nine harnesses against a production frontend build. Browser fixtures cannot establish that a deployed backend or provider works.
+They cover keyboard access, responsive layouts, Activity metrics and filters, formatted replies, unsafe Markdown, reading position, approval focus, agreeing to connect an app, unsaved permission edits and member controls. The resilience checks exercise expired sessions, account changes during pending requests, provider cooldowns, malformed replies, uncertain mutations and concurrent connection edits. CI runs all ten harnesses against a production frontend build. Browser fixtures cannot establish that a deployed backend or provider works.
 
 ## Checks against a running installation
 
