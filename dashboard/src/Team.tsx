@@ -855,6 +855,9 @@ function AccessTable({
                 {!apps && (
                   <code className="key-prefix">{item.prefix}••••</code>
                 )}
+                {item.read_only && (
+                  <span className="key-limit">Only looks things up</span>
+                )}
               </td>
               {owners && (
                 <td data-label="Owner">
@@ -933,6 +936,7 @@ function KeyModal({
   const [name, setName] = useState("");
   const [owner, setOwner] = useState(String(user.id));
   const [lifetime, setLifetime] = useState("90");
+  const [readOnly, setReadOnly] = useState(false);
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
   const [error, setError] = useState("");
@@ -960,6 +964,7 @@ function KeyModal({
         body: {
           name: name.trim(),
           ...(lifetime ? { expires_in_days: Number(lifetime) } : {}),
+          ...(readOnly ? { read_only: true } : {}),
           ...(user.role === "admin" && owner !== String(user.id)
             ? { user_id: selectedOwner!.id }
             : {}),
@@ -1053,6 +1058,20 @@ function KeyModal({
             </span>
           </label>
         )}
+        <label className="checkbox-label">
+          <input
+            type="checkbox"
+            disabled={busy || uncertain}
+            checked={readOnly}
+            onChange={(e) => setReadOnly(e.target.checked)}
+          />
+          <span>
+            Only look things up
+            <span className="field-hint">
+              The key cannot see or use tools that change something.
+            </span>
+          </span>
+        </label>
         {error && <ErrorBox message={error} />}
         <div className="modal-actions">
           <button

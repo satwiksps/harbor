@@ -1400,6 +1400,12 @@ td strong {
   margin: 5px 0 0 22px;
   font-size: 12px;
 }
+.key-limit {
+  display: block;
+  color: #64775c;
+  margin: 5px 0 0 22px;
+  font-size: 12px;
+}
 .connect-address {
   background: #f5f7f3;
   border-top: 1px solid var(--line);

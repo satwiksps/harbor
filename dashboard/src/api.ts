@@ -54,6 +54,7 @@ export interface ApiKey {
   revoked_at?: string;
   /** An app is an AI client that someone signed in to. It has no key to copy. */
   kind?: "key" | "app";
+  read_only?: boolean;
 }
 export interface ConnectRequest {
   client_name: string;
