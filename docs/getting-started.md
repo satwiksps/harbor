@@ -52,7 +52,7 @@ Open **Connections** and choose **Connect a store**. A WooCommerce store needs i
 
 For anything else, choose **Add MCP server** and enter the address of a server that uses Streamable HTTP, and its token if it needs one. Its tools start as administrator-only. Review each one, then allow members to use the ones that only read data.
 
-Then create a personal key under **Team & keys** and [connect an AI client](external-clients.md).
+Then [connect an AI client](external-clients.md). Most only need the address, and let you sign in.
 
 ## Turn on the built-in assistant
 

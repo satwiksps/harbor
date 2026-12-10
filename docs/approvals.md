@@ -13,12 +13,12 @@ A new installation asks before every change. Looking things up never asks, unles
 
 This works in every MCP client, because the client only needs to call tools.
 
-Approving needs a signed-in browser. An API key cannot approve anything, so an AI client can never approve its own request. People can take back what they asked for.
+Approving needs a signed-in browser. API keys and connected apps cannot approve anything, so an AI client can never approve its own request. People can take back what they asked for.
 
 ### When something changes meanwhile
 
 - **The values are different now.** If the price, stock or order changed since the request, Reeve does not go ahead. It shows the new values to review again, or reports that the request no longer fits.
-- **Access was removed.** A request fails if the person was deactivated, their API key was revoked, the connection was edited, or a rule now blocks it.
+- **Access was removed.** A request fails if the person was deactivated, their API key was revoked, the app was disconnected, the connection was edited, or a rule now blocks it.
 - **Nobody decided.** Requests expire after 24 hours. Change this with [`REEVE_APPROVAL_HOURS`](configuration.md#limits).
 - **The outcome is unknown.** If the store's answer gets lost, the request says so. Reeve never runs it a second time. Look in the store.
 

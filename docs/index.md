@@ -8,14 +8,14 @@ Reeve sits between AI clients and the tools that run your store. Connect your se
 
 The **Model Context Protocol (MCP)** lets an AI client discover tools and call them. Without something in between, every person needs every service's credentials, and nobody can see what an assistant did.
 
-Reeve is an MCP **gateway**. AI clients connect to one address with a personal key. Reeve checks what that person may do, adds the right credential, passes the call to your store or another service and records the result. The person and the AI client never see the credential.
+Reeve is an MCP **gateway**. AI clients connect to one address, where each person signs in. Reeve checks what that person may do, adds the right credential, passes the call to your store or another service and records the result. The person and the AI client never see the credential.
 
 | Part | What it does |
 | --- | --- |
 | **Connections** | Your [WooCommerce stores](woocommerce.md) and any MCP servers, each with its own encrypted credential |
 | **Permissions** | Every new tool is administrator-only until you allow members to use it |
 | **Rules** | What may happen by itself, what [a person approves first](approvals.md), and what is blocked |
-| **Personal keys** | One per person and client. Revoking one takes effect on the next call |
+| **Connected apps and keys** | People sign in from [their AI client](external-clients.md), or use a personal key. Ending one takes effect on the next call |
 | **Activity** | Who called which tool, how long it took and how it ended |
 | **Chat** | An optional assistant in the console, under the same rules |
 
@@ -36,4 +36,4 @@ Reeve is an MCP **gateway**. AI clients connect to one address with a personal k
 
 ## Current limits
 
-Reeve has not reached 1.0. Today it serves one team per installation. A built-in Shopify connection and OAuth sign-in are on the [roadmap](https://github.com/satwiksps/reeve/blob/main/ROADMAP.md).
+Reeve has not reached 1.0. Today it serves one team per installation. A built-in Shopify connection is on the [roadmap](https://github.com/satwiksps/reeve/blob/main/ROADMAP.md).
