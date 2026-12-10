@@ -99,6 +99,7 @@ uv run python -m tests.install_journey --sample-store
 uv run python -m tests.acceptance
 uv run python -m tests.live_store
 uv run python -m tests.live_approvals
+uv run python -m tests.live_connect
 uv run python -m tests.browser_ui
 uv run python -m tests.browser_invitation
 uv run python -m tests.browser_visual
@@ -106,7 +107,7 @@ uv run python -m tests.browser_visual
 
 `tests.install_journey` follows the installation guide: it reads the setup link from the log, creates the administrator in a browser, connects an MCP client, restarts Reeve and checks that everything survived. The other suites sign in with the public sample account in `tests/sample_store.json`.
 
-Acceptance covers the sample store and both MCP servers, hidden write tools, disabled connections, SSRF protection, revoked keys and audit isolation. UI regressions combine real sign-in with browser fixtures for failure and race conditions. `tests.live_store` uses every built-in store tool through a real MCP connection and compares the results with WooCommerce itself. `tests.live_approvals` lets one client ask and a separate session decide, including three approvals at the same moment. The invitation check accepts real invitations and changes its browser session. Visual checks inspect widths from 320 to 1440 px. Reports and screenshots stay under `.runtime`; temporary API keys are revoked during cleanup.
+Acceptance covers the sample store and both MCP servers, hidden write tools, disabled connections, SSRF protection, revoked keys and audit isolation. UI regressions combine real sign-in with browser fixtures for failure and race conditions. `tests.live_store` uses every built-in store tool through a real MCP connection and compares the results with WooCommerce itself. `tests.live_approvals` lets one client ask and a separate session decide, including three approvals at the same moment. `tests.live_connect` connects an MCP client that knows only the address, with a browser playing the person, then renews and ends its access. The invitation check accepts real invitations and changes its browser session. Visual checks inspect widths from 320 to 1440 px. Reports and screenshots stay under `.runtime`; temporary API keys are revoked during cleanup.
 
 ### Storefront
 
