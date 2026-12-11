@@ -1,6 +1,6 @@
 # Security model
 
-Reeve protects dashboard sessions, API keys, connection credentials, the model provider key and store data. Its main boundary is between a member and an administrator. It also treats registered MCP servers and their tool descriptions, schemas and results as untrusted input.
+Reeve protects dashboard sessions, API keys, the access of signed-in apps, connection credentials, the model provider key and store data. Its main boundary is between a member and an administrator. It also treats registered MCP servers and their tool descriptions, schemas and results as untrusted input.
 
 Whoever operates the server is trusted: the secret key and the database together reveal every saved credential. A compromised Reeve process can use the credentials it holds. Reeve is designed for one team and its stores, not mutually isolated tenants.
 
@@ -14,15 +14,33 @@ Members see their own Activity and keys. They can read any store records exposed
 
 Dashboard sessions use opaque tokens stored as hashes, HttpOnly cookies, origin checks and CSRF protection. Passwords use Argon2. API keys have sufficient random entropy for SHA-256 storage and are shown in full only when created.
 
+## Apps that sign people in
+
+An AI client can connect by sending a person to Reeve to sign in, following the MCP authorization specification (OAuth 2.1). Reeve issues the tokens itself. It offers this only over HTTPS or on `localhost`.
+
+**Who is asking.** A client can use the address of a document it publishes as its identity, as Claude, ChatGPT and VS Code do. Reeve reads the document from that address and shows its host as confirmed. It is fetched like any other outside address: HTTPS only, no private networks, no redirects, at most 16 KB and five seconds. Other clients register themselves, and what they claim proves nothing. The page says so and names the host that receives the answer.
+
+**Where the answer goes.** Only to an address the client listed, compared exactly. It has to use HTTPS, be on the person's own computer, or open an installed app, as Cursor's does. For programs on the person's own computer the port may differ, because they use whichever is free. Any program on that computer could listen there, so the page asks people to continue only if they just started this themselves.
+
+**What a stolen piece is worth.**
+
+- An authorization code works once, for one minute, and only together with a secret that never leaves the client (PKCE with S256). A second use of the code ends the access that came from it.
+- An access token works for one hour, only at this installation's `/mcp` address. It cannot open the console or its API, so it cannot approve anything or create keys.
+- A refresh token is replaced each time it is used. If an old one appears again after more than a minute, someone has a copy, and Reeve ends the whole connection. The person has to sign in again.
+
+Reeve stores only hashes of codes and tokens. Every call looks up the token, the app, the person and their role, so disconnecting, deactivating someone or changing a role applies to the next request.
+
+**What remains.** Someone who is talked into connecting a hostile app gives it their access, within their role and your rules. Changes that need approval still do. Administrators see all connected apps in **Team & keys** and can disconnect any of them. Setting `REEVE_APP_SIGN_IN` to `false` turns signing in off and leaves personal keys.
+
 ## Rules and approvals
 
 The model chooses tools; the gateway decides whether they run. [Rules](approvals.md) are applied inside the gateway, after the permission check and right before a call is made, so no client can go around them. The built-in chat uses the same path as every other client. Without a matching rule, a change waits for a person.
 
 What a person approves is what runs. The exact arguments are stored with the request, and Reeve makes the call itself. Before it does, it reads the current values again and stops if they differ from what was reviewed, or if the connection, tool, permission or rules changed. An approval works once: starting it is a single step in the database, so two administrators, or two copies of Reeve, cannot run it twice.
 
-Only a browser session with an administrator's account can approve, and the request must carry that session's anti-forgery token. API keys and MCP clients have no way to approve. A client that runs on an administrator's own computer with control over their browser is outside this protection.
+Only a browser session with an administrator's account can approve, and the request must carry that session's anti-forgery token. API keys, connected apps and other MCP clients have no way to approve. A client that runs on an administrator's own computer with control over their browser is outside this protection.
 
-A request runs with the access of whoever asked for it. Revoking their key, deactivating them or taking away the tool stops a request that was approved too late.
+A request runs with the access of whoever asked for it. Revoking their key, disconnecting the app, deactivating them or taking away the tool stops a request that was approved too late.
 
 One account can have at most 25 requests waiting, so a runaway client cannot bury the others. Alerts leave out arguments, and webhook addresses are stored encrypted, because anyone who has one could post to it.
 
@@ -42,7 +60,7 @@ With Compose, only Reeve (or Caddy, in the HTTPS setup) is published. The databa
 
 Tool and discovery calls have deadlines, output limits and per-upstream concurrency limits. Untrusted schemas accept only in-document references and run in a killable worker. Validation has a two-second execution deadline, a separate five-second process readiness limit, structural input limits and a Linux memory limit. Both deadlines remain within the enclosing operation's timeout.
 
-Password hashing has two shared, non-queueing slots. Excess requests receive a temporary capacity error instead of allocating another Argon2 operation. Sign-in, setup and gateway traffic have rate limits that count across every copy of Reeve. Forwarded addresses are believed only from `REEVE_TRUSTED_PROXIES`, so clients cannot choose their own. Users behind the same NAT can still share a bucket.
+Password hashing has two shared, non-queueing slots. Excess requests receive a temporary capacity error instead of allocating another Argon2 operation. Sign-in, setup, connecting apps and gateway traffic have rate limits that count across every copy of Reeve. Forwarded addresses are believed only from `REEVE_TRUSTED_PROXIES`, so clients cannot choose their own. Users behind the same NAT can still share a bucket.
 
 These controls bound ordinary application work; they do not protect against a distributed attack from many addresses. Put a service made for that in front of a public installation if you expect one.
 
