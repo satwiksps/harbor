@@ -1,6 +1,6 @@
 # API
 
-The browser uses REST routes under `/api` and sends cookies with `credentials: include`. External MCP clients use Streamable HTTP at `/mcp`, authenticated with a personal bearer key. A gateway key does not authenticate the browser management API. Application JSON keys use `snake_case`; MCP tool schemas retain the protocol's `inputSchema` field.
+The browser uses REST routes under `/api` and sends cookies with `credentials: include`. External MCP clients use Streamable HTTP at `/mcp`, authenticated with a personal bearer key or the access token of a connected app. Neither authenticates the browser management API. Application JSON keys use `snake_case`; MCP tool schemas retain the protocol's `inputSchema` field.
 
 Application errors use `{"detail":"human readable message"}`. Unknown request fields are rejected. Credential values and passwords are never returned in resource summaries. A newly created API key is returned once by its creation endpoint.
 
@@ -144,14 +144,38 @@ MCP clients receive a ticket from the tool they called, with `structuredContent`
 | Method and route | Request or result | Access |
 | --- | --- | --- |
 | `GET /api/keys` | Lists key records | Own keys; administrators see all |
-| `POST /api/keys` | `{name, user_id?, expires_in_days?}` returns `{key, record}` | Members create their own; administrators can select another active user |
-| `DELETE /api/keys/{id}` | Revokes the key | Owner or administrator |
+| `POST /api/keys` | `{name, user_id?, expires_in_days?, read_only?}` returns `{key, record}` | Members create their own; administrators can select another active user |
+| `DELETE /api/keys/{id}` | Revokes the key, or disconnects the app | Owner or administrator |
 | `GET /api/members` | Lists user summaries | Administrator |
 | `PATCH /api/members/{id}` | `{role?, active?}` | Administrator |
 | `GET /api/invites` | Lists `{id, email, role, expires_at, accepted_at}` | Administrator |
 | `POST /api/invites` | `{email, role}` returns invitation details and `invite_url` | Administrator |
 
-Key records contain `id`, `name`, `prefix`, `user_id`, `created_at`, `expires_at`, `last_used_at` and `revoked_at`. Only creation returns the full key. `expires_in_days` takes 1 to 365; without it, the key works until someone revokes it. `last_used_at` is exact to about a minute. Issued keys use the `reeve_` prefix. The final active administrator cannot be demoted or deactivated. Invitation links must be copied and shared privately; there is no email provider.
+Key records contain `id`, `name`, `prefix`, `user_id`, `created_at`, `expires_at`, `last_used_at`, `revoked_at`, `kind` and `read_only`. `kind` is `key`, or `app` for an AI client that someone signed in to; an app has an empty `prefix`, and its `expires_at` moves on while it is used. With `read_only`, tools that change something are hidden and refused, whatever the owner may do. Only creation returns the full key. `expires_in_days` takes 1 to 365; without it, the key works until someone revokes it. `last_used_at` is exact to about a minute. Issued keys use the `reeve_` prefix. The final active administrator cannot be demoted or deactivated. Invitation links must be copied and shared privately; there is no email provider.
+
+## Signing in from AI clients
+
+These follow the [MCP authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization), and clients find them by themselves. They exist when `REEVE_PUBLIC_URL` uses HTTPS or `localhost` and `REEVE_APP_SIGN_IN` is on; `app_sign_in` in `GET /api/health` says whether they do.
+
+| Method and route | Purpose |
+| --- | --- |
+| `GET /.well-known/oauth-protected-resource/mcp` | Names Reeve as the place to sign in for `/mcp`. A `401` from `/mcp` points here |
+| `GET /.well-known/oauth-authorization-server` | Lists the addresses below and what they support |
+| `POST /oauth/register` | Registers a client that has no metadata document of its own |
+| `GET /oauth/authorize` | Starts signing in. Needs PKCE with `S256` |
+| `POST /oauth/token` | Exchanges a code or a refresh token |
+| `POST /oauth/revoke` | Lets a client disconnect itself |
+
+Client metadata documents are supported and preferred over registration. Clients can be public or use a secret. There are no scopes: access follows the person's role, the rules and what they chose. Errors from these routes use the OAuth format, `{"error", "error_description"}`.
+
+The console settles a request with two routes of its own, for a signed-in person:
+
+| Method and route | Request or result |
+| --- | --- |
+| `GET /api/connect/{id}` | `{client_name, verified_host, sends_to, local}` |
+| `POST /api/connect/{id}` | `{approve, read_only?}` returns `{redirect_url}` |
+
+A request can be decided once, within ten minutes.
 
 ## Activity
 
