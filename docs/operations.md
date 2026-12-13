@@ -312,7 +312,9 @@ sudo systemctl start harbor-backup.service
 sudo systemctl enable --now harbor-backup.timer
 ```
 
-The `start` command takes a backup immediately. Check `journalctl -u harbor-backup` for the `Uploaded` line and confirm the object in the bucket. The timer then runs at 21:30 UTC (03:00 IST) with up to 10 minutes of random delay, at idle I/O priority, and runs a missed backup after the host comes back. The newest seven scheduled copies stay under `.secrets/backups/nightly`; set `HARBOR_BACKUP_KEEP_LOCAL` in `backup.env` to change that. Manual backups are not pruned.
+The `start` command takes a backup immediately. Check `journalctl -u harbor-backup` for the `Uploaded` line and confirm the object in the bucket. The timer then runs at 21:30 UTC (03:00 IST) with up to 10 minutes of random delay, at idle I/O priority, and runs a missed backup after the host comes back.
+
+The newest seven complete scheduled copies stay under `.secrets/backups/nightly`. Set `HARBOR_BACKUP_KEEP_LOCAL` in `backup.env` to change that count. Manual backups and incomplete directories without a finished `SHA256SUMS` file are excluded from pruning. After a failed run, inspect any partial files and clear them when you no longer need them.
 
 Archives contain the application Secrets and credential files. Treat the bucket as secret storage: default encryption protects objects at rest, not from an account that can read them. To restore, download an archive with an operator account, extract it, run `sha256sum -c SHA256SUMS` in the backup directory and follow [Restore data](#restore-data).
 
