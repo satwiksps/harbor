@@ -16,7 +16,7 @@
   <a href="https://docs.harbor.satwiksps.site/"><img src="https://img.shields.io/badge/docs-read-136b69" alt="Documentation"></a>
 </p>
 
-Your team wants Claude, Cursor or ChatGPT to look up orders and update products. Handing everyone the store's API keys is not a good answer. Reeve gives each person one address and one personal key instead:
+Your team wants Claude, Cursor or ChatGPT to look up orders and update products. Handing everyone the store's API keys is not a good answer. Reeve gives your team one address instead, where each person signs in as themselves:
 
 - **Works with the store you have.** Enter its address and an API key. Products, stock, orders, refunds, coupons, customers and sales, for as many stores as you run. No plugin.
 - **Credentials stay on your server.** AI clients and teammates never see them. They are encrypted in your database.
@@ -43,13 +43,15 @@ To start with your own store instead, run `docker compose up -d` on its own and 
 
 ## Connect an AI client
 
-Create a personal key in the console, then for Claude Code:
+For Claude Code:
 
 ```sh
-claude mcp add --transport http reeve http://localhost:8080/mcp --header "Authorization: Bearer YOUR_KEY"
+claude mcp add --transport http reeve http://localhost:8080/mcp
 ```
 
-Ask it, "What orders came in today?" Then ask for a change, and decide about it under **Approvals**. See the guide for [Claude, Cursor, VS Code and others](https://docs.harbor.satwiksps.site/external-clients/).
+Then run `/mcp` in it and choose `reeve`. Your browser opens Reeve, where you sign in and agree. Clients that cannot do this, and scripts, use a personal key.
+
+Ask it, "What orders came in today?" Then ask for a change, and decide about it under **Approvals**. See the guide for [Claude, ChatGPT, Cursor, VS Code and others](https://docs.harbor.satwiksps.site/external-clients/).
 
 ## Run it for a team
 
@@ -65,7 +67,7 @@ REEVE_DOMAIN=reeve.example.com docker compose -f compose.yaml -f compose.https.y
 
 ```mermaid
 flowchart LR
-    C[Claude, Cursor,<br>your own agent] -->|Personal key| R
+    C[Claude, Cursor,<br>your own agent] -->|Sign-in or<br>personal key| R
     W[Console and<br>built-in chat] -->|Session| R
     subgraph S[Your server]
         R[Reeve<br>permissions, rules,<br>approvals, activity] --> P[(PostgreSQL)]
@@ -78,7 +80,7 @@ For every call, Reeve checks the person, their permissions and your rules, valid
 
 ## Status
 
-Reeve has not reached 1.0, and settings may still change between versions. Next are OAuth sign-in for AI clients, a redesigned console, and a built-in Shopify connection. Follow the [roadmap](ROADMAP.md) and the [changelog](CHANGELOG.md).
+Reeve has not reached 1.0, and settings may still change between versions. Next are a redesigned console and a built-in Shopify connection. Follow the [roadmap](ROADMAP.md) and the [changelog](CHANGELOG.md).
 
 It was developed as Harbor, and some addresses still use that name.
 
