@@ -1,14 +1,18 @@
 """Bound untrusted schema work and disable external reference retrieval."""
 
-import asyncio
-import hashlib
 import json
-import subprocess
 import sys
-from pathlib import Path
 
 import jsonschema
 from referencing import Registry
+
+# The synchronous worker starts this file as a script. Avoid loading the gateway's
+# event loop, networking and process modules inside its five-second startup budget.
+if __name__ != "__main__":
+    import asyncio
+    import hashlib
+    import subprocess
+    from pathlib import Path
 
 
 class SchemaBoundary:
