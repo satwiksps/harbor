@@ -57,37 +57,41 @@ jobs:
       - name: Install browser test runtime
         run: uv run playwright install --with-deps chromium
       - name: Check console interactions and responsive accessibility
+        shell: bash
         env:
           HARBOR_URL: http://127.0.0.1:5175
+          HARBOR_TEST_OUTPUT_DIR: .runtime/browser-checks
         run: |
-          npm --prefix dashboard run preview -- --host 127.0.0.1 --port 5175 > /tmp/harbor-preview.log 2>&1 &
+          mkdir -p "$HARBOR_TEST_OUTPUT_DIR"
+          preview_log="$HARBOR_TEST_OUTPUT_DIR/preview.log"
+          ./dashboard/node_modules/.bin/vite preview dashboard --host 127.0.0.1 --port 5175 --strictPort > "$preview_log" 2>&1 &
           preview_pid=$!
           trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 30); do
-            if curl -fsS "$HARBOR_URL" > /dev/null; then break; fi
+            if ! kill -0 "$preview_pid" 2>/dev/null; then break; fi
+            if curl -fs "$HARBOR_URL" > /dev/null; then break; fi
             sleep 1
           done
-          curl -fsS "$HARBOR_URL" > /dev/null
-          uv run python -m tests.browser_observability
-          uv run python -m tests.browser_accessibility
-          uv run python -m tests.browser_console
-          uv run python -m tests.browser_auth_resilience
-          uv run python -m tests.browser_chat_resilience
-          uv run python -m tests.browser_management_resilience
-          uv run python -m tests.browser_activity_resilience
+          if ! kill -0 "$preview_pid" || ! curl -fsS "$HARBOR_URL" > /dev/null; then
+            cat "$preview_log"
+            echo "::error::Dashboard preview failed to start at $HARBOR_URL"
+            exit 1
+          fi
+          for suite in observability accessibility console auth_resilience chat_resilience management_resilience activity_resilience; do
+            echo "::group::tests.browser_$suite"
+            if ! uv run python -m "tests.browser_$suite" 2>&1 | tee "$HARBOR_TEST_OUTPUT_DIR/$suite.log"; then
+              echo "::endgroup::"
+              echo "::error::tests.browser_$suite failed. See the browser-check-evidence artifact."
+              exit 1
+            fi
+            echo "::endgroup::"
+          done
       - name: Preserve failed browser check evidence
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: browser-check-evidence
-          path: |
-            .runtime/auth-resilience/
-            .runtime/chat-resilience/
-            .runtime/management-resilience/
-            .runtime/activity-resilience/
-            .runtime/console-regressions/
-            .runtime/accessibility/
-            .runtime/observability/
+          path: .runtime/browser-checks/
           if-no-files-found: ignore
           include-hidden-files: true
           retention-days: 7

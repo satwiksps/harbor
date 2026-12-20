@@ -28,7 +28,9 @@ tar -czf "$archive" -C "$nightly" "$stamp"
 aws s3 cp --only-show-errors --region "$HARBOR_BACKUP_REGION" \
   "$archive" "s3://$HARBOR_BACKUP_BUCKET/nightly/$stamp.tar.gz"
 
-# Only scheduled copies are pruned; manual backups in .secrets/backups stay.
-find "$nightly" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | head -n "-$keep" |
+# Count only finished scheduled snapshots. A failed run must not displace a usable copy.
+find "$nightly" -mindepth 1 -maxdepth 1 -type d -regextype posix-extended \
+  -regex '.*/[0-9]{8}-[0-9]{6}' -exec test -s '{}/SHA256SUMS' \; -printf '%f\n' |
+  LC_ALL=C sort | head -n "-$keep" |
   while IFS= read -r old; do rm -rf -- "${nightly:?}/$old"; done
 echo "Uploaded s3://$HARBOR_BACKUP_BUCKET/nightly/$stamp.tar.gz ($(du -h "$archive" | cut -f1))"

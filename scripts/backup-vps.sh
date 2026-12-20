@@ -37,5 +37,6 @@ save helm-values.yaml helm get values harbor -n harbor --all
 for filename in development.json gemini-api-key.txt; do
   if [[ -f .secrets/$filename ]]; then cp ".secrets/$filename" "$backup/$filename"; fi
 done
-(cd "$backup" && sha256sum ./* > SHA256SUMS)
+# Publish the completion marker only after every checksum has been written.
+(cd "$backup" && sha256sum ./* > SHA256SUMS.partial && mv SHA256SUMS.partial SHA256SUMS)
 printf 'Private application backup: %s\nCopy it off the VM; a backup stored only on this node is lost with it.\n' "$backup"

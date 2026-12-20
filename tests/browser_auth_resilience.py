@@ -140,6 +140,16 @@ async def session_change(page, fixture):
     await expect(page.locator(".profile-email")).to_have_text(MEMBER["email"])
 
 
+async def release_response(page, gate, path):
+    # Check the new session only after the stale response has actually arrived
+    # and the browser has had a chance to render any resulting state change.
+    async with page.expect_request_finished(lambda request: urlsplit(request.url).path == path):
+        gate.set()
+    await page.evaluate(
+        "() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))"
+    )
+
+
 async def main():
     OUT.mkdir(parents=True, exist_ok=True)
     report = {"complete": False, "scope": "isolated browser fixtures", "checks": [], "failures": []}
@@ -205,11 +215,10 @@ async def main():
             await page.goto(BASE)
             button = page.get_by_role("button", name="Sign out", exact=True)
             await button.click()
-            await fixture.logout_started.wait()
+            await asyncio.wait_for(fixture.logout_started.wait(), timeout=10)
             await expect(button).to_be_disabled()
             await session_change(page, fixture)
-            fixture.logout_release.set()
-            await page.wait_for_timeout(150)
+            await release_response(page, fixture.logout_release, "/api/auth/logout")
             await expect(page.locator(".profile-email")).to_have_text(MEMBER["email"])
             assert fixture.logout_count == 1
 
@@ -219,10 +228,9 @@ async def main():
             await page.get_by_role(
                 "switch", name="Enable Private admin catalog", exact=True
             ).click()
-            await fixture.pause_started.wait()
+            await asyncio.wait_for(fixture.pause_started.wait(), timeout=10)
             await session_change(page, fixture)
-            fixture.pause_release.set()
-            await page.wait_for_timeout(150)
+            await release_response(page, fixture.pause_release, "/api/servers/1")
             await expect(page.locator(".toast")).to_have_count(0)
 
         async def obsolete_unauthorized(page, fixture):
@@ -232,10 +240,9 @@ async def main():
             await page.get_by_role(
                 "switch", name="Enable Private admin catalog", exact=True
             ).click()
-            await fixture.pause_started.wait()
+            await asyncio.wait_for(fixture.pause_started.wait(), timeout=10)
             await session_change(page, fixture)
-            fixture.pause_release.set()
-            await page.wait_for_timeout(150)
+            await release_response(page, fixture.pause_release, "/api/servers/1")
             await expect(page.locator(".profile-email")).to_have_text(MEMBER["email"])
 
         async def explicit_login(page, fixture):
@@ -259,10 +266,9 @@ async def main():
             fixture.me_delay_once = True
             fixture.me_release.clear()
             await page.evaluate("window.dispatchEvent(new Event('focus'))")
-            await fixture.me_started.wait()
+            await asyncio.wait_for(fixture.me_started.wait(), timeout=10)
             await session_change(page, fixture)
-            fixture.me_release.set()
-            await page.wait_for_timeout(150)
+            await release_response(page, fixture.me_release, "/api/auth/me")
             await expect(page.locator(".profile-email")).to_have_text(MEMBER["email"])
 
         async def unreadable_resource(page, fixture):
@@ -288,7 +294,7 @@ async def main():
             dialog = page.get_by_role("dialog")
             await expect(dialog).to_be_visible()
             await dialog.get_by_role("button", name="Remove connection", exact=True).click()
-            await fixture.delete_started.wait()
+            await asyncio.wait_for(fixture.delete_started.wait(), timeout=10)
             await page.keyboard.press("Escape")
             await expect(dialog).to_be_visible()
             await expect(

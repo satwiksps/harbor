@@ -1136,7 +1136,9 @@ def test_write_confirmation_summarizes_actual_structured_result():
     assert "Demo mug" in message and "12.00" in message and "View product:" in message
     assert "structuredContent" not in message
     result["is_error"] = True
-    assert "could not be completed" in confirmed_message("write", result)
+    message = confirmed_message("write", result)
+    assert "could not be confirmed" in message and "before retrying" in message
+    assert "Demo mug" not in message
 
 
 @pytest.mark.parametrize("remove_all", [False, True])

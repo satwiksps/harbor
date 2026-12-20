@@ -122,7 +122,8 @@ export function chatContext(messages: Message[]) {
   for (let index = messages.length - 1; index >= 0; index--) {
     const message = messages[index];
     if (!message.content.trim()) continue;
-    const content = message.content.slice(0, 16000);
+    // A UTF-16 slice can split an emoji and leave an invalid character in the next request.
+    const content = message.content.slice(0, 16000).replace(/[\uD800-\uDBFF]$/, "");
     if (context.length === 30 || length + content.length > 40000) break;
     context.unshift({ role: message.role, content });
     length += content.length;
