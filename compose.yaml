@@ -36,7 +36,7 @@ services:
     security_opt: ["no-new-privileges:true"]
 
   postgres:
-    image: postgres:17.11
+    image: postgres:18.7
     restart: unless-stopped
     environment:
       POSTGRES_USER: reeve
