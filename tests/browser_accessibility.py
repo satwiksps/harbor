@@ -79,6 +79,7 @@ async def main():
                 },
                 "csrf_token": "fixture-only",
             },
+            "/api/approvals": {"items": [], "total": 0},
             "/api/health": {
                 "status": "healthy",
                 "chat_configured": True,
@@ -152,6 +153,10 @@ async def main():
                     "summary": "Create the requested product at the reviewed price.",
                     "tool_name": "catalog_create_product",
                     "arguments": {"name": "Fixture product", "price": "249.00"},
+                    "changes": [{"label": "Price", "from": None, "to": "349.00 INR"}],
+                    "notes": ["Customers only see published products."],
+                    "version": "seen",
+                    "can_approve": True,
                 },
             },
             "/api/chat/confirm": {"message": "Action cancelled.", "tool_calls": []},
@@ -217,7 +222,9 @@ async def main():
                 await composer.fill("Prepare the fixture product.")
                 await page.get_by_role("button", name="Send message", exact=True).click()
                 await check_contrast(page, ".tool-call summary code", width)
-                await check_contrast(page, ".write-confirmation > p", width)
+                await check_contrast(page, ".write-confirmation > p:not(.approval-note)", width)
+                for part in (".approval-note", ".change-list dt", ".change-list ins"):
+                    await check_contrast(page, f".write-confirmation {part}", width)
                 # Nested tool arguments have a darker background than the outer card.
                 await check_contrast(page, ".write-confirmation summary", width)
                 if width in (320, 1440):
@@ -308,9 +315,9 @@ async def main():
 
             role = "member"
             await page.goto(BASE)
-            await expect(page.get_by_text("Your account can use read tools only.")).to_be_visible()
-            await expect(page.get_by_text("Write actions wait for your approval.")).to_have_count(0)
-            report["checks"].append({"state": "member onboarding describes read-only access"})
+            await expect(page.get_by_text("You can use the tools your team shares.").first).to_be_visible()
+            await expect(page.get_by_text("Your rules decide which changes wait for approval.")).to_have_count(0)
+            report["checks"].append({"state": "member onboarding describes shared tools"})
             user_name = "A" * 100
             await page.set_viewport_size({"width": 320, "height": 720})
             await page.goto(BASE)

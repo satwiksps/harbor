@@ -81,6 +81,9 @@ async def reeve(credentials):
         signed_in.raise_for_status()
         http.headers["X-CSRF-Token"] = signed_in.json()["csrf_token"]
         key = (await http.post("/api/keys", json={"name": "Store checks"})).json()
+        # tests.live_approvals checks the waiting. Here every tool should simply run.
+        default = (await http.get("/api/rules")).json()["default"]
+        (await http.put("/api/rules/default", json={"effect": "allow"})).raise_for_status()
         try:
             async with (
                 httpx2.AsyncClient(
@@ -90,6 +93,7 @@ async def reeve(credentials):
             ):
                 yield client
         finally:
+            await http.put("/api/rules/default", json={"effect": default})
             await http.delete(f"/api/keys/{key['record']['id']}")
 
 

@@ -37,6 +37,8 @@ async def main():
                              "email": "reader@example.test"}, "csrf_token": "fixture"}
         elif url.path == "/api/health":
             body = {"status": "ok", "chat_configured": False}
+        elif url.path == "/api/approvals":
+            body = {"items": [], "total": 0}
         elif url.path == "/api/servers":
             body = [] if removed else [{"id": "inventory", "name": "Inventory",
                 "slug": "inventory", "url": "https://example.test/mcp", "enabled": True,

@@ -16,6 +16,9 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request as StarletteRequest
 
+from reeve.alerts import Alerts, channel_owner
+from reeve.approval_routes import approval_routes
+from reeve.approvals import Approvals
 from reeve.chat import ChatAgent
 from reeve.config import Settings, check_secret_key, ensure_secret_key
 from reeve.console import Frontend, find_console
@@ -24,6 +27,7 @@ from reeve.db import Database
 from reeve.gateway import Gateway, credential_owner
 from reeve.jobs import BackgroundJobs
 from reeve.models import (
+    AlertChannel,
     ApiKey,
     Audit,
     BootstrapState,
@@ -157,16 +161,22 @@ def free_slug(session, name):
 def renew_credentials(db, vault):
     """After a secret key change, encrypt older credentials with the new key."""
     with db.startup_session() as session:
-        rows = session.scalars(select(Upstream).where(Upstream.credential.is_not(None)))
-        for row in rows:
-            if vault.is_current(row.credential):
+        upstreams = session.scalars(select(Upstream).where(Upstream.credential.is_not(None)))
+        sealed = [
+            *((row, "credential", credential_owner(row.id), row.slug) for row in upstreams),
+            *(
+                (row, "target", channel_owner(row.id), row.name)
+                for row in session.scalars(select(AlertChannel))
+            ),
+        ]
+        for row, field, owner, label in sealed:
+            if vault.is_current(getattr(row, field)):
                 continue
-            owner = credential_owner(row.id)
             try:
-                row.credential = vault.seal(vault.open(row.credential, owner), owner)
+                setattr(row, field, vault.seal(vault.open(getattr(row, field), owner), owner))
             except VaultError:
                 # The connection reports this itself and asks for the credential again.
-                logger.warning("Credential for connection %s needs to be entered again", row.slug)
+                logger.warning("The saved secret of %s needs to be entered again", label)
 
 
 class BoundaryMiddleware:
@@ -303,6 +313,8 @@ def create_app(settings: Settings | None = None):
     ensure_secret_key(settings)
     vault = Vault(settings.secret_key, settings.retired_secret_keys)
     gateway = Gateway(db, settings, vault)
+    alerts = Alerts(db, settings, vault, gateway.http_client)
+    gateway.approvals = Approvals(db, settings, alerts.queue)
     agent = ChatAgent(settings, db, gateway)
     limiter = RateLimiter(db)
 
@@ -368,7 +380,7 @@ def create_app(settings: Settings | None = None):
                     setup_code(settings.secret_key),
                 )
         async with gateway.server.session_manager.run():
-            jobs = BackgroundJobs(db, gateway, settings)
+            jobs = BackgroundJobs(db, gateway, settings, alerts=alerts)
             task = asyncio.create_task(jobs.run()) if not settings.testing else None
             try:
                 yield
@@ -389,7 +401,7 @@ def create_app(settings: Settings | None = None):
         redoc_url=None,
     )
     app.state.db, app.state.gateway, app.state.settings = db, gateway, settings
-    app.state.vault, app.state.agent = vault, agent
+    app.state.vault, app.state.agent, app.state.alerts = vault, agent, alerts
     app.add_middleware(BoundaryMiddleware, db=db, settings=settings, limiter=limiter)
 
     @app.exception_handler(IntegrityError)
@@ -933,7 +945,9 @@ def create_app(settings: Settings | None = None):
 
     @app.post("/api/chat/confirm")
     async def confirm(body: ConfirmBody, principal=Depends(current)):
-        return await agent.confirm(principal, body.id, body.approve)
+        return await agent.confirm(principal, body.id, body.approve, body.version)
+
+    app.include_router(approval_routes(db, settings, vault, gateway, alerts, current, admin))
 
     # REST routes are matched first. Everything else is the MCP endpoint or the console.
     app.mount("/", Frontend(gateway.mcp_app, find_console(settings.console_dir)))

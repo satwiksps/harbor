@@ -15,6 +15,7 @@ OUTCOMES = (
     "error",
     "timeout",
     "pending",
+    "waiting",
     "denied",
     "invalid_arguments",
     "cancelled",

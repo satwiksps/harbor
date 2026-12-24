@@ -79,10 +79,11 @@ uv run python -m tests.browser_chat_resilience
 uv run python -m tests.browser_management_resilience
 uv run python -m tests.browser_activity_resilience
 uv run python -m tests.browser_stores
+uv run python -m tests.browser_approvals
 Remove-Item Env:REEVE_URL
 ```
 
-They cover keyboard access, responsive layouts, Activity metrics and filters, formatted replies, unsafe Markdown, reading position, approval focus, unsaved permission edits and member controls. The resilience checks exercise expired sessions, account changes during pending requests, provider cooldowns, malformed replies, uncertain mutations and concurrent connection edits. CI runs all eight harnesses against a production frontend build. Browser fixtures cannot establish that a deployed backend or provider works.
+They cover keyboard access, responsive layouts, Activity metrics and filters, formatted replies, unsafe Markdown, reading position, approval focus, unsaved permission edits and member controls. The resilience checks exercise expired sessions, account changes during pending requests, provider cooldowns, malformed replies, uncertain mutations and concurrent connection edits. CI runs all nine harnesses against a production frontend build. Browser fixtures cannot establish that a deployed backend or provider works.
 
 ## Checks against a running installation
 
@@ -96,6 +97,7 @@ uv run playwright install chromium
 uv run python -m tests.install_journey --sample-store
 uv run python -m tests.acceptance
 uv run python -m tests.live_store
+uv run python -m tests.live_approvals
 uv run python -m tests.browser_ui
 uv run python -m tests.browser_invitation
 uv run python -m tests.browser_visual
@@ -103,7 +105,7 @@ uv run python -m tests.browser_visual
 
 `tests.install_journey` follows the installation guide: it reads the setup link from the log, creates the administrator in a browser, connects an MCP client, restarts Reeve and checks that everything survived. The other suites sign in with the public sample account in `tests/sample_store.json`.
 
-Acceptance covers the sample store and both MCP servers, hidden write tools, disabled connections, SSRF protection, revoked keys and audit isolation. UI regressions combine real sign-in with browser fixtures for failure and race conditions. `tests.live_store` uses every built-in store tool through a real MCP connection and compares the results with WooCommerce itself. The invitation check accepts real invitations and changes its browser session. Visual checks inspect widths from 320 to 1440 px. Reports and screenshots stay under `.runtime`; temporary API keys are revoked during cleanup.
+Acceptance covers the sample store and both MCP servers, hidden write tools, disabled connections, SSRF protection, revoked keys and audit isolation. UI regressions combine real sign-in with browser fixtures for failure and race conditions. `tests.live_store` uses every built-in store tool through a real MCP connection and compares the results with WooCommerce itself. `tests.live_approvals` lets one client ask and a separate session decide, including three approvals at the same moment. The invitation check accepts real invitations and changes its browser session. Visual checks inspect widths from 320 to 1440 px. Reports and screenshots stay under `.runtime`; temporary API keys are revoked during cleanup.
 
 ### Storefront
 

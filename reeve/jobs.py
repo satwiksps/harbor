@@ -15,13 +15,14 @@ from reeve.coordination import Leadership
 logger = logging.getLogger(__name__)
 console = logging.getLogger("uvicorn.error")
 CLEANUP_INTERVAL = 3600
+ALERT_INTERVAL = 3
 # Missing two renewals in a row must not cost a healthy copy its lease.
 LEASE_SECONDS, RENEW_SECONDS = 45, 15
 
 
 class BackgroundJobs:
-    def __init__(self, db, gateway, settings, leadership=None):
-        self.db, self.gateway, self.settings = db, gateway, settings
+    def __init__(self, db, gateway, settings, leadership=None, alerts=None):
+        self.db, self.gateway, self.settings, self.alerts = db, gateway, settings, alerts
         self.leadership = leadership or Leadership(db, "background-jobs", LEASE_SECONDS)
         self.leading = asyncio.Event()
 
@@ -33,6 +34,8 @@ class BackgroundJobs:
                     self.repeat(self.gateway.refresh_all, self.settings.health_interval_seconds)
                 )
                 group.create_task(self.repeat(self.clean_up, CLEANUP_INTERVAL))
+                if self.alerts:
+                    group.create_task(self.repeat(self.alerts.send_due, ALERT_INTERVAL))
         finally:
             if self.leading.is_set():
                 try:

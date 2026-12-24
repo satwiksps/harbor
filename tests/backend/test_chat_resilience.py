@@ -6,14 +6,13 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import httpx
-import httpx2
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import select
 
 from reeve import chat
 from reeve.gateway import tool_alias
-from reeve.models import Confirmation
+from reeve.models import Approval
 from tests.backend.test_backend import environment as environment
 from tests.backend.test_backend import seed_upstream
 
@@ -353,24 +352,25 @@ async def test_invalid_write_arguments_are_corrected_before_confirmation(
         }}]),
         answer([{"functionCall": {"name": name, "args": {"name": "Valid product"}}}]),
     ])
-    dispatch = AsyncMock()
-    monkeypatch.setattr(app.state.agent, "call_gateway", dispatch)
+    from tests.backend.test_catalog import connect_fake_upstream
+
+    dispatched = connect_fake_upstream(app, monkeypatch)
     response = await ask(http)
     assert response.status_code == 200
     assert response.json()["confirmation"]["arguments"] == {"name": "Valid product"}
-    dispatch.assert_not_awaited()
+    assert dispatched == []
     assert len(requests) == 2
     feedback = requests[1]["contents"][-1]["parts"][0]["functionResponse"]["response"]
     assert feedback["error"].startswith("Tool arguments did not match its schema.")
     assert requests[1]["contents"][-1]["parts"][0]["functionResponse"]["id"] == "invalid-write"
     with app.state.db.session() as session:
-        pending = list(session.scalars(select(Confirmation)))
+        pending = list(session.scalars(select(Approval)))
         assert len(pending) == 1
         assert pending[0].arguments == {"name": "Valid product"}
 
 
 @pytest.mark.parametrize("approve", [True, False])
-async def test_model_write_proposal_waits_for_its_original_session_decision(
+async def test_model_write_proposal_waits_for_a_decision(
     environment, provider_wire, monkeypatch, approve
 ):
     from tests.backend.test_catalog import connect_fake_upstream
@@ -380,7 +380,6 @@ async def test_model_write_proposal_waits_for_its_original_session_decision(
     name = tool_alias("woo", "create_product")
     arguments = {"name": "Reviewed product"}
     requests = provider_wire([answer([{"functionCall": {"name": name, "args": arguments}}])])
-    original_http = httpx2.AsyncClient
     dispatched = connect_fake_upstream(app, monkeypatch)
 
     proposed = await http.post(
@@ -394,35 +393,18 @@ async def test_model_write_proposal_waits_for_its_original_session_decision(
     assert data["tool_calls"] == [] and dispatched == []
     assert len(requests) == 1
 
-    # Even the same administrator in another browser session cannot approve it.
-    async with original_http(
-        transport=httpx2.ASGITransport(app=app), base_url="http://testserver"
-    ) as other_session:
-        signed_in = await other_session.post(
-            "/api/auth/login",
-            json={
-                "email": app.state.settings.admin_email,
-                "password": app.state.settings.admin_password,
-            },
-        )
-        assert signed_in.status_code == 200
-        other_session.headers["X-CSRF-Token"] = signed_in.json()["csrf_token"]
-        denied = await other_session.post(
-            "/api/chat/confirm", json={"id": proposal["id"], "approve": True}
-        )
-        assert denied.status_code == 404
-        assert dispatched == []
-
     decided = await http.post(
-        "/api/chat/confirm", json={"id": proposal["id"], "approve": approve}
+        "/api/chat/confirm",
+        json={"id": proposal["id"], "version": proposal["version"], "approve": approve},
     )
     assert decided.status_code == 200, decided.text
     assert dispatched == ([("create_product", arguments)] if approve else [])
     assert len(decided.json()["tool_calls"]) == int(approve)
     replayed = await http.post(
-        "/api/chat/confirm", json={"id": proposal["id"], "approve": True}
+        "/api/chat/confirm",
+        json={"id": proposal["id"], "version": proposal["version"], "approve": True},
     )
-    assert replayed.status_code == 404
+    assert replayed.status_code == 409
     assert dispatched == ([("create_product", arguments)] if approve else [])
     assert len(requests) == 1, "Approval must not ask the model to execute the write"
 

@@ -240,6 +240,7 @@ export function AuditPage({
               <option value="cancelled">Cancelled</option>
               <option value="pending">In progress</option>
               <option value="denied">Denied</option>
+              <option value="waiting">Asked for approval</option>
             </select>
           </label>
           {outcome && (
@@ -316,7 +317,7 @@ export function AuditPage({
                         tone={
                           record.outcome === "success"
                             ? "good"
-                            : ["denied", "pending"].includes(record.outcome)
+                            : ["denied", "pending", "waiting"].includes(record.outcome)
                               ? "warning-badge"
                               : record.outcome === "cancelled"
                                 ? "neutral"
@@ -425,6 +426,18 @@ export function AuditPage({
               <dt>Outcome</dt>
               <dd>{outcomeLabel(selected.outcome)}</dd>
             </div>
+            {selected.rule && (
+              <div>
+                <dt>Rule</dt>
+                <dd>{selected.rule}</dd>
+              </div>
+            )}
+            {selected.approved_by && (
+              <div>
+                <dt>Approved by</dt>
+                <dd>{selected.approved_by}</dd>
+              </div>
+            )}
           </dl>
           {selected.error && <ErrorBox message={selected.error} />}
           <div className="request-id">
@@ -684,6 +697,7 @@ function outcomeLabel(outcome: string) {
         invalid_arguments: "Invalid arguments",
         cancelled: "Cancelled",
         pending: "In progress",
+        waiting: "Asked for approval",
         other: "Other",
       } as Record<string, string>
     )[outcome] ?? outcome

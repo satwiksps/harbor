@@ -21,7 +21,7 @@ from reeve.catalog import (
     declaration_bytes,
 )
 from reeve.gateway import tool_alias
-from reeve.models import Audit, Confirmation, LoginSession, Upstream, User
+from reeve.models import Approval, Audit, LoginSession, Upstream, User
 from reeve.security import authenticate
 from tests.backend.test_backend import environment as environment
 from tests.backend.test_backend import member_client, use_client
@@ -266,18 +266,17 @@ async def test_large_catalog_write_still_requires_single_use_confirmation(enviro
         "/api/chat", json={"messages": [{"role": "user", "content": "Create Northstar product"}]}
     )
     assert response.status_code == 200, response.text
-    confirmation_id = response.json()["confirmation"]["id"]
+    card = response.json()["confirmation"]
+    decision = {"id": card["id"], "version": card["version"], "approve": True}
     assert dispatched == []
     with app.state.db.session() as session:
-        assert list(session.scalars(select(Audit))) == []
-        pending = session.get(Confirmation, confirmation_id)
-        assert pending.target_hash
-    confirmed = await http.post("/api/chat/confirm", json={"id": confirmation_id, "approve": True})
+        assert [row.outcome for row in session.scalars(select(Audit))] == ["waiting"]
+        assert session.get(Approval, card["id"]).target_hash
+    confirmed = await http.post("/api/chat/confirm", json=decision)
     assert confirmed.status_code == 200, confirmed.text
     assert dispatched == [("create_product", {"name": "Reviewed"})]
-    assert (
-        await http.post("/api/chat/confirm", json={"id": confirmation_id, "approve": True})
-    ).status_code == 404
+    assert (await http.post("/api/chat/confirm", json=decision)).status_code == 409
+    assert len(dispatched) == 1
 
 
 @pytest.mark.parametrize("change", ["schema", "endpoint", "permission", "disable"])

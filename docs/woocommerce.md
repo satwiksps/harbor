@@ -48,7 +48,7 @@ Repeat this for each store. AI clients still use one address and one key, and se
 
 Order tools leave out who the customer is. Names, emails, phone numbers and addresses come only from the three customer tools, so you can let someone work with orders without giving them your customer list. An order search still accepts a customer's name or email, and shows which orders match.
 
-The built-in chat asks before every change. Other AI clients apply their own rules, so give people member keys unless they need to change the store. Approvals that cover every client are on the [roadmap](https://github.com/satwiksps/reeve/blob/main/ROADMAP.md).
+Every change follows your [rules](approvals.md), in every AI client. Until you add some, each one waits for a person to approve it.
 
 ## Refunds and stock
 

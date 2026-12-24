@@ -95,6 +95,10 @@ async def main():
                         "summary": "Create a notebook at INR 349.",
                         "tool_name": "woo_create_product",
                         "arguments": {"name": "Notebook", "price": "349.00"},
+                        "changes": [{"label": "Price", "from": None, "to": "349.00 INR"}],
+                        "notes": ["Customers only see published products."],
+                        "version": "seen",
+                        "can_approve": True,
                     },
                 }
             await route.fulfill(json=result)
@@ -115,6 +119,7 @@ async def main():
                 "user": admin if role == "admin" else member,
                 "csrf_token": "fixture-only",
             },
+            "/api/approvals": {"items": [], "total": 0},
             "/api/health": {
                 "status": "healthy",
                 "chat_configured": True,
@@ -280,7 +285,7 @@ async def main():
             await expect(composer).to_be_focused()
             assert mutations[-1] == {
                 "path": "/api/chat/confirm",
-                "body": {"id": "fixture-confirmation", "approve": False},
+                "body": {"id": "fixture-confirmation", "version": "seen", "approve": False},
             }
             check("An approval receives keyboard focus and cancellation returns it to the composer")
 

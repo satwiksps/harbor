@@ -5,8 +5,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
-from reeve.stores.money import read_amount
-from reeve.stores.toolbox import StoreError, Toolbox
+from reeve.stores.money import read_amount, store_amount
+from reeve.stores.toolbox import Preview, StoreError, Toolbox, change
 from reeve.stores.woocommerce.arguments import Amount, Id, Page, PageSize, Search
 from reeve.stores.woocommerce.client import (
     WooCommerce,
@@ -74,7 +74,43 @@ async def list_coupons(
     }
 
 
-@tools.tool(changes=True)
+def facts(kind: str | None, amount) -> dict:
+    """A percentage and a sum of money are different things to a rule."""
+    return {"percent" if kind == "percent" else "amount": store_amount(amount)}
+
+
+async def preview_coupon(
+    store: WooCommerce,
+    code,
+    discount_type,
+    amount,
+    last_day,
+    usage_limit,
+    usage_limit_per_customer,
+    minimum_spend,
+    description,
+) -> Preview:
+    amount = check_amount(store, discount_type, amount)
+    if minimum_spend:
+        read_amount(minimum_spend, store.details.decimals)
+    off = worth({"discount_type": discount_type, "amount": amount}, store.details.currency)
+    details = {
+        "Discount": off,
+        "Last day": last_day,
+        "Uses in total": usage_limit,
+        "Uses per customer": usage_limit_per_customer,
+        "Minimum spend": minimum_spend,
+        "Description": description,
+    }
+    return Preview(
+        f"Create coupon {code}: {off}",
+        tuple(change(label, None, value) for label, value in details.items() if value),
+        ("It never expires and has no limit on uses.",) if not last_day and not usage_limit else (),
+        **facts(discount_type, amount),
+    )
+
+
+@tools.tool(preview=preview_coupon)
 async def create_coupon(
     store: WooCommerce,
     code: Annotated[str, Field(min_length=1, max_length=100, pattern=r"^\S+$")],
@@ -109,16 +145,7 @@ async def create_coupon(
     }
 
 
-@tools.tool(changes=True)
-async def update_coupon(
-    store: WooCommerce,
-    coupon_id: Id,
-    amount: Amount | None = None,
-    last_day: CouponDay = None,
-    usage_limit: Annotated[Limit, Field(description="Uses in total")] = None,
-    description: Annotated[str | None, Field(max_length=500)] = None,
-) -> dict[str, Any]:
-    """Change a coupon's discount, last day or limit. Leave out what should stay the same. To end a coupon now, set last_day to yesterday."""
+async def prepare_coupon(store, coupon_id, amount, last_day, usage_limit, description):
     names = {"_fields": ",".join((*FIELDS, "date_expires"))}
     before = described(record(await store.get(f"coupons/{coupon_id}", names), coupon_id))
     body = {}
@@ -132,6 +159,42 @@ async def update_coupon(
         body["description"] = description
     if not body:
         raise StoreError("Say what to change")
+    return before, body
+
+
+async def preview_coupon_change(
+    store: WooCommerce, coupon_id, amount, last_day, usage_limit, description
+) -> Preview:
+    before, body = await prepare_coupon(
+        store, coupon_id, amount, last_day, usage_limit, description
+    )
+    labels = {
+        "amount": "Discount",
+        "date_expires": "Stops working at",
+        "usage_limit": "Uses in total",
+        "description": "Description",
+    }
+    before["date_expires"] = before.get("stops_at")
+    return Preview(
+        f"Update coupon {before.get('code')}",
+        tuple(change(labels[name], before.get(name), value) for name, value in body.items()),
+        **facts(before.get("discount_type"), body.get("amount", before.get("amount"))),
+    )
+
+
+@tools.tool(preview=preview_coupon_change)
+async def update_coupon(
+    store: WooCommerce,
+    coupon_id: Id,
+    amount: Amount | None = None,
+    last_day: CouponDay = None,
+    usage_limit: Annotated[Limit, Field(description="Uses in total")] = None,
+    description: Annotated[str | None, Field(max_length=500)] = None,
+) -> dict[str, Any]:
+    """Change a coupon's discount, last day or limit. Leave out what should stay the same. To end a coupon now, set last_day to yesterday."""
+    before, body = await prepare_coupon(
+        store, coupon_id, amount, last_day, usage_limit, description
+    )
     after = described(confirmed(await store.send("PUT", f"coupons/{coupon_id}", body), coupon_id))
     changed = difference(before, after, ("amount", "stops_at", "usage_limit", "description"))
     return {

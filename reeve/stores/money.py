@@ -38,6 +38,15 @@ def show(amount: Decimal, decimals: int) -> str:
     return format(amount, f".{decimals}f")
 
 
+def percent_change(before: Decimal, after: Decimal) -> Decimal:
+    """How big a change is, up or down. Starting from nothing counts as 100 percent."""
+    if before == after:
+        return Decimal(0)
+    if before == 0:
+        return Decimal(100)
+    return (abs(after - before) / abs(before) * 100).quantize(Decimal("0.01"))
+
+
 def divide(amount: Decimal, weights: list[Decimal], decimals: int) -> list[Decimal]:
     """Split an amount in proportion to weights, so that the parts add up exactly."""
     total, unit = sum(weights), Decimal(1).scaleb(-decimals)

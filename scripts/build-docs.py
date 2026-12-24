@@ -26,6 +26,7 @@ PUBLIC_DOCS = {
     "requirements.in",
     "requirements.txt",
     "robots.txt",
+    "approvals.md",
     "assets/mark.svg",
     "stylesheets/extra.css",
     "javascripts/extra.js",

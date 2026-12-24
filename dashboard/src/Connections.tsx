@@ -436,10 +436,10 @@ function ToolPermissions({
       <p className="field-hint">
         {store
           ? admin
-            ? "Choose who can use each tool. In the built-in chat, every change waits for approval."
+            ? "Choose who can use each tool. Your rules decide which changes ask for approval first."
             : "Tools marked Whole team are available to you."
           : admin
-            ? "Read access lets members and administrators use a tool. Write access is for administrators and requires approval in chat."
+            ? "Read access lets the whole team use a tool that only looks things up. Write access is for administrators, and rules apply."
             : "You can use tools marked Read access. Other tools are reserved for administrators."}
       </p>
       {tools.length > 0 && (

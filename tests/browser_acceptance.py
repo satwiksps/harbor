@@ -74,6 +74,8 @@ async def verify_order_tools(credentials, order_id, product_id):
     issued = await admin.post("/api/keys", json={"name": "Browser order verification"})
     issued.raise_for_status()
     key = issued.json()
+    default = (await admin.get("/api/rules")).json()["default"]
+    (await admin.put("/api/rules/default", json={"effect": "allow"})).raise_for_status()
     try:
         async with (
             httpx2.AsyncClient(
@@ -107,6 +109,7 @@ async def verify_order_tools(credentials, order_id, product_id):
             actual = await client.call_tool(get_order, {"order_id": order_id})
             assert unpack(actual)["status"] == original_data["status"]
     finally:
+        await admin.put("/api/rules/default", json={"effect": default})
         await admin.delete(f"/api/keys/{key['record']['id']}")
         await admin.aclose()
 

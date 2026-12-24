@@ -5,7 +5,7 @@ import pytest
 from pydantic import BaseModel, Field
 
 from reeve.stores import PLATFORMS
-from reeve.stores.toolbox import StoreError, Toolbox
+from reeve.stores.toolbox import Preview, StoreError, Toolbox, change
 from reeve.tool_safety import schema_validator
 
 
@@ -16,7 +16,10 @@ class Item(BaseModel):
 def sample():
     tools = Toolbox()
 
-    @tools.tool(changes=True, one_per=("item_id",))
+    async def look_ahead(store, item_id, items, title):
+        return Preview(f"Rename {item_id}", (change("Title", "Old", title),))
+
+    @tools.tool(preview=look_ahead, one_per=("item_id",))
     async def rename(
         store,
         item_id: Annotated[int, Field(gt=0)],
@@ -69,6 +72,12 @@ async def test_calls_check_arguments_and_hold_what_they_change():
     result = await tools.call(store, "rename", {"item_id": 3, "title": "New"})
     assert result == {"item_id": 3, "title": "New", "store": "tea"}
     assert store.held == ["rename:3"]
+    preview = await tools.preview(store, "rename", {"item_id": 3, "title": "New"})
+    assert preview.title == "Rename 3"
+    assert preview.changes == ({"label": "Title", "from": "Old", "to": "New"},)
+    # Looking ahead does not get in the way of a change that is under way.
+    assert store.held == ["rename:3"]
+    assert await tools.preview(store, "look_up", {}) is None
     for arguments in ({"item_id": 0}, {}, {"item_id": 1, "surprise": True}):
         with pytest.raises(StoreError, match="arguments are invalid"):
             await tools.call(store, "rename", arguments)

@@ -6,6 +6,9 @@ Notable changes to Reeve. The format follows [Keep a Changelog](https://keepacha
 
 ### Added
 
+- Rules that allow, ask about or block a change by tool, connection, person, amount, percentage and daily total. A rule can be tried on past calls before it is saved.
+- Approvals for every AI client. A request shows the values before and after, runs exactly once as reviewed, and can need a second person.
+- Alerts about waiting requests by Slack, email or signed webhook.
 - Connect WooCommerce stores directly, with an address and an API key. 18 tools cover products, stock, orders, refunds, coupons, customers and sales. Several stores can be connected at once.
 - Refunds and stock changes that are safe to repeat after a lost answer, also with several copies of Reeve.
 - Labels on tools that make changes or show customer details.
@@ -20,6 +23,8 @@ Notable changes to Reeve. The format follows [Keep a Changelog](https://keepacha
 
 ### Changed
 
+- Every change now asks for approval until a rule or the default allows it. Before, only the built-in chat asked, and an administrator's API key could change a store directly.
+- Approvals in chat wait 24 hours instead of five minutes, and any administrator can decide about them.
 - The project is now called Reeve. It was developed as Harbor. Environment variables, request headers, the session cookie, key prefix, images and Kubernetes resources use the new name, so an existing Harbor installation cannot be upgraded in place.
 - The Python package moved from `backend` to `reeve`.
 - The console bundles Hanken Grotesk, and its build no longer downloads a font.

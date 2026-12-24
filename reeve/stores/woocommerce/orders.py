@@ -2,6 +2,7 @@
 
 import asyncio
 from collections import Counter
+from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Annotated, Any
@@ -9,8 +10,8 @@ from typing import Annotated, Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from reeve.stores.details import dates_for
-from reeve.stores.money import divide, read_amount, show, store_amount
-from reeve.stores.toolbox import StoreError, Toolbox
+from reeve.stores.money import divide, percent_change, read_amount, show, store_amount
+from reeve.stores.toolbox import Preview, StoreError, Toolbox, change
 from reeve.stores.woocommerce.arguments import (
     Amount,
     FirstDay,
@@ -151,11 +152,7 @@ async def get_order(store: WooCommerce, order_id: Id) -> dict[str, Any]:
     return {**result, "timezone": store.details.timezone}
 
 
-@tools.tool(changes=True)
-async def update_order_status(
-    store: WooCommerce, order_id: Id, status: OrderStatus
-) -> dict[str, Any]:
-    """Move an order to another status. Customers may get an email about it. To return money use refund_order instead."""
+async def prepare_status(store: WooCommerce, order_id: int, status: str) -> dict:
     if status == "refunded":
         raise StoreError(
             "Use refund_order instead. This status alone would record a refund without returning "
@@ -164,7 +161,24 @@ async def update_order_status(
     if status == "trash":
         raise StoreError("Orders cannot be deleted from here")
     fields = {"_fields": ",".join(FIELDS)}
-    before = record(await store.get(f"orders/{order_id}", fields), order_id)
+    return record(await store.get(f"orders/{order_id}", fields), order_id)
+
+
+async def preview_status(store: WooCommerce, order_id, status) -> Preview:
+    before = await prepare_status(store, order_id, status)
+    return Preview(
+        f"Move order {before.get('number', order_id)} to {status}",
+        (change("Status", before.get("status"), status),),
+        ("WooCommerce may email the customer about it.",),
+    )
+
+
+@tools.tool(preview=preview_status)
+async def update_order_status(
+    store: WooCommerce, order_id: Id, status: OrderStatus
+) -> dict[str, Any]:
+    """Move an order to another status. Customers may get an email about it. To return money use refund_order instead."""
+    before = await prepare_status(store, order_id, status)
     after = confirmed(await store.send("PUT", f"orders/{order_id}", {"status": status}), order_id)
     if after.get("status") != status:
         raise StoreError(f"The store did not confirm the new status. {UNCERTAIN}", uncertain=True)
@@ -176,7 +190,20 @@ async def update_order_status(
     }
 
 
-@tools.tool(changes=True)
+async def preview_note(store: WooCommerce, order_id, note, email_customer) -> Preview:
+    order = record(await store.get(f"orders/{order_id}", {"_fields": "id,number"}), order_id)
+    return Preview(
+        f"Add a note to order {order.get('number', order_id)}",
+        (change("Note", None, note.strip()),),
+        (
+            "The customer gets this by email and sees it in their order."
+            if email_customer
+            else "Only the team sees this.",
+        ),
+    )
+
+
+@tools.tool(preview=preview_note)
 async def add_order_note(
     store: WooCommerce,
     order_id: Id,
@@ -314,33 +341,24 @@ async def check_can_send_money(store: WooCommerce, order: dict):
         )
 
 
-@tools.tool(changes=True, one_per=("order_id",))
-async def refund_order(
-    store: WooCommerce,
-    order_id: Id,
-    amount: Annotated[Amount, Field(description="Total to refund, with tax, such as 499.00")],
-    already_refunded: Annotated[
-        Amount, Field(description="The refunded_total you last read for this order, such as 0.00")
-    ],
-    send_money: Annotated[
-        bool,
-        Field(
-            description="True returns the money through the payment provider. False only records "
-            "a refund that was paid another way"
-        ),
-    ],
-    items: Annotated[
-        list[RefundItem] | None,
-        Field(
-            max_length=100,
-            description="Order lines the refund is for, including shipping or fees. Leave out for "
-            "a general refund. A full refund covers every line by itself",
-        ),
-    ] = None,
-    restock: Annotated[bool, Field(description="Put the refunded items back in stock")] = False,
-    reason: Annotated[str, Field(max_length=500, description="The customer can see this")] = "",
-) -> dict[str, Any]:
-    """Refund all or part of an order. This cannot be undone. Read the order first. The refund is refused if already_refunded no longer matches, so repeating a request never pays twice."""
+@dataclass(frozen=True)
+class Refund:
+    """A refund that passed every check, with what it needs to happen."""
+
+    order: dict
+    amount: Decimal
+    so_far: Decimal
+    total: Decimal
+    items: list[RefundItem]
+
+    @property
+    def left(self) -> Decimal:
+        return self.total - self.so_far - self.amount
+
+
+async def prepare_refund(
+    store: WooCommerce, order_id, amount, already_refunded, send_money, items, restock
+) -> Refund:
     decimals = store.details.decimals
     wanted = read_amount(amount, decimals)
     expected = read_amount(already_refunded, decimals, allow_zero=True)
@@ -375,27 +393,109 @@ async def refund_order(
         raise StoreError("Name the items to put back in stock")
     if send_money:
         await check_can_send_money(store, order)
+    return Refund(order, wanted, so_far, total, items or [])
+
+
+async def preview_refund(
+    store: WooCommerce,
+    order_id,
+    amount,
+    already_refunded,
+    send_money,
+    items,
+    restock,
+    reason,
+) -> Preview:
+    refund = await prepare_refund(
+        store, order_id, amount, already_refunded, send_money, items, restock
+    )
+    order, decimals = refund.order, store.details.decimals
+    currency = order.get("currency") or store.details.currency
+    names = {line["id"]: line for name in LINES for line in rows(order, name)}
+    covered = [
+        f"{item.quantity} x {line.get('name') or line.get('method_title')}"
+        for item in refund.items
+        for line in (names[item.line_item_id],)
+    ]
+    method = plain_text(order.get("payment_method_title"), 100) or "the payment provider"
+    notes = [
+        f"The money goes back through {method}. This cannot be undone."
+        if send_money
+        else "This only records the refund. No money moves.",
+        "The items go back into stock." if restock else "",
+        f"The customer can see the reason: {reason.strip()}" if reason.strip() else "",
+    ]
+    return Preview(
+        f"Refund {show(refund.amount, decimals)} {currency} on order "
+        f"{order.get('number', order_id)}",
+        (
+            change(
+                f"Refunded, of {show(refund.total, decimals)} {currency}",
+                show(refund.so_far, decimals),
+                show(refund.so_far + refund.amount, decimals),
+            ),
+            *([change("Covers", None, ", ".join(covered)[:500])] if covered else []),
+        ),
+        tuple(note for note in notes if note),
+        amount=refund.amount,
+        percent=percent_change(refund.total, refund.total - refund.amount),
+    )
+
+
+@tools.tool(preview=preview_refund, one_per=("order_id",))
+async def refund_order(
+    store: WooCommerce,
+    order_id: Id,
+    amount: Annotated[Amount, Field(description="Total to refund, with tax, such as 499.00")],
+    already_refunded: Annotated[
+        Amount, Field(description="The refunded_total you last read for this order, such as 0.00")
+    ],
+    send_money: Annotated[
+        bool,
+        Field(
+            description="True returns the money through the payment provider. False only records "
+            "a refund that was paid another way"
+        ),
+    ],
+    items: Annotated[
+        list[RefundItem] | None,
+        Field(
+            max_length=100,
+            description="Order lines the refund is for, including shipping or fees. Leave out for "
+            "a general refund. A full refund covers every line by itself",
+        ),
+    ] = None,
+    restock: Annotated[bool, Field(description="Put the refunded items back in stock")] = False,
+    reason: Annotated[str, Field(max_length=500, description="The customer can see this")] = "",
+) -> dict[str, Any]:
+    """Refund all or part of an order. This cannot be undone. Read the order first. The refund is refused if already_refunded no longer matches, so repeating a request never pays twice."""
+    refund = await prepare_refund(
+        store, order_id, amount, already_refunded, send_money, items, restock
+    )
+    order, decimals = refund.order, store.details.decimals
     body = {
-        "amount": show(wanted, decimals),
+        "amount": show(refund.amount, decimals),
         "reason": reason.strip(),
         "api_refund": send_money,
         "api_restock": restock,
-        "line_items": allocate(order, items, wanted, decimals) if items else [],
+        "line_items": allocate(order, refund.items, refund.amount, decimals)
+        if refund.items
+        else [],
     }
-    refund = confirmed(await store.send("POST", f"orders/{order_id}/refunds", body))
+    created = confirmed(await store.send("POST", f"orders/{order_id}/refunds", body))
     currency = order.get("currency") or store.details.currency
     how = "and returned the money" if send_money else "without moving any money"
     return {
-        "summary": f"Refunded {show(wanted, decimals)} {currency} on order "
+        "summary": f"Refunded {body['amount']} {currency} on order "
         f"{order.get('number', order_id)} {how}.",
-        "refund_id": refund["id"],
+        "refund_id": created["id"],
         "order_id": order_id,
-        "amount": show(wanted, decimals),
+        "amount": body["amount"],
         "currency": currency,
         "money_returned": send_money,
         "restocked": restock,
-        "refunded_total": show(so_far + wanted, decimals),
-        "refundable": show(left - wanted, decimals),
+        "refunded_total": show(refund.so_far + refund.amount, decimals),
+        "refundable": show(refund.left, decimals),
     }
 
 

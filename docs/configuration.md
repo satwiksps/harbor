@@ -89,6 +89,17 @@ PostgreSQL remains a single point of failure. Use a managed database with failov
 | `REEVE_GEMINI_REQUEST_TIMEOUT_SECONDS` | `45` | Longest wait for one model response, 5 to 90 |
 | `REEVE_CHAT_TIMEOUT_SECONDS` | `120` | Longest time for a whole answer, 30 to 180 |
 
+### Alerts by email
+
+Needed only to send [approval alerts](approvals.md#get-alerts) by email.
+
+| Variable | Purpose |
+| --- | --- |
+| `REEVE_SMTP_URL` | Your mail server, such as `smtp://user:password@mail.example.com:587`. Use `smtps://` for servers that expect encryption from the start, usually on port 465. Write special characters in the password as `%40` and so on |
+| `REEVE_EMAIL_FROM` | The sender, such as `reeve@example.com` |
+
+Reeve encrypts the connection whenever the server offers it, and refuses to send a password without encryption.
+
 ### Limits
 
 | Variable | Default | Purpose |
@@ -97,9 +108,10 @@ PostgreSQL remains a single point of failure. Use a managed database with failov
 | `REEVE_DISCOVERY_TIMEOUT_SECONDS` | `8` | Longest time to read a server's tool list |
 | `REEVE_HEALTH_INTERVAL_SECONDS` | `15` | Time between checks of MCP servers. Stores are checked every five minutes |
 | `REEVE_SESSION_HOURS` | `12` | How long a browser stays signed in |
+| `REEVE_APPROVAL_HOURS` | `24` | How long a request waits for [approval](approvals.md), 1 to 720 |
 | `REEVE_ACTIVITY_RETENTION_DAYS` | `90` | How long Activity goes back. `0` keeps everything |
 
-Reeve deletes older activity once an hour. Expired sign-ins, invitations and chat approvals go after a week, whatever this is set to. Deleted records stay in the backups you made before.
+Reeve deletes older activity once an hour. Expired sign-ins and invitations go after a week, whatever this is set to, and so do the details of [decided approvals](approvals.md#what-is-kept). Deleted records stay in the backups you made before.
 
 ### Unattended setup
 

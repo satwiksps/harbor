@@ -176,3 +176,4 @@ class ChatBody(Model):
 class ConfirmBody(Model):
     id: str
     approve: bool
+    version: str = Field(max_length=64)

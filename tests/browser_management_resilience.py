@@ -164,6 +164,7 @@ async def main():
                 "user": ADMIN if state["role"] == "admin" else MEMBER,
                 "csrf_token": "fixture-only",
             },
+            "/api/approvals": {"items": [], "total": 0},
             "/api/health": {
                 "status": "healthy",
                 "chat_configured": True,

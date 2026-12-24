@@ -85,4 +85,4 @@ def test_changing_the_secret_key_renews_readable_credentials(caplog):
         lost = session.get(Upstream, "lost").credential
     assert Vault(NEW).open(kept, credential_owner("kept")) == "token"
     assert not Vault(NEW).is_current(lost)
-    assert "connection lost" in caplog.text and "token" not in caplog.text
+    assert "secret of lost" in caplog.text and "token" not in caplog.text

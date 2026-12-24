@@ -26,6 +26,10 @@ APPROVAL = {
         "summary": "Create a notebook.",
         "tool_name": "woo_create_product",
         "arguments": {"name": "Notebook"},
+        "changes": [{"label": "Price", "from": None, "to": "349.00 INR"}],
+        "notes": ["Customers only see published products."],
+        "version": "seen",
+        "can_approve": True,
     },
 }
 
@@ -63,6 +67,7 @@ async def main():
             return
         fixtures = {
             "/api/auth/me": {"user": USER, "csrf_token": "fixture-only"},
+            "/api/approvals": {"items": [], "total": 0},
             "/api/health": {
                 "status": "healthy",
                 "chat_configured": True,

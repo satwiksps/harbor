@@ -14,9 +14,10 @@ Reeve is an MCP **gateway**. AI clients connect to one address with a personal k
 | --- | --- |
 | **Connections** | Your [WooCommerce stores](woocommerce.md) and any MCP servers, each with its own encrypted credential |
 | **Permissions** | Every new tool is administrator-only until you allow members to use it |
+| **Rules** | What may happen by itself, what [a person approves first](approvals.md), and what is blocked |
 | **Personal keys** | One per person and client. Revoking one takes effect on the next call |
 | **Activity** | Who called which tool, how long it took and how it ended |
-| **Chat** | An optional assistant in the console that asks before changing anything |
+| **Chat** | An optional assistant in the console, under the same rules |
 
 ## Choose a guide
 
@@ -24,6 +25,7 @@ Reeve is an MCP **gateway**. AI clients connect to one address with a personal k
 | --- | --- |
 | Run Reeve | [Installation](getting-started.md) |
 | Connect your store | [WooCommerce stores](woocommerce.md) |
+| Decide what needs approval | [Rules and approvals](approvals.md) |
 | Connect Claude, Cursor or another AI client | [AI clients](external-clients.md) |
 | Invite people and manage access | [Using the console](user-guide.md) |
 | Put it on a domain and change settings | [Configuration](configuration.md) |
@@ -34,4 +36,4 @@ Reeve is an MCP **gateway**. AI clients connect to one address with a personal k
 
 ## Current limits
 
-Reeve has not reached 1.0. Today it serves one team per installation. External AI clients that use an administrator's key can change data without a separate approval, so give people member keys. A built-in Shopify connection, approval rules for every client and OAuth sign-in are on the [roadmap](https://github.com/satwiksps/reeve/blob/main/ROADMAP.md).
+Reeve has not reached 1.0. Today it serves one team per installation. A built-in Shopify connection and OAuth sign-in are on the [roadmap](https://github.com/satwiksps/reeve/blob/main/ROADMAP.md).

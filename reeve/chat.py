@@ -3,7 +3,7 @@ import json
 import logging
 import math
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 
 import httpx
@@ -14,11 +14,11 @@ from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types as genai_types
 from mcp.client.streamable_http import streamable_http_client
-from sqlalchemy import select
 
+from reeve.approvals import seen_version
 from reeve.catalog import SEARCH_NAME, ChatCatalog
-from reeve.gateway import UpstreamClient, allowed
-from reeve.models import Confirmation, now
+from reeve.gateway import APPROVAL_MARK, UpstreamClient, allowed
+from reeve.models import now
 from reeve.security import delegate, refresh_principal
 from reeve.tool_safety import reads_only, target_hash
 
@@ -85,6 +85,23 @@ def confirmed_message(name, result, store=False):
             "the current state before retrying."
         )
     return f"Completed {name}. Open the tool result for details."
+
+
+def may_approve(approval, principal) -> bool:
+    return principal.role == "admin" and not approval.second_person
+
+
+def review_card(approval, principal) -> dict:
+    return {
+        "id": approval.id,
+        "summary": approval.title,
+        "tool_name": approval.public_name,
+        "arguments": approval.arguments,
+        "changes": approval.changes,
+        "notes": approval.notes,
+        "version": seen_version(approval),
+        "can_approve": may_approve(approval, principal),
+    }
 
 
 class ChatAgent:
@@ -171,11 +188,10 @@ class ChatAgent:
                 "Never use an em dash character in responses. "
                 "Each store tool counts days in its own store's time zone, so let its period "
                 "argument decide what 'today' means. "
-                "For a requested write with complete arguments, call its tool to prepare an approval. "
-                "The server intercepts write calls and shows a review card without executing them. "
-                "Do not ask for verbal confirmation instead of preparing the review card. "
-                "Only the user's approval through that card allows the approval endpoint to execute "
-                "the write. Ask for clarification when required arguments are missing. Clearly explain errors. "
+                "For a requested write with complete arguments, call its tool. "
+                "The team's rules decide whether it runs, waits for approval or is blocked, and "
+                "the server shows a review card when a person has to decide. "
+                "Do not ask for verbal confirmation instead of calling the tool. Ask for clarification when required arguments are missing. Clearly explain errors. "
                 "If reeve_search_tools is available, search for the task and server first, then "
                 "call an enabled tool on the next turn. Search again to change the selected tools. "
                 "Never guess a tool's arguments or bypass a tool that is unavailable for chat. "
@@ -297,35 +313,23 @@ class ChatAgent:
                                         )},
                                     ))
                                     continue
-                                with self.db.session() as session:
-                                    pending = Confirmation(
-                                        user_id=principal.id,
-                                        session_id=principal.session_id,
-                                        tool_name=function.name,
-                                        target_hash=selected.target_hash,
-                                        arguments=arguments,
-                                        expires_at=now() + timedelta(minutes=5),
-                                    )
-                                    session.add(pending)
-                                    session.flush()
-                                    confirmation = {
-                                        "id": pending.id,
-                                        "summary": f"Run {tool['name']} on {upstream.name}",
-                                        "tool_name": function.name,
-                                        "arguments": arguments,
-                                    }
-                                return {
-                                    "message": "Review and confirm this change before it runs.",
-                                    "tool_calls": calls,
-                                    "confirmation": confirmation,
-                                }
                             result = await self.call_gateway(
                                 principal,
                                 function.name,
                                 arguments,
                                 expected_target=selected.target_hash,
-                                require_read=True,
+                                require_read=reads_only(upstream, tool),
                             )
+                            ticket = (result["result"].get("_meta") or {}).get(APPROVAL_MARK)
+                            if ticket:
+                                approval = self.gateway.approvals.find(ticket, principal)
+                                return {
+                                    "message": "Review and confirm this change before it runs."
+                                    if may_approve(approval, principal)
+                                    else "This waits for approval. Nothing has changed yet.",
+                                    "tool_calls": calls,
+                                    "confirmation": review_card(approval, principal),
+                                }
                             calls.append(result)
                             serialized = json.dumps(result["result"])
                             tool_result = (
@@ -389,45 +393,30 @@ class ChatAgent:
                 "Chat provider or gateway request failed. Check model configuration, quota and server status.",
             ) from None
 
-    async def confirm(self, principal, confirmation_id, approve):
-        with self.db.session() as session:
-            pending = session.scalar(
-                select(Confirmation).where(Confirmation.id == confirmation_id).with_for_update()
-            )
-            if (
-                not pending
-                or pending.user_id != principal.id
-                or pending.session_id != principal.session_id
-                or pending.used_at
-                or pending.expires_at <= now()
-            ):
-                raise HTTPException(
-                    404, "Confirmation is expired, already used, or belongs to another session"
-                )
-            if approve:
-                upstream, tool = self.gateway.lookup(pending.tool_name)
-                if (
-                    not upstream
-                    or not upstream.enabled
-                    or not pending.target_hash
-                    or pending.target_hash != target_hash(upstream, tool)
-                ):
-                    raise HTTPException(
-                        409,
-                        "Connection or tool changed. Ask the assistant to prepare the change again.",
-                    )
-            pending.used_at = now()
-            name, arguments, expected_target = (
-                pending.tool_name,
-                pending.arguments,
-                pending.target_hash,
-            )
+    async def confirm(self, principal, approval_id, approve, version):
+        """Decide about a request made in this conversation, without leaving the chat."""
+        approvals = self.gateway.approvals
+        if approvals.find(approval_id, principal).user_id != principal.id:
+            raise HTTPException(404, "Approval not found")
         if not approve:
+            approvals.reject(approval_id, principal, "")
             return {"message": "Change cancelled.", "tool_calls": []}
-        result = await self.call_gateway(
-            principal, name, arguments, expected_target=expected_target, require_read=False
+        if principal.role != "admin":
+            raise HTTPException(403, "An administrator has to approve this")
+        started = time.monotonic()
+        approval = await approvals.approve(
+            self.gateway.run_approved, approval_id, principal, version
         )
+        call = {
+            "name": approval.public_name,
+            "arguments": approval.arguments,
+            "result": approval.result,
+            "is_error": approval.status != "done",
+            "duration_ms": int((time.monotonic() - started) * 1000),
+        }
+        upstream, _ = self.gateway.lookup(approval.public_name)
+        store = bool(upstream) and upstream.kind != "mcp"
         return {
-            "message": confirmed_message(name, result, upstream.kind != "mcp"),
-            "tool_calls": [result],
+            "message": confirmed_message(approval.public_name, call, store),
+            "tool_calls": [call],
         }

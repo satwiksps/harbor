@@ -59,6 +59,11 @@ class Settings(BaseSettings):
     discovery_timeout_seconds: float = 8
     health_interval_seconds: float = 15
     session_hours: int = 12
+    # For approval alerts by email, such as smtp://user:password@mail.example.com:587.
+    smtp_url: str = ""
+    email_from: str = ""
+    # How long a request waits for a person before it is dropped.
+    approval_hours: int = Field(default=24, ge=1, le=720)
     # How long Activity goes back. Zero keeps everything.
     activity_retention_days: int = Field(default=90, ge=0, le=3650)
     testing: bool = False

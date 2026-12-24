@@ -104,6 +104,7 @@ class Fixture:
             await route.fulfill(status=200, content_type="text/html", body=self.server_body)
             return
         fixtures = {
+            "/api/approvals": {"items": [], "total": 0},
             "/api/health": {
                 "status": "ok",
                 "chat_configured": True,
