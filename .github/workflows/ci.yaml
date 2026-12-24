@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
         with:
           version: 0.12.23
@@ -35,7 +35,7 @@ jobs:
     env:
       TEST_POSTGRES_URL: postgresql+psycopg://test:test@127.0.0.1:5432/test
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
         with:
           version: 0.12.23
@@ -47,7 +47,7 @@ jobs:
       - name: Offline local recovery guards
         shell: pwsh
         run: ./scripts/test-local-recovery.ps1
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: npm
@@ -88,7 +88,7 @@ jobs:
           done
       - name: Preserve failed browser check evidence
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: browser-check-evidence
           path: .runtime/browser-checks/
@@ -99,7 +99,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Install pinned Helm and verify checksum
         run: |
           curl -fsSLO https://get.helm.sh/helm-v4.3.1-linux-amd64.tar.gz
@@ -113,7 +113,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - run: docker build -t reeve:ci .
       - name: Verify authentication memory budget
         run: python scripts/verify_auth_budget.py --image reeve:ci
