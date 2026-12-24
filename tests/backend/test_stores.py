@@ -227,6 +227,8 @@ async def test_activity_keeps_the_outcome_but_not_the_stores_words(environment, 
         assert "Meera" not in str([row.error for row in rows])
 
 
+# Simultaneous calls need a database that allows more than one connection.
+@pytest.mark.parametrize("environment", ["file"], indirect=True)
 async def test_a_slow_store_reports_whether_a_change_was_sent(environment, monkeypatch):
     app, http = environment
 
