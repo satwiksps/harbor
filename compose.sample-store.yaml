@@ -87,7 +87,7 @@ services:
     volumes: ["store-files:/var/www/html"]
 
   store-database:
-    image: mariadb:11.4.13
+    image: mariadb:11.4.14
     restart: unless-stopped
     command: [--innodb-buffer-pool-size=96M, --max-connections=40]
     environment:
