@@ -133,6 +133,9 @@ class Audit(Base):
     rule: Mapped[str | None] = mapped_column(String(300), nullable=True)
     approval_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     approved_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # The key or app that was used, and a change in words. Empty on older entries.
+    client: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    title: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
 
 class Setting(Base):

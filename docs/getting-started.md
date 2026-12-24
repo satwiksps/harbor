@@ -48,7 +48,7 @@ The sample passwords and keys are public. Never expose this setup to the interne
 
 ## Connect your store
 
-Open **Connections** and choose **Connect a store**. A WooCommerce store needs its address and an API key; [WooCommerce stores](woocommerce.md) shows where to create one. You can connect several.
+Open **Stores** and choose **Connect a store**. A WooCommerce store needs its address and an API key; [WooCommerce stores](woocommerce.md) shows where to create one. You can connect several.
 
 For anything else, choose **Add MCP server** and enter the address of a server that uses Streamable HTTP, and its token if it needs one. Its tools start as administrator-only. Review each one, then allow members to use the ones that only read data.
 

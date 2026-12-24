@@ -1,0 +1,149 @@
+.approvals-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 1040px) {
+  .approvals-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.requests {
+  display: grid;
+  gap: 16px;
+}
+.request {
+  scroll-margin: 24px;
+}
+.request.is-linked {
+  border-color: var(--wait);
+  box-shadow: 0 0 0 3px var(--wait-soft);
+}
+.request-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 20px;
+  padding: 17px 20px 14px;
+}
+.request-head h2 {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.request-head p {
+  grid-column: 1;
+  color: var(--ink-2);
+}
+.request-head .state {
+  align-self: start;
+  margin-top: 3px;
+}
+.request .figures {
+  margin: 0 20px;
+}
+.request-notes {
+  margin: 12px 20px 0;
+  padding: 0;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  list-style: none;
+}
+.request-notes li + li {
+  margin-top: 4px;
+}
+.request-exact {
+  margin: 12px 20px 0;
+  font-size: 13.5px;
+}
+.request-exact summary {
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--link);
+  font-weight: 550;
+  list-style: none;
+  cursor: pointer;
+}
+.request-exact summary::-webkit-details-marker {
+  display: none;
+}
+.request-exact[open] summary svg {
+  transform: rotate(180deg);
+}
+.request-exact pre {
+  margin: 9px 0 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-small);
+  background: var(--sunken);
+  color: var(--ink-2);
+}
+.request-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 15px 20px 17px;
+}
+.request-why {
+  margin: 10px 20px 0;
+  color: var(--ink-3);
+  font-size: 13.5px;
+}
+.request-foot .request-exact,
+.write-confirmation .request-exact {
+  margin: 0;
+}
+.request-foot:has(.request-exact[open]) .request-exact,
+.write-confirmation footer .request-exact[open] {
+  flex: 1 1 100%;
+}
+.request-actions {
+  display: flex;
+  gap: 9px;
+  margin-left: auto;
+}
+.request-actions button {
+  min-height: 38px;
+  padding: 0 18px;
+}
+.decided .ledger tr.is-linked td {
+  background: var(--wait-soft);
+}
+.decided-none {
+  padding: 4px 18px 18px;
+  color: var(--ink-3);
+}
+@media (max-width: 700px) {
+  .request-head {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 16px;
+  }
+  .request .figures,
+  .request-notes,
+  .request-why {
+    margin-inline: 16px;
+  }
+  .request .figures > div {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .request .figures .entry {
+    justify-content: flex-start;
+  }
+  .request-foot {
+    padding-inline: 16px;
+  }
+  .request-actions {
+    width: 100%;
+    margin: 0;
+  }
+  .request-actions button {
+    flex: 1;
+    min-height: 44px;
+  }
+}

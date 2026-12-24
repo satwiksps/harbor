@@ -57,6 +57,10 @@ def check_password(encoded: str, password: str) -> bool:
             return False
 
 
+# The name of the built-in assistant in Activity and approvals.
+CHAT = "Reeve chat"
+
+
 @dataclass(frozen=True)
 class Principal:
     id: str
@@ -67,6 +71,8 @@ class Principal:
     key_id: str | None = None
     # The key or app may only look things up.
     read_only: bool = False
+    # What the person used, as Activity names it.
+    client: str | None = None
 
 
 def csrf(secret: str, session_id: str) -> str:
@@ -172,6 +178,7 @@ def authenticate(db, settings, *, cookie=None, bearer=None) -> Principal:
             login.id if login else None,
             key.id if key else None,
             bool(key and key.read_only),
+            key.name if key else CHAT if bearer else None,
         )
 
 

@@ -21,7 +21,7 @@ Reeve lets AI agents work in an online store while the people running it keep th
 **Running it for real**
 
 - Metrics and traces
-- A redesigned console and a public demo that needs no account
+- A public demo that needs no account
 
 ## Not planned
 

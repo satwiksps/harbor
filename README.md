@@ -26,6 +26,13 @@ Your team wants Claude, Cursor or ChatGPT to look up orders and update products.
 - **You can see what happened.** Every call has a name, a tool, a duration and an outcome.
 - **Works with the clients people already use**, through the [Model Context Protocol](https://modelcontextprotocol.io/).
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/console-dark.png">
+  <img src=".github/assets/console.png" alt="The Overview of the Reeve console: changes waiting for approval with their values before and after, a week of activity, the latest changes and the state of each store" width="1000">
+</picture>
+
+<p align="center"><sub>The console with a made-up shop.</sub></p>
+
 ## Try it
 
 With [Docker](https://docs.docker.com/get-started/get-docker/) and Git installed:
@@ -80,7 +87,7 @@ For every call, Reeve checks the person, their permissions and your rules, valid
 
 ## Status
 
-Reeve has not reached 1.0, and settings may still change between versions. Next are a redesigned console and a built-in Shopify connection. Follow the [roadmap](ROADMAP.md) and the [changelog](CHANGELOG.md).
+Reeve has not reached 1.0, and settings may still change between versions. Next is a built-in Shopify connection. Follow the [roadmap](ROADMAP.md) and the [changelog](CHANGELOG.md).
 
 It was developed as Harbor, and some addresses still use that name.
 

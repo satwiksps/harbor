@@ -46,7 +46,7 @@ def passed(message):
 
 async def finish_setup(page, link, password):
     await page.goto(BASE)
-    await expect(page.get_by_role("heading", name="Create the administrator.")).to_be_visible()
+    await expect(page.get_by_role("heading", name="Set up Reeve")).to_be_visible()
     await page.get_by_label("Setup code").fill("wrong-code")
     await page.get_by_label("Your name").fill("Asha Rao")
     await page.get_by_label("Email address").fill("asha@example.com")
@@ -64,10 +64,10 @@ async def finish_setup(page, link, password):
     await page.get_by_label("Create a password").fill(password)
     await page.screenshot(path=OUTPUT / "setup.png")
     await page.get_by_role("button", name="Finish setup").click()
-    await expect(page.locator("main").get_by_role("heading", level=1)).to_be_visible()
-    assert page.url == f"{BASE}/#connections", page.url
-    await page.screenshot(path=OUTPUT / "connections.png")
-    passed("the link from the log creates the administrator and opens Connections")
+    await expect(page.get_by_role("heading", name="Get started")).to_be_visible()
+    assert page.url == f"{BASE}/#overview", page.url
+    await page.screenshot(path=OUTPUT / "overview.png")
+    passed("the link from the log creates the administrator and shows the first steps")
 
 
 async def use_mcp_client(key, sample_store):
@@ -100,6 +100,7 @@ async def main(sample_store):
         page.on("pageerror", lambda error: errors.append(str(error)))
         await finish_setup(page, links[-1], password)
         if sample_store:
+            await page.goto(BASE + "/#stores")
             await expect(page.get_by_text("Connected", exact=True)).to_have_count(3, timeout=45_000)
             await page.screenshot(path=OUTPUT / "sample-connections.png")
             passed("the sample store, policies and shipping connect by themselves")
@@ -125,7 +126,7 @@ async def main(sample_store):
             assert (await http.get("/api/auth/me")).status_code == 200
         await use_mcp_client(key, sample_store)
         await page.reload()
-        await expect(page.get_by_text("asha@example.com")).to_be_visible()
+        await expect(page.locator("#account-menu")).to_contain_text("asha@example.com")
         passed("accounts, sessions, keys and credentials survive a restart")
         assert errors == [], errors
         await browser.close()

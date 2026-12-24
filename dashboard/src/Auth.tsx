@@ -1,17 +1,8 @@
 import { useState } from "react";
-import type { FormEvent } from "react";
-import {
-  Activity,
-  ArrowRight,
-  CircleHelp,
-  KeyRound,
-  LockKeyhole,
-  Network,
-  ShieldCheck,
-} from "lucide-react";
+import type { FormEvent, ReactNode } from "react";
 import { api, errorMessage } from "./api";
 import type { AuthResponse, Role } from "./api";
-import { ErrorBox, Logo, Spinner, useResource } from "./ui";
+import { ErrorBox, Mark, Spinner, useResource } from "./ui";
 
 export function authResponse(value: unknown): AuthResponse {
   if (value && typeof value === "object") {
@@ -37,48 +28,16 @@ export function authResponse(value: unknown): AuthResponse {
   );
 }
 
-export function AuthLayout({ children }: { children: React.ReactNode }) {
+/** The frame around everything that happens before someone is in the workspace. */
+export function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="auth-layout">
-      <div className="auth-intro">
-        <Logo />
-        <div className="auth-story">
-          <p className="eyebrow">CONNECTED COMMERCE</p>
-          <h1>
-            Your store. <br />
-            Your tools. <br />
-            <span>One workspace.</span>
-          </h1>
-          <p>
-            Manage WooCommerce tools, teammate access, and AI actions in one
-            workspace.
-          </p>
-          <div className="auth-principles">
-            <span>
-              <Network size={18} />
-              One gateway for connected tools
-            </span>
-            <span>
-              <ShieldCheck size={18} />
-              Permission to act, built in
-            </span>
-            <span>
-              <Activity size={18} />A clear record of every action
-            </span>
-          </div>
-        </div>
-        <div className="auth-footnote">
-          Open source under Apache 2.0 <span>Reeve</span>
-        </div>
-      </div>
-      <main className="auth-form-side">
-        {children}
-        <p className="auth-support">
-          <CircleHelp size={15} />
-          Need access? Ask your workspace administrator.
-        </p>
-      </main>
-    </div>
+    <main className="door">
+      <p className="door-brand">
+        <Mark />
+        Reeve
+      </p>
+      {children}
+    </main>
   );
 }
 
@@ -121,18 +80,14 @@ export function Login({
   }
   return (
     <AuthLayout>
-      <form className="auth-form" onSubmit={submit}>
-        <div className="auth-icon">
-          <LockKeyhole size={22} />
-        </div>
-        <p className="eyebrow">WORKSPACE SIGN IN</p>
-        <h2>Welcome back.</h2>
+      <form className="sheet door-card" onSubmit={submit}>
+        <h1>Sign in</h1>
         <p className="muted">
           {switchingAccount
-            ? "Sign in with the account you want to use in this browser. Other open workspace tabs will use this account too."
+            ? "Sign in with the account you want to use in this browser. Other open tabs switch to it too."
             : connecting
               ? "An app wants to use your team's tools. Sign in first, then decide."
-              : "Sign in to your Reeve workspace."}
+              : "No account yet? Ask an administrator for an invitation."}
         </p>
         {(error || initialError) && (
           <ErrorBox
@@ -164,17 +119,8 @@ export function Login({
           />
         </label>
         <button className="button primary full" disabled={busy}>
-          {busy ? (
-            <Spinner label="Signing in" />
-          ) : (
-            <>
-              Sign in <ArrowRight size={17} />
-            </>
-          )}
+          {busy ? <Spinner label="Signing in" /> : "Sign in"}
         </button>
-        <p className="form-note">
-          Use the email associated with your workspace invitation.
-        </p>
       </form>
     </AuthLayout>
   );
@@ -216,12 +162,8 @@ export function InviteAcceptance({
   }
   return (
     <AuthLayout>
-      <form className="auth-form" onSubmit={submit}>
-        <div className="auth-icon">
-          <KeyRound size={22} />
-        </div>
-        <p className="eyebrow">TEAM INVITATION</p>
-        <h2>Join your workspace.</h2>
+      <form className="sheet door-card" onSubmit={submit}>
+        <h1>Join your team</h1>
         {invite.loading && <Spinner label="Checking invitation" />}
         {invite.error && (
           <ErrorBox message={invite.error} retry={invite.refresh} />
@@ -235,7 +177,7 @@ export function InviteAcceptance({
                 : "a team member"}
               .
             </p>
-            <p className="notice invitation-session-note">
+            <p className="notice">
               Accepting signs you in as {invite.data.email} in this browser,
               including other open workspace tabs.
             </p>
@@ -273,17 +215,14 @@ export function InviteAcceptance({
               {busy ? (
                 <Spinner label="Creating account" />
               ) : (
-                <>
-                  Accept invitation
-                  <ArrowRight size={17} />
-                </>
+                "Accept invitation"
               )}
             </button>
           </>
         )}
-        <a className="text-button invitation-sign-in" href="/login">
-          Already joined? Sign in to your account <ArrowRight size={15} />
-        </a>
+        <p className="door-other">
+          Already joined? <a href="/login">Sign in to your account</a>
+        </p>
       </form>
     </AuthLayout>
   );
@@ -322,15 +261,11 @@ export function Setup({ onDone }: { onDone: (auth: AuthResponse) => void }) {
   }
   return (
     <AuthLayout>
-      <form className="auth-form" onSubmit={submit}>
-        <div className="auth-icon">
-          <KeyRound size={22} />
-        </div>
-        <p className="eyebrow">FIRST-TIME SETUP</p>
-        <h2>Create the administrator.</h2>
+      <form className="sheet door-card" onSubmit={submit}>
+        <h1>Set up Reeve</h1>
         <p className="muted">
-          This account connects stores, invites teammates and decides what AI
-          clients may do.
+          Create the first account. It connects stores, invites people and
+          decides what AI clients may do.
         </p>
         {error && <ErrorBox message={error} />}
         <label>
@@ -384,13 +319,7 @@ export function Setup({ onDone }: { onDone: (auth: AuthResponse) => void }) {
           <span className="field-hint">Use at least 12 characters.</span>
         </label>
         <button className="button primary full" disabled={busy}>
-          {busy ? (
-            <Spinner label="Creating account" />
-          ) : (
-            <>
-              Finish setup <ArrowRight size={17} />
-            </>
-          )}
+          {busy ? <Spinner label="Creating account" /> : "Finish setup"}
         </button>
       </form>
     </AuthLayout>

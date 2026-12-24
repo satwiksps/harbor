@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request as StarletteRequest
@@ -43,6 +43,7 @@ from reeve.network import validate_header, validate_url
 from reeve.oauth import AppSignIn, client_owner
 from reeve.oauth_routes import OPEN_TO_OTHER_SITES, challenge, console_routes, protocol_routes
 from reeve.observability import AuditWindow, audit_summary
+from reeve.overview import overview
 from reeve.schemas import (
     AcceptInvite,
     ChatBody,
@@ -51,6 +52,7 @@ from reeve.schemas import (
     MemberUpdate,
     NewInvite,
     NewKey,
+    PasswordBody,
     PermissionUpdate,
     ServerBody,
     ServerUpdate,
@@ -212,6 +214,7 @@ class BoundaryMiddleware:
                         user_id=user.id,
                         user_name=user.name,
                         user_email=user.email,
+                        client=key.name,
                         server_name="Gateway",
                         tool_name=str(body.get("params", {}).get("name", "unknown"))[:150],
                         request_id=str(body.get("id", uid()))[:100],
@@ -587,6 +590,26 @@ def create_app(settings: Settings | None = None):
                 "csrf_token": csrf(settings.secret_key, principal.session_id),
             }
 
+    @app.post("/api/auth/password")
+    def change_password(body: PasswordBody, principal=Depends(current)):
+        limiter.check("password:" + principal.id, 5)
+        with db.session() as session:
+            user = session.get(User, principal.id)
+            if not check_password(user.password_hash, body.current):
+                raise HTTPException(403, "The current password is wrong")
+            user.password_hash = hash_password(body.new)
+            # Whoever else knew the old password is signed out. This browser stays.
+            session.execute(
+                update(LoginSession)
+                .where(
+                    LoginSession.user_id == user.id,
+                    LoginSession.id != principal.session_id,
+                    LoginSession.revoked_at.is_(None),
+                )
+                .values(revoked_at=now())
+            )
+        return {"status": "changed"}
+
     @app.post("/api/auth/logout")
     def logout(response: Response, principal=Depends(current)):
         with db.session() as session:
@@ -904,6 +927,14 @@ def create_app(settings: Settings | None = None):
             server.permissions = {**server.permissions, **body.permissions}
             return public_server(server)
 
+    @app.get("/api/overview")
+    def workspace_overview(
+        days: int = Query(7, ge=7, le=90),
+        zone: str = Query("UTC", max_length=64),
+        principal=Depends(current),
+    ):
+        return overview(db, principal, days, zone)
+
     @app.get("/api/audit/summary")
     def activity_summary(
         window: AuditWindow = "24h",
@@ -924,11 +955,12 @@ def create_app(settings: Settings | None = None):
         limit: int = Query(50, ge=1, le=200),
         offset: int = Query(0, ge=0),
         outcome: str | None = None,
+        changes: bool | None = None,
         server_id: str | None = None,
         user_id: str | None = None,
         principal=Depends(current),
     ):
-        conditions = []
+        conditions = [] if changes is None else [Audit.changes.is_(changes)]
         if principal.role != "admin":
             conditions.append(Audit.user_id == principal.id)
         elif user_id:

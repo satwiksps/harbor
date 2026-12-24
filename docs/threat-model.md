@@ -12,7 +12,7 @@ The same permission check filters MCP discovery and rejects direct calls. Hiding
 
 Members see their own Activity and keys. They can read any store records exposed by their permitted tools; Reeve does not provide per-customer or per-order access rules. Built-in store tools keep customers' names, contact details and addresses in three tools of their own, which stay with administrators unless one grants them. An order search accepts a name or email, so it can confirm that a known person ordered.
 
-Dashboard sessions use opaque tokens stored as hashes, HttpOnly cookies, origin checks and CSRF protection. Passwords use Argon2. API keys have sufficient random entropy for SHA-256 storage and are shown in full only when created.
+Dashboard sessions use opaque tokens stored as hashes, HttpOnly cookies, origin checks and CSRF protection. Passwords use Argon2. Changing one signs out every other browser. API keys have sufficient random entropy for SHA-256 storage and are shown in full only when created.
 
 ## Apps that sign people in
 
@@ -30,7 +30,7 @@ An AI client can connect by sending a person to Reeve to sign in, following the 
 
 Reeve stores only hashes of codes and tokens. Every call looks up the token, the app, the person and their role, so disconnecting, deactivating someone or changing a role applies to the next request.
 
-**What remains.** Someone who is talked into connecting a hostile app gives it their access, within their role and your rules. Changes that need approval still do. Administrators see all connected apps in **Team & keys** and can disconnect any of them. Setting `REEVE_APP_SIGN_IN` to `false` turns signing in off and leaves personal keys.
+**What remains.** Someone who is talked into connecting a hostile app gives it their access, within their role and your rules. Changes that need approval still do. Administrators see all connected apps in **AI clients** and can disconnect any of them. Setting `REEVE_APP_SIGN_IN` to `false` turns signing in off and leaves personal keys.
 
 ## Rules and approvals
 

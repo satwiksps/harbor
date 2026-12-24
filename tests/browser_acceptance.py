@@ -33,7 +33,7 @@ async def login(page, email, password):
     await page.get_by_label("Email address", exact=True).fill(email)
     await page.get_by_label("Password", exact=True).fill(password)
     await page.get_by_role("button", name="Sign in", exact=True).click()
-    await expect(page.get_by_role("navigation", name="Main navigation")).to_be_visible(
+    await expect(page.get_by_role("navigation", name="Every day")).to_be_visible(
         timeout=30000
     )
 
@@ -150,7 +150,7 @@ async def main(audit_only=False):
             if audit_only:
                 await page.get_by_role("link", name="Activity", exact=True).click()
                 await expect(
-                    page.get_by_role("table").get_by_text("create_product", exact=False).first
+                    page.locator(".activity-list").get_by_text("product", exact=False).first
                 ).to_be_visible()
                 await page.screenshot(path=str(OUT / "audit.png"), full_page=True)
                 record("Tool activity visible in browser")
@@ -159,10 +159,10 @@ async def main(audit_only=False):
                 report["complete"] = True
                 return
             record("Browser administrator login")
-            await page.get_by_role("link", name="Connections", exact=False).first.click()
+            await page.get_by_role("link", name="Stores", exact=True).click()
             await expect(page.get_by_text("Connected", exact=True).first).to_be_visible()
             await page.screenshot(path=str(OUT / "connections.png"), full_page=True)
-            await page.get_by_role("link", name="Chat", exact=True).click()
+            await page.get_by_role("link", name="Assistant", exact=True).click()
             suffix = time.strftime("%m%d%H%M%S")
             name = "Field notebook"
             sku = "FIELD-" + suffix
@@ -253,7 +253,7 @@ async def main(audit_only=False):
             record("Saved order amounts, product quantity and status tools match checkout")
             await page.get_by_role("link", name="Activity", exact=True).click()
             await expect(
-                page.get_by_role("table").get_by_text("create_product", exact=False).first
+                page.locator(".activity-list").get_by_text("product", exact=False).first
             ).to_be_visible()
             await page.screenshot(path=str(OUT / "audit.png"), full_page=True)
             record("Tool activity visible in browser")

@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 
 from playwright.async_api import async_playwright, expect
 
+from tests.console_fixtures import OVERVIEW
 from tests.deployed_config import console_url, output_path
 
 BASE = console_url("http://127.0.0.1:5175")
@@ -134,6 +135,7 @@ class Workspace:
             "/members": people,
             "/invites": [],
             "/servers": [],
+            "/overview": OVERVIEW,
             "/approvals": {"items": [], "total": 0},
         }
         if path not in known:
@@ -223,13 +225,13 @@ async def main():
         # Apps are listed apart from keys and can be ended.
         for width in (1280, 390):
             workspace = Workspace()
-            page = await open_page("/#team", workspace, width)
-            apps = page.get_by_role("region", name="Connected apps").first
+            page = await open_page("/#clients", workspace, width)
+            apps = page.get_by_role("region", name="Connected apps")
             await expect(apps.get_by_text("Claude", exact=True)).to_be_visible()
             await expect(apps.get_by_text("Ravi Iyer")).to_be_visible()
-            await expect(apps.get_by_text("Only looks things up")).to_have_count(1)
+            await expect(apps.get_by_text("only looks things up")).to_have_count(1)
             await expect(apps.get_by_text("Night reports")).to_have_count(0)
-            keys = page.get_by_role("region", name="API keys")
+            keys = page.get_by_role("region", name="Keys", exact=True)
             await expect(keys.get_by_text("Night reports")).to_be_visible()
             await expect(page.get_by_label("Address for AI clients")).to_have_value(BASE + "/mcp")
             await fits(page, f"apps-{width}")
@@ -242,20 +244,20 @@ async def main():
 
         # Keys can be limited in the same way.
         await page.get_by_role("button", name="Create key").click()
-        await page.get_by_label("Key name").fill("Weekly export")
+        await page.get_by_role("dialog").get_by_label("Name", exact=True).fill("Weekly export")
         await page.get_by_label("Only look things up").check()
         await page.get_by_role("dialog").get_by_role("button", name="Create key").click()
-        await expect(page.get_by_text("Save your new API key")).to_be_visible()
+        await expect(page.get_by_text("Copy your new key")).to_be_visible()
         assert workspace.sent[-1][2]["read_only"] is True
         print("PASS create a key that only looks things up", flush=True)
 
         # Without HTTPS nobody can sign in, so the page does not suggest it.
         workspace = Workspace(sign_in=False)
         workspace.keys = workspace.keys[:1]
-        page = await open_page("/#team", workspace)
+        page = await open_page("/#clients", workspace)
         await expect(page.get_by_text("Night reports")).to_be_visible()
         await expect(page.get_by_role("heading", name="Connected apps")).to_have_count(0)
-        await expect(page.get_by_label("Address for AI clients")).to_have_count(0)
+        await expect(page.get_by_text("Signing in from clients needs HTTPS.")).to_be_visible()
         assert not workspace.unexpected and not problems, (workspace.unexpected, problems)
         await browser.close()
     print("PASS nothing is offered that cannot work", flush=True)

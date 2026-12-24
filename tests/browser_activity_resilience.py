@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 from playwright.async_api import async_playwright, expect
 
 from tests.browser_observability import metrics
+from tests.console_fixtures import OVERVIEW
 from tests.deployed_config import console_url, output_path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,6 +38,8 @@ async def main():
                              "email": "reader@example.test"}, "csrf_token": "fixture"}
         elif url.path == "/api/health":
             body = {"status": "ok", "chat_configured": False}
+        elif url.path == "/api/overview":
+            body = OVERVIEW
         elif url.path == "/api/approvals":
             body = {"items": [], "total": 0}
         elif url.path == "/api/servers":
@@ -78,30 +81,32 @@ async def main():
         await page.route("**/api/**", fixture)
         try:
             await page.clock.install()
-            await page.goto(BASE + "/#audit")
-            await expect(page.locator(".audit-table .duration-cell")).to_have_text("In progress")
+            await page.goto(BASE + "/#activity")
+            calls = page.locator(".activity-list")
+            await expect(calls).to_contain_text("In progress")
             delay = True
             await page.get_by_role("button", name="Refresh", exact=True).click()
             await asyncio.wait_for(started.wait(), 10)
-            await page.get_by_role("button", name="View details for list_products").click()
-            dialog = page.get_by_role("dialog", name="Tool call details")
+            await page.get_by_role("button", name="Details of List products").click()
+            dialog = page.get_by_role("dialog", name="List products")
             await expect(dialog).to_contain_text("In progress")
+            await expect(dialog).to_contain_text("Still running")
             row.update(outcome="success", duration_ms=147)
             release.set()
-            await expect(page.locator(".audit-table .duration-cell")).to_have_text("147 ms")
+            await expect(calls).to_contain_text("Done")
             await expect(dialog).to_contain_text("147 ms")
-            await expect(dialog).to_contain_text("Success")
+            await expect(dialog).to_contain_text("Done")
             check("An open detail dialog follows a pending call's completed refresh")
             await page.get_by_role("button", name="Close dialog").click()
 
-            await page.get_by_label("Filter by connection").select_option("inventory")
+            await page.get_by_role("combobox", name="Connection", exact=True).select_option("inventory")
             await expect(page.get_by_role("button", name="Refresh", exact=True)).to_be_enabled()
             removed = True
             async with page.expect_response(lambda r: urlsplit(r.url).path == "/api/servers"):
                 await page.clock.fast_forward(31000)
-            select = page.get_by_label("Filter by connection")
+            select = page.get_by_role("combobox", name="Connection", exact=True)
             await expect(select).to_have_value("inventory")
-            await expect(select.locator("option:checked")).to_contain_text("Unavailable connection")
+            await expect(select.locator("option:checked")).to_contain_text("Removed connection")
             assert queries[-1]["server_id"] == ["inventory"]
             check("A removed selected connection stays visibly filtered instead of showing All connections")
             await page.get_by_role("button", name="Clear filters", exact=True).click()
@@ -112,7 +117,7 @@ async def main():
             failed = True
             await page.get_by_role("button", name="Refresh", exact=True).click()
             await expect(page.get_by_role("alert")).to_contain_text("History temporarily unavailable")
-            await expect(page.locator(".audit-table")).to_contain_text("list_products")
+            await expect(calls).to_contain_text("List products")
             failed = False
             await page.get_by_role("button", name="Try again", exact=True).click()
             await expect(page.get_by_role("alert")).to_have_count(0)

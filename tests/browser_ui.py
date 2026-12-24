@@ -10,6 +10,7 @@ from pathlib import Path
 
 from playwright.async_api import async_playwright, expect
 
+from tests.console_fixtures import sign_out
 from tests.deployed_config import console_url, credentials_path, output_path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,7 +40,8 @@ async def main():
             await page.get_by_label("Email address", exact=True).fill(credentials["admin_email"])
             await page.get_by_label("Password", exact=True).fill(credentials["admin_password"])
             await page.get_by_role("button", name="Sign in", exact=True).click()
-            await page.locator(".main-shell").wait_for(timeout=45000)
+            await page.locator(".shell").wait_for(timeout=45000)
+            await page.get_by_role("link", name="Assistant", exact=True).click()
             composer = page.get_by_label("Message the Reeve assistant", exact=True)
             payloads = []
             mode = "failure"
@@ -164,17 +166,17 @@ async def main():
             await page.route("**/api/audit?*", audit_response)
             await page.get_by_role("link", name="Activity", exact=True).click()
             STAGE = "initial audit fixture"
-            await expect(page.get_by_text("fixture_old_row", exact=True)).to_be_visible()
+            await expect(page.get_by_text("Fixture old row", exact=True)).to_be_visible()
             STAGE = "changing audit filter"
-            await page.get_by_label("Filter by outcome").select_option("error")
+            await page.get_by_role("combobox", name="Outcome", exact=True).select_option("error")
             STAGE = "audit filter error response"
             await expect(page.get_by_text("Audit unavailable", exact=True)).to_be_visible()
-            await expect(page.get_by_text("fixture_old_row", exact=True)).to_have_count(0)
+            await expect(page.get_by_text("Fixture old row", exact=True)).to_have_count(0)
             audit_failure = False
             STAGE = "retrying audit filter"
             await page.get_by_role("button", name="Try again", exact=True).click()
             await expect(page.get_by_text("Audit unavailable", exact=True)).to_have_count(0)
-            await expect(page.locator(".audit-table tbody tr")).to_have_count(0)
+            await expect(page.locator(".activity-list tr")).to_have_count(0)
             record("Failed activity filters discard old rows and recover on retry")
 
             STAGE = "independent connection mutations"
@@ -211,10 +213,10 @@ async def main():
                 await route.fulfill(json={"status": "updated"})
 
             await page.route("**/api/servers**", registry_response)
-            await page.goto(BASE + "/#connections")
+            await page.goto(BASE + "/#stores")
             await page.reload()
-            first = page.get_by_role("switch", name="Enable Fixture alpha", exact=True)
-            second = page.get_by_role("switch", name="Enable Fixture beta", exact=True)
+            first = page.get_by_role("switch", name="Use Fixture alpha", exact=True)
+            second = page.get_by_role("switch", name="Use Fixture beta", exact=True)
             await first.click()
             await asyncio.wait_for(started["alpha"].wait(), timeout=10)
             await second.click()
@@ -229,54 +231,38 @@ async def main():
             await expect(second).to_have_attribute("aria-checked", "false")
             record("Concurrent connection updates keep each pending row disabled independently")
 
-            STAGE = "mobile navigation keyboard"
+            STAGE = "menu on a phone"
             await page.set_viewport_size({"width": 390, "height": 844})
-            trigger = page.get_by_role("button", name="Open navigation", exact=True)
-            await trigger.click()
-            drawer = page.get_by_role("dialog", name="Workspace navigation")
-            await expect(drawer).to_be_visible()
-            await expect(
-                page.get_by_role("button", name="Close navigation", exact=True)
-            ).to_be_focused()
-            assert await page.locator(".main-shell").evaluate("node => node.inert")
-            for _ in range(12):
-                await page.keyboard.press("Tab")
-                assert await drawer.evaluate("node => node.contains(document.activeElement)")
+            trigger = page.get_by_role("button", name="More", exact=True)
+            menu = page.locator("#more-menu")
+            await trigger.focus()
+            await page.keyboard.press("Enter")
+            await expect(menu).to_be_visible()
             await page.keyboard.press("Escape")
-            await expect(drawer).to_have_count(0)
+            await expect(menu).to_be_hidden()
             await expect(trigger).to_be_focused()
             await trigger.click()
-            await drawer.locator('.nav-item[aria-current="page"]').click()
-            await expect(drawer).to_have_count(0)
-            await expect(trigger).to_be_focused()
-            assert not await page.locator(".main-shell").evaluate("node => node.inert")
-            record("Selecting the current page closes mobile navigation")
+            await menu.get_by_role("link", name="Stores", exact=True).click()
+            await expect(menu).to_be_hidden()
+            record("The menu on a phone closes with Escape and after choosing a page")
 
-            STAGE = "short mobile navigation"
+            STAGE = "short window"
             await page.set_viewport_size({"width": 667, "height": 375})
             await trigger.click()
-            profile = drawer.get_by_role("button", name="Sign out", exact=True)
-            await profile.scroll_into_view_if_needed()
-            bounds = await profile.bounding_box()
+            leave = menu.get_by_role("button", name="Sign out", exact=True)
+            await leave.scroll_into_view_if_needed()
+            bounds = await leave.bounding_box()
             assert bounds and bounds["y"] >= 0 and bounds["y"] + bounds["height"] <= 375
-            assert await drawer.evaluate("node => node.scrollTop > 0")
-            await profile.focus()
-            await page.keyboard.press("Tab")
-            await expect(
-                drawer.get_by_role("button", name="Close navigation", exact=True)
-            ).to_be_focused()
             await page.keyboard.press("Escape")
-            await expect(drawer).to_have_count(0)
-            record("Short mobile navigation scrolls every control into view and keeps focus inside")
+            record("In a low window the menu scrolls to its last entry")
 
             await trigger.click()
             await page.set_viewport_size({"width": 1024, "height": 768})
-            await expect(page.locator(".sidebar.is-open")).to_have_count(0)
-            assert not await page.locator(".main-shell").evaluate("node => node.inert")
-            record("Mobile navigation traps focus, closes with Escape, and resets on desktop")
+            await expect(menu).to_be_hidden()
+            record("A wider window shows the navigation beside the page instead")
             assert not errors
             record("No dashboard JavaScript exceptions during failure recovery")
-            await page.get_by_role("button", name="Sign out", exact=True).click()
+            await sign_out(page)
             await expect(page.get_by_role("button", name="Sign in", exact=True)).to_be_visible()
         finally:
             await context.close()

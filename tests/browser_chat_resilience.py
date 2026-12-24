@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 
 from playwright.async_api import async_playwright, expect
 
+from tests.console_fixtures import OVERVIEW
 from tests.deployed_config import console_url, output_path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,6 +69,7 @@ async def main():
         fixtures = {
             "/api/auth/me": {"user": USER, "csrf_token": "fixture-only"},
             "/api/approvals": {"items": [], "total": 0},
+            "/api/overview": OVERVIEW,
             "/api/health": {
                 "status": "healthy",
                 "chat_configured": True,
@@ -105,7 +107,7 @@ async def main():
             await send_button.click()
 
         try:
-            await page.goto(BASE)
+            await page.goto(BASE + "/#assistant")
             await expect(composer).to_be_enabled()
 
             # Round 1: response boundaries and recoverable provider failures.
@@ -161,11 +163,11 @@ async def main():
             await asyncio.wait_for(started.wait(), timeout=10)
             await composer.dispatch_event("keydown", {"key": "Enter"})
             assert len(sends) == before_count + 1
-            await page.get_by_role("navigation", name="Main navigation").locator('a[href="#connections"]').click()
-            await expect(page.get_by_role("heading", name="Connections", exact=True)).to_be_visible()
+            await page.get_by_role("link", name="Stores", exact=True).click()
+            await expect(page.get_by_role("heading", name="Stores", exact=True)).to_be_visible()
             gate.set()
             await expect(page.locator(".message.assistant")).to_have_count(1)
-            await page.get_by_role("link", name="Chat", exact=True).click()
+            await page.get_by_role("link", name="Assistant", exact=True).click()
             await expect(page.locator(".message.user")).to_have_count(1)
             await expect(composer).to_be_enabled()
             check("Repeated Enter sends once and navigation preserves the pending conversation")

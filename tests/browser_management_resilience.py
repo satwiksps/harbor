@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 from playwright.async_api import async_playwright, expect
 
+from tests.console_fixtures import OVERVIEW
 from tests.deployed_config import console_url, output_path
 
 BASE = console_url("http://127.0.0.1:5176")
@@ -105,6 +106,9 @@ async def main():
                 tool["permission"] = payload["permissions"].get(tool["name"], tool["permission"])
             await route.fulfill(json=state["server"])
             return
+        if path == "/api/servers/store/refresh" and method == "POST":
+            await route.fulfill(json=state["server"])
+            return
         if path == "/api/invites" and method == "POST":
             payload = route.request.post_data_json
             state["invite_payload"] = payload
@@ -165,6 +169,7 @@ async def main():
                 "csrf_token": "fixture-only",
             },
             "/api/approvals": {"items": [], "total": 0},
+            "/api/overview": OVERVIEW,
             "/api/health": {
                 "status": "healthy",
                 "chat_configured": True,
@@ -223,7 +228,7 @@ async def main():
                 await page.close()
 
         async def dirty_patch(page):
-            await page.goto(BASE + "/#connections")
+            await page.goto(BASE + "/#stores")
             await page.get_by_role("button", name="Edit Store tools", exact=True).click()
             state["server"]["enabled"] = False  # Another administrator pauses it.
             await page.get_by_label("Connection name", exact=True).fill("Renamed tools")
@@ -234,7 +239,7 @@ async def main():
 
         async def credential_failure(page):
             state["credential_failure"] = True
-            await page.goto(BASE + "/#connections")
+            await page.goto(BASE + "/#stores")
             await page.get_by_role("button", name="Edit Store tools", exact=True).click()
             await page.get_by_label("Replace credential (optional)", exact=True).fill(
                 "fixture-token"
@@ -246,12 +251,12 @@ async def main():
             ).not_to_be_checked()
             await page.get_by_role("button", name="Cancel", exact=True).click()
             await expect(
-                page.get_by_role("switch", name="Enable Store tools", exact=True)
+                page.get_by_role("switch", name="Use Store tools", exact=True)
             ).to_have_attribute("aria-checked", "false")
 
         async def special_tool_names(page):
-            await page.goto(BASE + "/#connections")
-            await page.locator(".server-tools summary").first.click()
+            await page.goto(BASE + "/#stores")
+            await page.locator(".connection-tools summary").first.click()
             for name in ["__proto__", "constructor"]:
                 await page.get_by_label(f"Permission for {name}", exact=True).select_option("read")
             await page.get_by_role("button", name="Save permissions", exact=True).click()
@@ -263,12 +268,12 @@ async def main():
             ], state["patches"]
 
         async def endpoint_drafts(page):
-            await page.goto(BASE + "/#connections")
-            await page.locator(".server-tools summary").first.click()
+            await page.goto(BASE + "/#stores")
+            await page.locator(".connection-tools summary").first.click()
             await page.get_by_label("Permission for list_orders", exact=True).select_option("read")
             state["server"]["url"] = "https://replacement.example.test/mcp"
-            await page.get_by_role("button", name="Refresh view", exact=True).click()
-            await expect(page.locator(".server-url")).to_have_text(state["server"]["url"])
+            await page.get_by_role("button", name="Check now: Store tools", exact=True).click()
+            await expect(page.locator(".connection-address code")).to_have_text(state["server"]["url"])
             await expect(page.get_by_label("Permission for list_orders", exact=True)).to_have_value(
                 "write"
             )
@@ -281,15 +286,15 @@ async def main():
                 asyncio.Event(),
                 asyncio.Event(),
             )
-            await page.goto(BASE + "/#connections")
-            await page.locator(".server-tools summary").first.click()
+            await page.goto(BASE + "/#stores")
+            await page.locator(".connection-tools summary").first.click()
             await page.get_by_label("Permission for list_orders", exact=True).select_option("read")
             await page.get_by_role("button", name="Save permissions", exact=True).click()
             await asyncio.wait_for(state["permission_started"].wait(), 10)
             for button in [
                 "Edit Store tools",
                 "Remove Store tools",
-                "Check connection & discover tools",
+                "Check now: Store tools",
             ]:
                 await expect(page.get_by_role("button", name=button, exact=True)).to_be_disabled()
             await expect(page.get_by_role("switch")).to_be_disabled()
@@ -297,14 +302,14 @@ async def main():
             await expect(page.get_by_role("switch")).to_be_enabled()
 
         async def invitation_lock(page):
-            await page.goto(BASE + "/#team")
-            await page.get_by_role("button", name="Invite teammate", exact=True).click()
+            await page.goto(BASE + "/#people")
+            await page.get_by_role("button", name="Invite someone", exact=True).click()
             email = page.get_by_role("textbox", name="Email address", exact=True)
             await email.fill("recipient@example.test")
             await page.get_by_role("button", name="Create invitation", exact=True).click()
             await asyncio.wait_for(invite_started.wait(), 10)
             await expect(email).to_be_disabled()
-            await expect(page.get_by_label("Workspace role")).to_be_disabled()
+            await expect(page.get_by_role("dialog").get_by_role("combobox", name="Role")).to_be_disabled()
             await page.keyboard.press("Escape")
             await expect(page.get_by_role("dialog")).to_be_visible()
             invite_release.set()
@@ -315,16 +320,16 @@ async def main():
 
         async def key_recovery(page):
             state["key_refresh_failure"] = True
-            await page.goto(BASE + "/#team")
+            await page.goto(BASE + "/#clients")
             await page.get_by_role("button", name="Create key", exact=True).click()
-            await page.get_by_label("Key name", exact=True).fill("Editor")
+            await page.get_by_role("dialog").get_by_label("Name", exact=True).fill("Editor")
             await (
                 page.get_by_role("dialog")
                 .get_by_role("button", name="Create key", exact=True)
                 .click()
             )
             await expect(
-                page.get_by_role("heading", name="Save your new API key", exact=True)
+                page.get_by_role("heading", name="Copy your new key", exact=True)
             ).to_be_visible()
             await expect(page.get_by_role("dialog")).to_contain_text(
                 "reeve_fixture_only_do_not_use"
@@ -354,8 +359,8 @@ async def main():
                 key("Closing", expires_at=days_from_now(3)),
                 key("Ended", expires_at=days_from_now(-1)),
             ]
-            await page.goto(BASE + "/#team")
-            table = page.get_by_role("region", name="API keys", exact=True)
+            await page.goto(BASE + "/#clients")
+            table = page.get_by_role("region", name="Keys", exact=True)
             for name, status in (
                 ("Permanent", "Active"),
                 ("Long", "Active"),
@@ -372,19 +377,19 @@ async def main():
             await expect(dialog).to_contain_text("Stops working on")
             await page.get_by_label("Expires after").select_option("Never")
             await expect(dialog).to_contain_text("Works until someone revokes it.")
-            await page.get_by_label("Key name", exact=True).fill("Kept")
+            await page.get_by_role("dialog").get_by_label("Name", exact=True).fill("Kept")
             await dialog.get_by_role("button", name="Create key", exact=True).click()
             await expect(
-                page.get_by_role("heading", name="Save your new API key", exact=True)
+                page.get_by_role("heading", name="Copy your new key", exact=True)
             ).to_be_visible()
             assert state["key_payload"] == {"name": "Kept"}
 
         def uncertain_key(mode):
             async def test(page):
                 state["key_mode"] = mode
-                await page.goto(BASE + "/#team")
+                await page.goto(BASE + "/#clients")
                 await page.get_by_role("button", name="Create key", exact=True).click()
-                await page.get_by_label("Key name", exact=True).fill("Uncertain editor")
+                await page.get_by_role("dialog").get_by_label("Name", exact=True).fill("Uncertain editor")
                 create = page.get_by_role("dialog").get_by_role(
                     "button", name="Create key", exact=True
                 )
@@ -403,8 +408,8 @@ async def main():
                 state["invite_mode"] = mode
                 state["gateway_url"] = "http://reeve.localhost:8080/mcp"
                 invite_release.set()
-                await page.goto(BASE + "/#team")
-                await page.get_by_role("button", name="Invite teammate", exact=True).click()
+                await page.goto(BASE + "/#people")
+                await page.get_by_role("button", name="Invite someone", exact=True).click()
                 await page.get_by_label("Email address", exact=True).fill("invitee@example.test")
                 create = page.get_by_role("button", name="Create invitation", exact=True)
                 await create.click()
@@ -424,8 +429,8 @@ async def main():
             state["gateway_url"] = "http://reeve.localhost:8080/mcp"
             state["invite_mode"] = "canonical"
             invite_release.set()
-            await page.goto(BASE + "/#team")
-            await page.get_by_role("button", name="Invite teammate", exact=True).click()
+            await page.goto(BASE + "/#people")
+            await page.get_by_role("button", name="Invite someone", exact=True).click()
             await page.get_by_label("Email address", exact=True).fill("invitee@example.test")
             await page.get_by_role("button", name="Create invitation", exact=True).click()
             await expect(
@@ -479,51 +484,48 @@ async def main():
         async def member_mobile(page):
             state["role"] = "member"
             await page.set_viewport_size({"width": 320, "height": 812})
-            await page.goto(BASE + "/#team")
+            await page.goto(BASE + "/#clients")
             await expect(
-                page.get_by_role("heading", name="My API keys", exact=True)
+                page.get_by_role("heading", name="AI clients", exact=True)
             ).to_be_visible()
-            await expect(
-                page.get_by_role("heading", name="No keys yet.", exact=True)
-            ).to_be_visible()
-            await expect(page.get_by_role("link", name="Open store", exact=True)).to_be_visible()
-            await expect(
-                page.get_by_role("button", name="Invite teammate", exact=True)
-            ).to_have_count(0)
+            await expect(page.get_by_text("No keys yet.", exact=True)).to_be_visible()
             await page.get_by_role("button", name="Create key", exact=True).click()
             await expect(
-                page.get_by_role("dialog", name="Create an API key", exact=True)
+                page.get_by_role("dialog", name="Create a key", exact=True)
             ).to_be_visible()
-            await expect(page.get_by_label("Key owner", exact=True)).to_have_count(0)
+            await expect(page.get_by_role("combobox", name="Owner")).to_have_count(0)
             await assert_mobile_layout(page, "member-key-dialog")
             await page.keyboard.press("Escape")
             await expect(page.get_by_role("dialog")).to_have_count(0)
-            await assert_mobile_header(page, "member-team")
-            await page.goto(BASE + "/#connections")
+            await assert_tab_bar(page, "member-clients")
+            await page.goto(BASE + "/#people")
             await expect(
-                page.get_by_role("heading", name="Connections", exact=True)
-            ).to_be_visible()
+                page.get_by_role("button", name="Invite someone", exact=True)
+            ).to_have_count(0)
+            await page.goto(BASE + "/#stores")
+            await expect(page.get_by_role("heading", name="Stores", exact=True)).to_be_visible()
             await expect(
                 page.get_by_role("heading", name="Store tools", exact=True)
             ).to_be_visible()
-            await expect(page.locator(".server-url")).to_have_text(SERVER["url"])
+            await expect(page.get_by_role("link", name="Open store", exact=True)).to_be_visible()
+            await expect(page.locator(".connection-address code")).to_have_text(SERVER["url"])
             await expect(
                 page.get_by_role("button", name="Connect a store", exact=True)
             ).to_have_count(0)
             await expect(page.get_by_role("switch")).to_have_count(0)
-            await assert_mobile_layout(page, "member-connections")
-            await assert_mobile_header(page, "member-connections")
+            await assert_mobile_layout(page, "member-stores")
 
             # Exercise wider text even on platforms where the default font just fits.
-            await page.add_style_tag(
-                content=".topbar strong, .topbar .badge { letter-spacing: 0.12em; }"
-            )
-            await assert_mobile_layout(page, "member-connections-spaced")
-            await assert_mobile_header(page, "member-connections-spaced")
+            await page.add_style_tag(content=".shell { letter-spacing: 0.08em; }")
+            await assert_mobile_layout(page, "member-stores-spaced")
+            await assert_tab_bar(page, "member-stores-spaced")
 
-        async def assert_mobile_header(page, view):
-            for role, name in [("button", "Open navigation"), ("link", "Open store")]:
-                control = page.get_by_role(role, name=name, exact=True)
+        async def assert_tab_bar(page, view):
+            for role, name in [
+                *(("link", name) for name in ("Overview", "Approvals", "Activity", "Assistant")),
+                ("button", "More"),
+            ]:
+                control = page.locator(".tabbar").get_by_role(role, name=name, exact=True)
                 await expect(control).to_be_visible()
                 geometry = await control.evaluate("""element => {
                     const rect = element.getBoundingClientRect();
@@ -536,7 +538,7 @@ async def main():
                     };
                 }""")
                 evidence = {"view": view, "control": name, **geometry}
-                report.setdefault("header_controls", []).append(evidence)
+                report.setdefault("tab_bar", []).append(evidence)
                 assert geometry["width"] >= 44 and geometry["height"] >= 44, evidence
                 assert 0 <= geometry["left"] < geometry["right"] <= geometry["viewportWidth"], (
                     evidence
@@ -573,7 +575,7 @@ async def main():
                 )
                 for mode in ["network", "503", "missing", "external"]
             ],
-            ("Member dialogs and connection views stay restricted at 320px", member_mobile),
+            ("Members see only what is theirs, and it fits a 320 pixel phone", member_mobile),
         ]:
             await case(name, test)
         report.update(javascript_errors=errors, unexpected_requests=unexpected)

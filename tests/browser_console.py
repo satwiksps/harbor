@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 
 from playwright.async_api import async_playwright, expect
 
+from tests.console_fixtures import OVERVIEW
 from tests.deployed_config import console_url, output_path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -120,6 +121,7 @@ async def main():
                 "csrf_token": "fixture-only",
             },
             "/api/approvals": {"items": [], "total": 0},
+            "/api/overview": OVERVIEW,
             "/api/health": {
                 "status": "healthy",
                 "chat_configured": True,
@@ -196,9 +198,9 @@ async def main():
                 await expect(composer).to_be_enabled()
 
         try:
-            await page.goto(BASE)
-            await expect(page.locator(".chat-welcome")).to_be_visible()
-            await page.get_by_role("button", name="Explore the catalog", exact=True).click()
+            await page.goto(BASE + "/#assistant")
+            await expect(page.get_by_role("heading", name="What do you want to know?")).to_be_visible()
+            await page.get_by_role("button", name="Show me the products").click()
             await expect(composer).to_be_focused()
             await expect(composer).not_to_be_empty()
             check("A starter prompt fills and focuses the composer without sending a request")
@@ -298,8 +300,8 @@ async def main():
             await expect(page.locator(".message")).to_have_count(0)
             check("Starting a new chat clears the transcript and restores composer focus")
 
-            await page.goto(BASE + "/#connections")
-            await page.locator(".server-tools summary").first.click()
+            await page.goto(BASE + "/#stores")
+            await page.locator(".connection-tools summary").first.click()
             search = page.get_by_label("Search tools in WooCommerce", exact=True)
             await search.fill("orders")
             permission = page.get_by_role("combobox", name="Permission for list_orders", exact=True)
@@ -327,10 +329,10 @@ async def main():
                 "Tool search preserves unsaved permissions across hidden rows and saves only on request"
             )
 
-            await page.goto(BASE + "/#team")
+            await page.goto(BASE + "/#people")
             for width in [320, 390, 768]:
                 await page.set_viewport_size({"width": width, "height": 844})
-                for name in ["Workspace members", "API keys", "Invitations"]:
+                for name in ["Your team", "Invitations"]:
                     region = page.get_by_role("region", name=name, exact=True)
                     await expect(region).to_be_visible()
                     assert await region.evaluate("n => n.scrollWidth <= n.clientWidth"), (
@@ -341,40 +343,50 @@ async def main():
                 assert await select.evaluate(
                     "n => parseFloat(getComputedStyle(n).fontSize) >= 16 && n.getBoundingClientRect().height >= 44"
                 )
-                for name in ["Deactivate Jordan Lee", "Revoke Desktop client"]:
+                for name in ["Deactivate Jordan Lee"]:
                     button = page.get_by_role("button", name=name, exact=True)
                     await button.scroll_into_view_if_needed()
                     bounds = await button.bounding_box()
                     assert bounds and bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width
                     assert bounds["height"] >= 44
-                await page.screenshot(path=str(OUT / f"team-{width}.png"), full_page=True)
+                await page.screenshot(path=str(OUT / f"people-{width}.png"), full_page=True)
+            await page.goto(BASE + "/#clients")
+            for width in [320, 390, 768]:
+                await page.set_viewport_size({"width": width, "height": 844})
+                region = page.get_by_role("region", name="Keys", exact=True)
+                await expect(region).to_be_visible()
+                assert await region.evaluate("n => n.scrollWidth <= n.clientWidth"), width
+                bounds = await page.get_by_role(
+                    "button", name="Revoke Desktop client", exact=True
+                ).bounding_box()
+                assert bounds and bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width
+                assert bounds["height"] >= 44
             check(
-                "Phone and tablet member, key and invitation cards keep actions visible without sideways scrolling"
+                "Lists of people, keys and invitations keep their actions in reach on phones and tablets"
             )
 
             role = "member"
             tools[0]["permission"] = "read"
-            await page.goto(BASE + "/#connections")
+            await page.goto(BASE + "/#stores")
             await page.reload()
             await expect(
                 page.get_by_role("button", name="Connect a store", exact=True)
             ).to_have_count(0)
             await expect(page.get_by_role("switch")).to_have_count(0)
-            await page.locator(".server-tools summary").first.click()
+            await page.locator(".connection-tools summary").first.click()
             await expect(
                 page.get_by_role("combobox", name="Permission for list_orders", exact=True)
             ).to_have_count(0)
             await expect(page.get_by_text("create_product", exact=True)).to_be_visible()
             await expect(page.get_by_text("Admin only", exact=True)).to_be_visible()
+            # Members have no page about people. An old link shows them their own clients.
             await page.goto(BASE + "/#team")
             await expect(
-                page.get_by_role("heading", name="My API keys", exact=True)
+                page.get_by_role("heading", name="AI clients", exact=True)
             ).to_be_visible()
+            await expect(page.get_by_role("link", name="People", exact=True)).to_have_count(0)
             await expect(
-                page.get_by_role("region", name="Workspace members", exact=True)
-            ).to_have_count(0)
-            await expect(
-                page.get_by_role("button", name="Invite teammate", exact=True)
+                page.get_by_role("button", name="Invite someone", exact=True)
             ).to_have_count(0)
             await expect(page.get_by_role("button", name="Create key", exact=True)).to_be_visible()
             check(

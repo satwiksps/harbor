@@ -171,8 +171,8 @@ async def check(page, http, credentials):
     assert renewed != first.access_token and await listing(http, renewed) == {200}
     passed("Tokens are renewed, also when several requests ask at once")
 
-    await page.goto(BASE + "/#team")
-    apps = page.get_by_role("region", name="Connected apps").first
+    await page.goto(BASE + "/#clients")
+    apps = page.get_by_role("region", name="Connected apps")
     await expect(apps.get_by_text("Report agent")).to_be_visible()
     await page.screenshot(path=OUT / "apps.png", full_page=True)
     for name in ("Desk agent", "Report agent"):
