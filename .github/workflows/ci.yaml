@@ -72,7 +72,7 @@ jobs:
             echo "::error::Dashboard preview failed to start at $REEVE_URL"
             exit 1
           fi
-          for suite in observability accessibility console auth_resilience chat_resilience management_resilience activity_resilience stores approvals; do
+          for suite in observability accessibility console auth_resilience chat_resilience management_resilience activity_resilience stores approvals connect; do
             echo "::group::tests.browser_$suite"
             if ! uv run python -m "tests.browser_$suite" 2>&1 | tee "$REEVE_TEST_OUTPUT_DIR/$suite.log"; then
               echo "::endgroup::"
@@ -117,6 +117,8 @@ jobs:
         run: uv run python -u -m tests.live_store
       - name: Ask, wait and approve on a real store
         run: uv run python -u -m tests.live_approvals
+      - name: Connect an AI client by signing in
+        run: uv run python -u -m tests.live_connect
       - name: Verify authentication memory budget
         run: uv run python scripts/verify_auth_budget.py --image ghcr.io/satwiksps/reeve:latest
       - name: Show container logs
@@ -152,6 +154,8 @@ jobs:
         run: uv run python -u -m tests.acceptance
       - name: Ask on one copy and approve on another
         run: uv run python -u -m tests.live_approvals
+      - name: Sign in through one copy and connect to another
+        run: uv run python -u -m tests.live_connect
       - name: Stop and crash copies while a client works
         run: uv run python -u -m tests.two_copies
       - name: Show container logs

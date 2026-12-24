@@ -6,6 +6,8 @@ Notable changes to Reeve. The format follows [Keep a Changelog](https://keepacha
 
 ### Added
 
+- AI clients connect by signing in. Claude, ChatGPT, VS Code and others need only the address; the person agrees in the browser and can disconnect the app later. Personal keys still work.
+- Keys and apps that can only look things up, whatever their owner may do.
 - Rules that allow, ask about or block a change by tool, connection, person, amount, percentage and daily total. A rule can be tried on past calls before it is saved.
 - Approvals for every AI client. A request shows the values before and after, runs exactly once as reviewed, and can need a second person.
 - Alerts about waiting requests by Slack, email or signed webhook.

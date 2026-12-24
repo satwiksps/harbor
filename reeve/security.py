@@ -14,7 +14,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from reeve.models import ApiKey, LoginSession, User, now
+from reeve.models import ApiKey, AppToken, LoginSession, User, now
 
 password_hasher = PasswordHasher()
 # Argon2 uses 64 MiB per operation. Two slots leave headroom within the
@@ -65,6 +65,8 @@ class Principal:
     role: str
     session_id: str | None = None
     key_id: str | None = None
+    # The key or app may only look things up.
+    read_only: bool = False
 
 
 def csrf(secret: str, session_id: str) -> str:
@@ -104,6 +106,29 @@ def has_expired(key: ApiKey) -> bool:
     return key.expires_at is not None and key.expires_at <= now()
 
 
+# Marks tokens of signed-in apps. Personal keys begin with "reeve_", so none looks like this.
+ACCESS_TOKEN = "reeveapp_"
+
+
+def find_key(session, bearer: str, audience: str | None = None) -> ApiKey | None:
+    """The key or app behind a bearer credential, whether or not it still works.
+
+    With an audience, an app's token has to be current and issued for that address.
+    """
+    if not bearer.startswith(ACCESS_TOKEN):
+        return session.scalar(
+            select(ApiKey).where(ApiKey.token_hash == digest(bearer), ApiKey.kind == "key")
+        )
+    row = session.execute(
+        select(ApiKey, AppToken.expires_at)
+        .join(AppToken, AppToken.key_id == ApiKey.id)
+        .where(AppToken.token_hash == digest(bearer), AppToken.kind == "access")
+    ).one_or_none()
+    if not row or (audience and (row.expires_at <= now() or row.ApiKey.audience != audience)):
+        return None
+    return row.ApiKey
+
+
 def authenticate(db, settings, *, cookie=None, bearer=None) -> Principal:
     with db.session() as session:
         login = None
@@ -114,9 +139,14 @@ def authenticate(db, settings, *, cookie=None, bearer=None) -> Principal:
                     LoginSession, delegation_session(settings.secret_key, bearer)
                 )
             else:
-                key = session.scalar(select(ApiKey).where(ApiKey.token_hash == digest(bearer)))
+                key = find_key(session, bearer, settings.gateway_url)
                 if not key or key.revoked_at:
-                    raise HTTPException(401, "Invalid or revoked API key")
+                    raise HTTPException(
+                        401,
+                        "Sign in again to continue"
+                        if bearer.startswith(ACCESS_TOKEN)
+                        else "Invalid or revoked API key",
+                    )
                 if has_expired(key):
                     raise HTTPException(401, "This API key has expired. Create a new one in Reeve.")
         elif cookie:
@@ -141,11 +171,13 @@ def authenticate(db, settings, *, cookie=None, bearer=None) -> Principal:
             user.role,
             login.id if login else None,
             key.id if key else None,
+            bool(key and key.read_only),
         )
 
 
 def refresh_principal(db, principal):
     """Recheck queued calls immediately before execution, after any revocation or role edit."""
+    read_only = False
     with db.session() as session:
         if principal.key_id:
             key = session.get(ApiKey, principal.key_id)
@@ -153,6 +185,7 @@ def refresh_principal(db, principal):
                 raise HTTPException(401, "API key was revoked while the call was waiting")
             if has_expired(key):
                 raise HTTPException(401, "API key expired while the call was waiting")
+            read_only = key.read_only
         elif principal.session_id:
             login = session.get(LoginSession, principal.session_id)
             if (
@@ -170,5 +203,11 @@ def refresh_principal(db, principal):
         if not user or not user.active:
             raise HTTPException(401, "Account is inactive")
         return Principal(
-            user.id, user.email, user.name, user.role, principal.session_id, principal.key_id
+            user.id,
+            user.email,
+            user.name,
+            user.role,
+            principal.session_id,
+            principal.key_id,
+            read_only,
         )

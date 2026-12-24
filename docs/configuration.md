@@ -79,6 +79,7 @@ PostgreSQL remains a single point of failure. Use a managed database with failov
 | `REEVE_TRUSTED_PROXIES` | `127.0.0.1` | Proxies allowed to report a visitor's address |
 | `REEVE_ALLOWED_INTERNAL_HOSTS` | Empty | Exact names of stores and MCP servers on your private network, separated by commas. Without this, Reeve only connects to public HTTPS addresses |
 | `REEVE_STORE_URL` | Empty | Adds an **Open store** link to the console |
+| `REEVE_APP_SIGN_IN` | `true` | Lets AI clients connect by [signing in](external-clients.md#connect-by-signing-in). Needs HTTPS or a `localhost` address. With `false`, only personal keys work |
 
 ### Assistant
 

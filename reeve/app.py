@@ -33,12 +33,15 @@ from reeve.models import (
     BootstrapState,
     Invite,
     LoginSession,
+    OAuthClient,
     Upstream,
     User,
     now,
     uid,
 )
 from reeve.network import validate_header, validate_url
+from reeve.oauth import AppSignIn, client_owner
+from reeve.oauth_routes import OPEN_TO_OTHER_SITES, challenge, console_routes, protocol_routes
 from reeve.observability import AuditWindow, audit_summary
 from reeve.schemas import (
     AcceptInvite,
@@ -61,6 +64,7 @@ from reeve.security import (
     check_password,
     csrf,
     digest,
+    find_key,
     hash_password,
     random_token,
     refresh_principal,
@@ -99,6 +103,8 @@ def public_key(key):
             "expires_at",
             "last_used_at",
             "revoked_at",
+            "kind",
+            "read_only",
         )
     }
 
@@ -168,6 +174,12 @@ def renew_credentials(db, vault):
                 (row, "target", channel_owner(row.id), row.name)
                 for row in session.scalars(select(AlertChannel))
             ),
+            *(
+                (row, "secret", client_owner(row.id), row.details.get("client_name") or "an app")
+                for row in session.scalars(
+                    select(OAuthClient).where(OAuthClient.secret.is_not(None))
+                )
+            ),
         ]
         for row, field, owner, label in sealed:
             if vault.is_current(getattr(row, field)):
@@ -192,7 +204,7 @@ class BoundaryMiddleware:
         if body.get("method") != "tools/call":
             return
         with self.db.session() as session:
-            key = session.scalar(select(ApiKey).where(ApiKey.token_hash == digest(bearer)))
+            key = find_key(session, bearer)
             user = session.get(User, key.user_id) if key else None
             if user:
                 session.add(
@@ -213,7 +225,11 @@ class BoundaryMiddleware:
             return await self.app(scope, receive, send)
         request = StarletteRequest(scope, receive)
         origin = request.headers.get("origin")
-        if origin and origin.rstrip("/") != self.settings.public_url:
+        if (
+            origin
+            and origin.rstrip("/") != self.settings.public_url
+            and not scope["path"].startswith(OPEN_TO_OTHER_SITES)
+        ):
             return await JSONResponse(
                 {
                     "detail": f"Open Reeve at {self.settings.public_url}. This address does not "
@@ -278,11 +294,12 @@ class BoundaryMiddleware:
                         await run_in_threadpool(self.record_rejected_call, bearer, body, exc.detail)
                     except Exception:
                         logger.warning("Unable to record rejected MCP request")
+                headers = dict(exc.headers or {})
+                if exc.status_code == 401 and self.settings.offers_app_sign_in:
+                    headers["WWW-Authenticate"] = challenge(self.settings, bool(bearer))
                 return await JSONResponse(
-                    {"detail": exc.detail}, exc.status_code, headers=exc.headers
-                )(
-                    scope, receive, send
-                )
+                    {"detail": exc.detail}, exc.status_code, headers=headers
+                )(scope, receive, send)
             except SQLAlchemyError:
                 logger.warning("Database unavailable during MCP authentication")
                 return await JSONResponse(
@@ -523,6 +540,7 @@ def create_app(settings: Settings | None = None):
             "chat_configured": bool(settings.gemini_api_key),
             "store_url": settings.store_url,
             "gateway_url": settings.gateway_url,
+            "app_sign_in": settings.offers_app_sign_in,
         }
 
     @app.get("/api/setup")
@@ -705,6 +723,7 @@ def create_app(settings: Settings | None = None):
                 name=body.name.strip(),
                 prefix=token[:12],
                 token_hash=digest(token),
+                read_only=body.read_only,
                 expires_at=now() + timedelta(days=body.expires_in_days)
                 if body.expires_in_days
                 else None,
@@ -947,6 +966,11 @@ def create_app(settings: Settings | None = None):
     async def confirm(body: ConfirmBody, principal=Depends(current)):
         return await agent.confirm(principal, body.id, body.approve, body.version)
 
+    if settings.offers_app_sign_in:
+        app_sign_in = AppSignIn(db, settings, vault, gateway.http_client)
+        app.state.app_sign_in = app_sign_in
+        app.router.routes.extend(protocol_routes(app_sign_in, limiter))
+        app.include_router(console_routes(app_sign_in, current))
     app.include_router(approval_routes(db, settings, vault, gateway, alerts, current, admin))
 
     # REST routes are matched first. Everything else is the MCP endpoint or the console.

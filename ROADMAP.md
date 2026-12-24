@@ -13,10 +13,6 @@ Reeve lets AI agents work in an online store while the people running it keep th
 
 - Shopify with the same tools and rules as WooCommerce
 
-**Access**
-
-- OAuth sign-in for MCP clients, so each person connects as themselves ([#21](https://github.com/satwiksps/reeve/issues/21))
-
 **Assistant**
 
 - A choice of model provider, including local models

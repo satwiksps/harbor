@@ -217,4 +217,11 @@ class Approvals:
             key = session.get(ApiKey, approval.key_id) if approval.key_id else None
             if approval.key_id and (not key or key.revoked_at):
                 raise NoLongerAllowed("The API key that asked for this has been revoked")
-            return Principal(user.id, user.email, user.name, user.role, key_id=approval.key_id)
+            return Principal(
+                user.id,
+                user.email,
+                user.name,
+                user.role,
+                key_id=approval.key_id,
+                read_only=bool(key and key.read_only),
+            )

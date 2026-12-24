@@ -23,7 +23,17 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 from reeve.app import create_app
 from reeve.approvals import Finished, seen_version
 from reeve.config import Settings
-from reeve.models import Approval, Invite, LoginSession, Upstream, User, now
+from reeve.models import (
+    ApiKey,
+    Approval,
+    Invite,
+    LoginSession,
+    SignInRequest,
+    Upstream,
+    User,
+    now,
+)
+from reeve.oauth import AppSignIn
 from reeve.security import csrf, digest
 
 
@@ -256,3 +266,39 @@ async def test_concurrent_permission_edits_keep_both_changes(postgres_app):
     assert [response.status_code for response in responses] == [200, 200]
     with app.state.db.session() as session:
         assert session.get(Upstream, upstream_id).permissions == {"one": "read", "two": "read"}
+
+
+async def test_one_code_never_connects_two_apps(postgres_app):
+    app = postgres_app
+    sign_in = AppSignIn(app.state.db, app.state.settings, app.state.vault, None)
+    code = secrets.token_urlsafe(32)
+    client = await sign_in.returning_client("https://client.example.test/client.json")
+    with app.state.db.session() as session:
+        user = session.scalar(select(User))
+        session.add(
+            SignInRequest(
+                id="request",
+                client_id=client.client_id,
+                client_name="Desk agent",
+                redirect_uri="https://client.example.test/callback",
+                redirect_given=True,
+                code_challenge="x" * 43,
+                expires_at=now() + timedelta(minutes=1),
+                user_id=user.id,
+                decided_at=now(),
+                code_hash=digest(code),
+            )
+        )
+    # Both have checked the code before either exchanges it.
+    checked = await sign_in.load_authorization_code(client, code)
+    barrier = Barrier(2, timeout=10)
+
+    def exchange():
+        barrier.wait()
+        return sign_in._exchange_code(client, checked)
+
+    answers = await asyncio.gather(*(asyncio.to_thread(exchange) for _ in range(2)))
+    assert sorted(isinstance(answer, str) for answer in answers) == [False, True]
+    with app.state.db.session() as session:
+        (key,) = session.scalars(select(ApiKey))
+        assert key.revoked_at, "the second use has to end what the first one got"

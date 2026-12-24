@@ -1400,6 +1400,43 @@ td strong {
   margin: 5px 0 0 22px;
   font-size: 12px;
 }
+.key-limit {
+  display: block;
+  color: #64775c;
+  margin: 5px 0 0 22px;
+  font-size: 12px;
+}
+.connect-address {
+  background: #f5f7f3;
+  border-top: 1px solid var(--line);
+  padding: 20px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 28px;
+}
+.connect-address > div:first-child {
+  flex: 1 1 280px;
+}
+.connect-address strong {
+  font-size: 14px;
+  font-weight: 500;
+}
+.connect-address p {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 5px;
+  line-height: 1.5;
+}
+.connect-address .copy-field {
+  flex: 1 1 300px;
+  max-width: 460px;
+  margin: 0;
+}
+.panel-heading + .connect-address {
+  border-top: 0;
+}
 .key-help {
   background: #f5f7f3;
   border-top: 1px solid var(--line);
@@ -2107,6 +2144,101 @@ select {
 }
 .auth-form .notice {
   font-size: 12px;
+}
+.connect-title {
+  overflow-wrap: anywhere;
+}
+.connect-facts {
+  border-block: 1px solid var(--line);
+  font-size: 14px;
+  margin: 0;
+}
+.connect-facts > div {
+  display: flex;
+  gap: 16px;
+  padding: 12px 0;
+}
+.connect-facts > div + div {
+  border-top: 1px solid var(--line);
+}
+.connect-facts dt {
+  flex: 0 0 84px;
+  color: var(--muted);
+}
+.connect-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.auth-form .connect-warning {
+  font-size: 13px;
+  margin: 16px 0 0;
+}
+.connect-warning svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.connect-choice {
+  border: 0;
+  padding: 0;
+  margin: 24px 0 0;
+}
+.connect-choice legend {
+  font-size: 14px;
+  font-weight: 500;
+  padding: 0;
+}
+.auth-form .connect-choice label {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 13px 14px;
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+  cursor: pointer;
+}
+.auth-form .connect-choice label:has(input:checked) {
+  border-color: var(--teal);
+  background: #f5f8f3;
+}
+.auth-form .connect-choice input {
+  width: 16px;
+  min-height: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  flex-shrink: 0;
+  accent-color: var(--teal);
+}
+.connect-choice strong {
+  display: block;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+.auth-form .connect-note {
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+  margin: 18px 0 0;
+}
+.connect-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 22px;
+}
+.connect-actions .button {
+  flex: 1;
+  min-height: 48px;
+  justify-content: center;
+}
+.auth-form .connect-switch {
+  margin: 16px auto 0;
+  min-height: 32px;
 }
 .invitation-session-note {
   overflow-wrap: anywhere;

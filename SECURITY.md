@@ -18,7 +18,7 @@ Reeve has not reached 1.0. Security fixes go to the latest commit on `main`.
 
 ## What is in scope
 
-- signing in, sessions, personal keys and invitations
+- signing in, sessions, personal keys, connected apps and invitations
 - role and tool permission checks, including calls made through MCP
 - approval of write actions
 - storage and handling of connection credentials

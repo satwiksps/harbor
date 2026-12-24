@@ -59,6 +59,8 @@ class Settings(BaseSettings):
     discovery_timeout_seconds: float = 8
     health_interval_seconds: float = 15
     session_hours: int = 12
+    # Lets AI clients connect by signing in, next to personal API keys.
+    app_sign_in: bool = True
     # For approval alerts by email, such as smtp://user:password@mail.example.com:587.
     smtp_url: str = ""
     email_from: str = ""
@@ -93,6 +95,12 @@ class Settings(BaseSettings):
     @property
     def internal_gateway_url(self) -> str:
         return f"{self.internal_url.rstrip('/') or f'http://127.0.0.1:{self.port}'}/mcp"
+
+    @property
+    def offers_app_sign_in(self) -> bool:
+        """Signing in needs HTTPS. A computer talking to itself is the only exception."""
+        local = urlsplit(self.public_url).hostname in {"localhost", "127.0.0.1", "::1"}
+        return self.app_sign_in and (self.secure or local)
 
     @property
     def secure(self) -> bool:

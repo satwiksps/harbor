@@ -8,8 +8,8 @@ Sign in with the account created during [installation](getting-started.md#start-
 | **Approvals** | Decide about changes that wait for a person, or follow your own requests |
 | **Connections** | See connected services and available tools; administrators also manage them |
 | **Rules** | See which changes ask first; administrators also change them and set up alerts |
-| **Team & keys** | Administrators invite users, manage roles and issue API keys |
-| **My API keys** | Members create and revoke their own API keys |
+| **Team & keys** | Administrators invite users, manage roles, see connected apps and issue API keys |
+| **My API keys** | Members manage their own connected apps and API keys |
 | **Activity** | Inspect tool calls and connection performance |
 
 On a phone, open the navigation menu to switch pages. The sign-out button sits beside your account details at the bottom of the navigation. Reeve and WordPress use separate accounts.
@@ -28,6 +28,8 @@ The bundled connections start with these permissions:
 | Connect, edit or pause stores and MCP servers | Yes | No |
 | Change tool permissions or manage the team | Yes | No |
 | Create and revoke API keys | Own keys or another member's keys | Own keys |
+| Connect AI clients by signing in | For themselves | For themselves |
+| Disconnect AI clients | Anyone's | Their own |
 | View activity | All users | Own activity |
 
 These rules are enforced by the backend. Newly discovered tools default to administrator-only until an administrator reviews them and marks them as read tools. A read permission means the tool is made available to members; only assign it to a tool whose behavior you trust to be read-only. For a store's own tools Reeve knows which ones make changes, and says so next to each one.
@@ -54,7 +56,7 @@ Conversation content stays in memory in the current browser tab. Reloading, sign
 
 ### Provider rate limits
 
-If Gemini returns a quota error, chat keeps your message available to retry and shows a countdown before you can send it again. It does not resend automatically. Reeve pauses new model requests for everyone using the same copy of Reeve during this cooldown. It uses the provider's retry hint when available, otherwise 60 seconds. A cooldown ending does not guarantee that daily quota has reset. Connections, Activity and [direct MCP calls](external-clients.md#connect) remain available without Gemini.
+If Gemini returns a quota error, chat keeps your message available to retry and shows a countdown before you can send it again. It does not resend automatically. Reeve pauses new model requests for everyone using the same copy of Reeve during this cooldown. It uses the provider's retry hint when available, otherwise 60 seconds. A cooldown ending does not guarantee that daily quota has reset. Connections, Activity and [direct MCP calls](external-clients.md#connect-by-signing-in) remain available without Gemini.
 
 [Gemini quotas](https://ai.google.dev/gemini-api/docs/rate-limits) apply per project, not per API key. Check the configured project's limits in Google AI Studio. Extra keys do not increase that project's allowance. To use less quota, ask focused questions, request smaller result pages, and start a new chat when earlier context is no longer needed. Reeve does not switch accounts or enable billing automatically.
 
@@ -80,13 +82,19 @@ Accepting an invitation signs in as that invited account, replacing any existing
 
 An invalid, expired or used link leaves the current session unchanged. An existing member can sign in through `/login`. Keep invitation links private because their tokens allow account creation. The invited person chooses a display name and a password of at least 12 characters.
 
+## Connect an AI client
+
+**Connected apps** shows the address to enter in Claude, ChatGPT, VS Code or another MCP client. The client opens Reeve, where you sign in and agree; [AI clients](external-clients.md) explains the page and lists the steps for each client. Every app you connect appears in the list with its last use. Select **Disconnect** to end its access at once.
+
 ## Create an API key
 
-Open **My API keys** as a member, or **Team & keys** as an administrator. Select **Create key**, give it a recognizable name, choose when it expires and copy the full key when it appears. The complete key is shown only once. Administrators can also issue a key for another active user; that key uses the selected user's permissions.
+Scripts and clients that cannot sign in use a key. Open **My API keys** as a member, or **Team & keys** as an administrator. Select **Create key**, give it a recognizable name, choose when it expires and copy the full key when it appears. The complete key is shown only once. Administrators can also issue a key for another active user; that key uses the selected user's permissions.
 
 Keys last 90 days unless you choose otherwise. The list marks a key **Expires soon** in its last week and **Expired** after that. An expired key cannot be extended: create a new one and replace it in the client. Choose **Never** only for something that has to run unattended.
 
-An external client needs the gateway's `/mcp` URL and the key as a bearer credential. It does not receive store or upstream credentials. Keep the key private, and revoke it when the client no longer needs access.
+Tick **Only look things up** for a key that should never change anything. It hides those tools from the client, even if the key belongs to an administrator.
+
+The client needs the gateway's `/mcp` URL and the key as a bearer credential. It does not receive store or upstream credentials. Keep the key private, and revoke it when the client no longer needs access.
 
 Follow the [external client guide](external-clients.md) for MCP Inspector and the standalone reference agent. A question that uses two connections is:
 
@@ -107,7 +115,7 @@ Use the tool search inside a connection to find a tool by name or description. F
 
 Connection status refreshes while the page is visible. Disabling a connection removes its tools from discovery; removing it also deletes the registration. Both preserve past activity. Stale direct calls are rejected even if a client retains a cached tool name. A blank credential field during editing preserves the existing credential; use the explicit removal option to clear it.
 
-Revoke a key in **Team & keys** or **My API keys** when it is no longer needed. Its next request fails, including requests on an initialized MCP transport. An operation that has already been dispatched may still finish. The system also prevents demoting or deactivating the last active administrator.
+Revoke a key or disconnect an app in **Team & keys** or **My API keys** when it is no longer needed. Its next request fails, including requests on an initialized MCP transport. An operation that has already been dispatched may still finish. The system also prevents demoting or deactivating the last active administrator.
 
 The team list shows active members by default. Use **Show deactivated members** to inspect or reactivate an earlier account. Keys and invitations also have history controls, so completed records remain available without crowding the active view.
 

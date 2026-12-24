@@ -27,6 +27,8 @@ Dependency lockfiles and container definitions record exact versions. See [devel
 | WooCommerce REST API for stores | WP-CLI; SQL against MariaDB | REST applies WooCommerce's own validation, hooks and stock rules, and works over the network with a scoped key. WP-CLI would need a shell on the store's server for every call. SQL would bypass WooCommerce's rules, and its schema is not a stable interface. |
 | Public tool names `slug__name_hash` | Server prefix only; opaque IDs | A prefix alone can still collide after names are sanitized and shortened. An eight-character hash of the original name keeps aliases unique and stable, and the readable part helps people and models. Aliases stay within 60 characters. |
 | SHA-256 for API keys, Argon2 for passwords | Argon2 for both | Keys are 256-bit random values, so a fast hash is not guessable, and every MCP request must look one up. Argon2 costs 64 MiB per check and would sit on that path. Passwords are low-entropy, so they need a slow hash. |
+| Reeve signs people in to AI clients itself | An external identity provider; personal keys only | The MCP specification expects a client to discover where to sign in. An outside provider would be one more service to run before the first call, and it would not know a person's role in Reeve. Keys remain for scripts and for installations without HTTPS. |
+| A connected app is a row in the keys table | Separate accounts and permissions for apps | Role checks, rules, approvals, Activity and revoking were already built around a key. An app gets all of them without a second path that could behave differently. Its short-lived tokens are in a table of their own. |
 | Credentials encrypted in PostgreSQL, in the same row as their connection | A Kubernetes Secret; a separate secrets manager | Earlier versions used a Kubernetes Secret. Saving a connection then meant two writes that could succeed separately, every tool call waited on a lock and an API request, and Reeve could only run on Kubernetes. One row makes a change atomic, and a call reads the address, revision and credential together. The cost is that the secret key must be backed up apart from the database. |
 | A setup code printed in the log | An open first-run page; a default password; credentials in environment variables only | An open page lets whoever finds a new installation first take it over, and default passwords tend to stay. Reading the log proves access to the server. The code is derived from the secret key, so nothing is stored and every copy prints the same one. |
 | One image that serves the API, the MCP endpoint and the console | Separate web server for the console | One process and one address remove cross-origin rules and a proxy from every installation. The console is about 150 KB compressed, so serving it costs little. |
@@ -76,7 +78,7 @@ The sample store adds WordPress with MariaDB, connected like any other store, an
 
 ## One tool execution path
 
-An external client sends its personal API key to `/mcp`. Middleware authenticates every request against the database, including requests on an existing MCP transport. The handler resolves the public tool alias, checks the server is enabled, applies the user's role, validates the JSON arguments and calls the original tool through the official Python SDK.
+An external client sends its personal API key, or the access token it got by [signing someone in](#signing-in-from-an-ai-client), to `/mcp`. Middleware authenticates every request against the database, including requests on an existing MCP transport. The handler resolves the public tool alias, checks the server is enabled, applies the user's role, validates the JSON arguments and calls the original tool through the official Python SDK.
 
 ```mermaid
 sequenceDiagram
@@ -211,6 +213,39 @@ Password hashing and verification share two non-queueing slots. Each Argon2 oper
 PostgreSQL connections and pool acquisition have five-second limits. Queries have a 15-second statement limit and a five-second lock-wait limit; TCP failure detection is configured on connections. MCP authentication and rejected-call auditing use bounded worker threads. The liveness route uses no database or worker-thread capacity, while readiness requires PostgreSQL. Database failures return a sanitized `503` response. Some request paths still use synchronous database queries, so the service does not promise uninterrupted responsiveness during every database failure.
 
 Every authenticated tool attempt creates an audit row before dispatch and finishes it with duration and outcome. Denied calls and recognizable revoked-key attempts retain user attribution. Audit records contain server/tool snapshots, not customer addresses or raw order payloads. A process crash can leave a pending record; it must not be reported as success.
+
+## Signing in from an AI client
+
+```mermaid
+sequenceDiagram
+    accTitle: An AI client connects by signing a person in
+    accDescr: The client is refused at the MCP endpoint and told where to sign in. It opens Reeve in a browser with a code challenge. The person signs in and agrees. The browser returns a one-time code, which the client exchanges for tokens.
+    autonumber
+    participant C as AI client
+    participant R as Reeve
+    participant B as Person's browser
+    C->>R: Request to /mcp without a token
+    R-->>C: 401 with the address of the resource metadata
+    C->>R: Read the resource and authorization server metadata
+    C->>B: Open /oauth/authorize with client ID, return address and code challenge
+    B->>R: Follow it
+    R->>R: Read who the client is, check the return address, save the request
+    R-->>B: Consent page, after signing in
+    B->>R: Agree, with session cookie and CSRF token
+    R-->>B: Return address with a one-time code
+    B->>C: The code
+    C->>R: Exchange the code and its verifier at /oauth/token
+    R-->>C: Access token for an hour, refresh token
+    C->>R: tools/call with the access token
+```
+
+The MCP Python SDK parses and checks the protocol messages. `reeve/oauth.py` decides who a client is, keeps the requests and issues tokens, and `reeve/oauth_routes.py` connects the two. Everything between the steps is in PostgreSQL, so each request can reach a different copy of Reeve.
+
+A client identifies itself by the address of a document it publishes, or registers first. Reeve reads such a document only when someone starts to connect, and keeps it for as long as its headers allow, up to an hour. Refreshing a token does not need it, so an outage at the client's site does not disconnect anyone.
+
+Two requests can bring the same code at the same moment. An update of the request's row makes the second one wait, and it then finds that the code was used. A refresh token may be repeated for a minute, because a client whose connection broke cannot know whether its request arrived.
+
+The [security model](threat-model.md#apps-that-sign-people-in) covers what this does and does not protect against.
 
 ## Credentials
 

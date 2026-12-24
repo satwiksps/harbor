@@ -40,7 +40,8 @@ class Frontend:
         await response(scope, receive, send)
 
     async def respond(self, path, scope):
-        if path == "/api" or path.startswith("/api/"):
+        # Programs ask for these. A console page would only confuse them.
+        if path == "/api" or path.startswith(("/api/", "/oauth/", "/.well-known/")):
             return JSONResponse({"detail": "Not found"}, 404)
         if scope["method"] not in {"GET", "HEAD"}:
             return JSONResponse({"detail": "Method not allowed"}, 405, {"Allow": "GET, HEAD"})
