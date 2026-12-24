@@ -1,0 +1,10 @@
+{
+  "admin_email": "asha@example.com",
+  "admin_password": "sample-store-only",
+  "upstream_woo": "sample-store-connector-token",
+  "upstream_policies": "sample-store-connector-token",
+  "upstream_shipping": "sample-store-connector-token",
+  "woo_secret": "cs_sample0000000000000000000000000000000000",
+  "wordpress_admin_user": "storekeeper",
+  "wordpress_admin_password": "sample-store-only"
+}

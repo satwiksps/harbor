@@ -401,8 +401,8 @@ async def test_model_write_proposal_waits_for_its_original_session_decision(
         signed_in = await other_session.post(
             "/api/auth/login",
             json={
-                "email": app.state.settings.bootstrap_admin_email,
-                "password": app.state.settings.bootstrap_admin_password,
+                "email": app.state.settings.admin_email,
+                "password": app.state.settings.admin_password,
             },
         )
         assert signed_in.status_code == 200

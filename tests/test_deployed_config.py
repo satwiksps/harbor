@@ -16,10 +16,10 @@ def test_harness_targets_and_private_files_stay_together(tmp_path, public_target
     environment = {
         name: value for name, value in os.environ.items() if not name.startswith("REEVE_")
     }
-    secret_root = tmp_path / "private-vps" if public_target else ROOT / ".secrets"
-    output_root = tmp_path / "vps-evidence" if public_target else ROOT / ".runtime"
-    console = "https://console.example.test" if public_target else "http://reeve.localhost:8080"
-    store = "https://store.example.test" if public_target else "http://store.localhost:8080"
+    secret_root = tmp_path / "private-target" if public_target else ROOT / ".secrets/sample-store"
+    output_root = tmp_path / "target-evidence" if public_target else ROOT / ".runtime"
+    console = "https://console.example.test" if public_target else "http://localhost:8080"
+    store = "https://store.example.test" if public_target else "http://localhost:8081"
     if public_target:
         environment.update(
             REEVE_URL=console + "/",
@@ -69,8 +69,8 @@ print(json.dumps({
         [console] * 2 if public_target else ["http://127.0.0.1:4173", "http://127.0.0.1:5175"]
     )
     assert target["store"] == [store] * 2
-    assert Path(target["credentials"]) == secret_root / (
-        "credentials.json" if public_target else "development.json"
+    assert Path(target["credentials"]) == (
+        secret_root / "credentials.json" if public_target else ROOT / "tests/sample_store.json"
     )
     assert Path(target["member"]) == secret_root / "demo-member.json"
     assert Path(target["external_work"]) == secret_root / "external-client"

@@ -106,7 +106,7 @@ def authenticate(db, settings, *, cookie=None, bearer=None) -> Principal:
         if bearer:
             if bearer.startswith("chat."):
                 login = session.get(
-                    LoginSession, delegation_session(settings.session_secret, bearer)
+                    LoginSession, delegation_session(settings.secret_key, bearer)
                 )
             else:
                 key = session.scalar(select(ApiKey).where(ApiKey.token_hash == digest(bearer)))

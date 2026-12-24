@@ -21,7 +21,7 @@ uv run python -m pytest -q -n auto
 npm run build --prefix dashboard
 ```
 
-These run without Docker or a cluster. Tests that need PostgreSQL are skipped unless `TEST_POSTGRES_URL` is set; CI runs them. The [development guide](docs/development.md) covers the browser suites, the live checks and the documentation build.
+These run without Docker. Tests that need PostgreSQL are skipped unless `TEST_POSTGRES_URL` is set; CI runs them. The [development guide](docs/development.md) covers the browser suites, the live checks and the documentation build.
 
 ## Make the change
 

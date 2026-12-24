@@ -53,6 +53,15 @@ class AcceptInvite(Model):
     normalize_name = field_validator("name")(clean_name)
 
 
+class SetupBody(Model):
+    code: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=100)
+    email: str
+    password: str = Field(min_length=12, max_length=256)
+    normalize_name = field_validator("name")(clean_name)
+    normalize_email = field_validator("email")(clean_email)
+
+
 class NewInvite(Model):
     email: str
     role: Literal["admin", "member"] = "member"

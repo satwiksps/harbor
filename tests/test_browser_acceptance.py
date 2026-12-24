@@ -13,9 +13,8 @@ from tests import browser_acceptance
 async def test_activity_check_preserves_full_journey(
     tmp_path, monkeypatch, previous_complete, audit_passes
 ):
-    secret_dir = tmp_path / ".secrets"
-    secret_dir.mkdir()
-    (secret_dir / "development.json").write_text(
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/sample_store.json").write_text(
         json.dumps({"admin_email": "fixture@example.test", "admin_password": "fixture"}),
         encoding="utf-8",
     )

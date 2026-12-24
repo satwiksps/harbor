@@ -14,10 +14,10 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request as StarletteRequest
 
 from reeve.chat import ChatAgent
-from reeve.config import Settings
-from reeve.credentials import CredentialStore
+from reeve.config import Settings, check_secret_key, ensure_secret_key
+from reeve.console import Frontend, find_console
 from reeve.db import Database
-from reeve.gateway import Gateway
+from reeve.gateway import Gateway, credential_owner
 from reeve.models import (
     ApiKey,
     Audit,
@@ -42,6 +42,7 @@ from reeve.schemas import (
     PermissionUpdate,
     ServerBody,
     ServerUpdate,
+    SetupBody,
 )
 from reeve.security import (
     Principal,
@@ -54,9 +55,13 @@ from reeve.security import (
     random_token,
     refresh_principal,
 )
+from reeve.setup import code_matches, setup_code, setup_required
+from reeve.vault import Vault, VaultError
 
 COOKIE = "reeve_session"
 logger = logging.getLogger(__name__)
+# Uvicorn shows this logger by default; operators need these messages.
+console = logging.getLogger("uvicorn.error")
 
 
 def iso(value):
@@ -87,7 +92,7 @@ def public_server(server):
         "status": server.status if server.enabled else "Disabled",
         "auth_type": server.auth_type,
         "header_name": server.header_name,
-        "has_credential": bool(server.credential_key),
+        "has_credential": bool(server.credential),
         "last_error": server.last_error,
         "last_checked_at": iso(server.last_checked_at),
         "tools": [
@@ -100,6 +105,21 @@ def public_server(server):
             for tool in server.tools
         ],
     }
+
+
+def renew_credentials(db, vault):
+    """After a secret key change, encrypt older credentials with the new key."""
+    with db.session() as session:
+        rows = session.scalars(select(Upstream).where(Upstream.credential.is_not(None)))
+        for row in rows:
+            if vault.is_current(row.credential):
+                continue
+            owner = credential_owner(row.id)
+            try:
+                row.credential = vault.seal(vault.open(row.credential, owner), owner)
+            except VaultError:
+                # The connection reports this itself and asks for the credential again.
+                logger.warning("Credential for connection %s needs to be entered again", row.slug)
 
 
 class BoundaryMiddleware:
@@ -131,10 +151,14 @@ class BoundaryMiddleware:
             return await self.app(scope, receive, send)
         request = StarletteRequest(scope, receive)
         origin = request.headers.get("origin")
-        if origin and origin.rstrip("/") not in self.settings.origins:
-            return await JSONResponse({"detail": "Origin is not allowed"}, 403)(
-                scope, receive, send
-            )
+        if origin and origin.rstrip("/") != self.settings.public_url:
+            return await JSONResponse(
+                {
+                    "detail": f"Open Reeve at {self.settings.public_url}. This address does not "
+                    "match REEVE_PUBLIC_URL, so the request was refused."
+                },
+                403,
+            )(scope, receive, send)
         content_length = request.headers.get("content-length", "0")
         try:
             if int(content_length) > 256 * 1024:
@@ -212,12 +236,12 @@ class BoundaryMiddleware:
             if message["type"] == "http.response.start":
                 headers = list(message.get("headers", []))
                 headers.extend(
-                    [
-                        (b"x-content-type-options", b"nosniff"),
-                        (b"cache-control", b"no-store"),
-                        (b"referrer-policy", b"no-referrer"),
-                    ]
+                    [(b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"no-referrer")]
                 )
+                if not any(name.lower() == b"cache-control" for name, _ in headers):
+                    headers.append((b"cache-control", b"no-store"))
+                if self.settings.secure:
+                    headers.append((b"strict-transport-security", b"max-age=31536000"))
                 message["headers"] = headers
             await send(message)
 
@@ -227,48 +251,62 @@ class BoundaryMiddleware:
 def create_app(settings: Settings | None = None):
     settings = settings or Settings()
     db = Database(settings.database_url)
-    credentials = CredentialStore(settings)
-    gateway = Gateway(db, settings, credentials)
+    ensure_secret_key(settings)
+    vault = Vault(settings.secret_key, settings.retired_secret_keys)
+    gateway = Gateway(db, settings, vault)
     agent = ChatAgent(settings, db, gateway)
     limiter = RateLimiter()
 
     @asynccontextmanager
     async def lifespan(application):
-        if len(settings.session_secret) < 32:
-            raise RuntimeError("SESSION_SECRET must contain at least 32 random characters")
-        db.migrate(settings.testing)
+        check_secret_key(settings)
+        # Off the event loop, so a stop signal still works while waiting.
+        await run_in_threadpool(db.wait_until_ready)
+        await run_in_threadpool(db.migrate, settings.testing)
+        renew_credentials(db, vault)
         with db.session() as session:
             existing_installation = session.scalar(select(User).limit(1)) is not None
-            if settings.bootstrap_admin_email and not existing_installation:
-                if len(settings.bootstrap_admin_password) < 12:
-                    raise RuntimeError("BOOTSTRAP_ADMIN_PASSWORD must be at least 12 characters")
+            if settings.admin_email and not existing_installation:
+                if len(settings.admin_password) < 12:
+                    raise RuntimeError("REEVE_ADMIN_PASSWORD must be at least 12 characters")
                 session.add(
                     User(
-                        email=settings.bootstrap_admin_email.strip().lower(),
-                        name=settings.bootstrap_admin_name,
+                        email=settings.admin_email.strip().lower(),
+                        name=settings.admin_name,
                         role="admin",
-                        password_hash=hash_password(settings.bootstrap_admin_password),
+                        password_hash=hash_password(settings.admin_password),
                     )
                 )
             if not session.get(BootstrapState, "defaults"):
                 # Defaults are installation seeds. Deleting a registry entry must
                 # survive restarts, including an intentionally empty registry.
                 if not existing_installation:
-                    for server in json.loads(settings.bootstrap_servers_json):
+                    for server in json.loads(settings.initial_connections):
                         if session.scalar(select(Upstream).where(Upstream.slug == server["slug"])):
                             continue
                         validate_url(server["url"], settings.internal_hosts)
+                        server_id, credential = uid(), server.get("credential")
                         session.add(
                             Upstream(
+                                id=server_id,
                                 name=server["name"],
                                 slug=server["slug"],
                                 url=server["url"],
-                                auth_type="bearer" if server.get("credential_key") else "none",
-                                credential_key=server.get("credential_key"),
+                                auth_type="bearer" if credential else "none",
+                                credential=vault.seal(credential, credential_owner(server_id))
+                                if credential
+                                else None,
                                 permissions={name: "read" for name in server.get("read_tools", [])},
                             )
                         )
                 session.add(BootstrapState(name="defaults"))
+        with db.session() as session:
+            if setup_required(session):
+                console.info(
+                    "Reeve has no administrator yet. Finish setup at %s/setup#%s",
+                    settings.public_url,
+                    setup_code(settings.secret_key),
+                )
         async with gateway.server.session_manager.run():
             task = asyncio.create_task(gateway.supervise()) if not settings.testing else None
             try:
@@ -290,7 +328,7 @@ def create_app(settings: Settings | None = None):
         redoc_url=None,
     )
     app.state.db, app.state.gateway, app.state.settings = db, gateway, settings
-    app.state.credentials, app.state.agent = credentials, agent
+    app.state.vault, app.state.agent = vault, agent
     app.add_middleware(BoundaryMiddleware, db=db, settings=settings, limiter=limiter)
 
     @app.exception_handler(IntegrityError)
@@ -315,7 +353,7 @@ def create_app(settings: Settings | None = None):
     def current(request: Request) -> Principal:
         principal = authenticate(db, settings, cookie=request.cookies.get(COOKIE))
         if request.method not in {"GET", "HEAD", "OPTIONS"}:
-            expected = csrf(settings.session_secret, principal.session_id)
+            expected = csrf(settings.secret_key, principal.session_id)
             if not hmac.compare_digest(
                 request.headers.get("x-csrf-token", "").encode(), expected.encode()
             ):
@@ -333,21 +371,16 @@ def create_app(settings: Settings | None = None):
             raise HTTPException(404, "Server not found")
         return server
 
-    async def discard_unregistered_credential(key):
-        # The remote write may have committed before a disconnect or cancellation.
-        # Finish its compensating delete before releasing the registry mutation lock.
-        worker = asyncio.create_task(credentials.put(key, None))
-        cancelled = False
-        while not worker.done():
-            try:
-                await asyncio.shield(worker)
-            except asyncio.CancelledError:
-                cancelled = True
-            except Exception:
-                break
-        worker.result()
-        if cancelled:
-            raise asyncio.CancelledError
+    def lock_server(session, server_id, principal):
+        """Serialize edits to one connection, including edits made by another process."""
+        server = session.scalar(
+            select(Upstream).where(Upstream.id == server_id).with_for_update()
+        )
+        # The row lock may have waited behind another administrator's change.
+        admin(refresh_principal(db, principal))
+        if not server:
+            raise HTTPException(404, "Server not found")
+        return server
 
     def validate_server(url, auth_type, header_name):
         try:
@@ -356,6 +389,11 @@ def create_app(settings: Settings | None = None):
                 validate_header(header_name)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
+
+    def seal_credential(server_id, credential):
+        if "\r" in credential or "\n" in credential:
+            raise HTTPException(422, "Credential must fit in one HTTP header")
+        return vault.seal(credential, credential_owner(server_id))
 
     def start_session(session, user, request, response):
         # Account changes replace this browser's authority in the same transaction.
@@ -380,13 +418,13 @@ def create_app(settings: Settings | None = None):
             token,
             httponly=True,
             samesite="lax",
-            secure=settings.secure_cookies or settings.gateway_url.startswith("https://"),
+            secure=settings.secure,
             max_age=settings.session_hours * 3600,
             path="/",
         )
         return {
             "user": public_user(user),
-            "csrf_token": csrf(settings.session_secret, login_session.id),
+            "csrf_token": csrf(settings.secret_key, login_session.id),
         }
 
     @app.get("/health/live")
@@ -411,6 +449,32 @@ def create_app(settings: Settings | None = None):
             "gateway_url": settings.gateway_url,
         }
 
+    @app.get("/api/setup")
+    def setup_status():
+        with db.session() as session:
+            return {"required": setup_required(session)}
+
+    @app.post("/api/setup", status_code=201)
+    def finish_setup(body: SetupBody, request: Request, response: Response):
+        limiter.check("setup:" + (request.client.host if request.client else "unknown"), 10)
+        with db.session() as session:
+            if not setup_required(session):
+                raise HTTPException(409, "Reeve already has an administrator. Sign in instead.")
+            if not code_matches(settings.secret_key, body.code):
+                raise HTTPException(403, "That setup code is not right. Copy it from the server log.")
+            # A primary key conflict stops two people from finishing setup at once.
+            session.add(BootstrapState(name="administrator"))
+            session.flush()
+            user = User(
+                email=body.email,
+                name=body.name,
+                role="admin",
+                password_hash=hash_password(body.password),
+            )
+            session.add(user)
+            session.flush()
+            return start_session(session, user, request, response)
+
     @app.post("/api/auth/login")
     def login(body: LoginBody, request: Request, response: Response):
         limiter.check("login:" + (request.client.host if request.client else "unknown"), 10)
@@ -426,7 +490,7 @@ def create_app(settings: Settings | None = None):
             user = session.get(User, principal.id)
             return {
                 "user": public_user(user),
-                "csrf_token": csrf(settings.session_secret, principal.session_id),
+                "csrf_token": csrf(settings.secret_key, principal.session_id),
             }
 
     @app.post("/api/auth/logout")
@@ -533,14 +597,13 @@ def create_app(settings: Settings | None = None):
             )
             session.add(invite)
             session.flush()
-            origin = settings.gateway_url.rsplit("/mcp", 1)[0]
             return {
                 "id": invite.id,
                 "email": invite.email,
                 "role": invite.role,
                 "expires_at": iso(invite.expires_at),
                 "accepted_at": None,
-                "invite_url": f"{origin}/invite/{token}",
+                "invite_url": f"{settings.public_url}/invite/{token}",
             }
 
     @app.get("/api/keys")
@@ -588,141 +651,62 @@ def create_app(settings: Settings | None = None):
 
     @app.post("/api/servers", status_code=201)
     async def add_server(body: ServerBody, principal=Depends(admin)):
-        async with gateway.registry_lock:
-            admin(refresh_principal(db, principal))
-            validate_server(body.url, body.auth_type, body.header_name)
-            if body.auth_type != "none" and not body.credential:
-                raise HTTPException(422, "A credential is required for authenticated servers")
-            if body.credential and ("\r" in body.credential or "\n" in body.credential):
-                raise HTTPException(422, "Credential must fit in one HTTP header")
-            server_id = uid()
-            credential_key = f"upstream-{server_id}" if body.credential else None
-            database_attempted = False
-            try:
-                if credential_key:
-                    try:
-                        await credentials.put(credential_key, body.credential)
-                    except Exception:
-                        raise HTTPException(
-                            503, "Cannot update the upstream credential Secret"
-                        ) from None
-                database_attempted = True
-                with db.session() as session:
-                    server = Upstream(
-                        id=server_id,
-                        name=body.name,
-                        slug=body.slug,
-                        url=body.url,
-                        auth_type=body.auth_type,
-                        header_name=body.header_name,
-                        credential_key=credential_key,
-                        enabled=body.enabled,
-                    )
-                    session.add(server)
-                    session.flush()
-            except (Exception, asyncio.CancelledError):
-                if database_attempted:
-                    # A failed commit response does not prove the commit failed.
-                    # Never remove a credential that a saved connection may use.
-                    try:
-                        with db.session() as session:
-                            saved = session.get(Upstream, server_id) is not None
-                    except SQLAlchemyError:
-                        logger.warning("Connection save status is unknown; credential retained")
-                        raise HTTPException(
-                            503, "Connection save could not be confirmed. Refresh connections before retrying."
-                        ) from None
-                    if saved:
-                        raise HTTPException(
-                            503, "Connection was saved, but its response failed. Refresh connections before retrying."
-                        ) from None
-                if credential_key:
-                    try:
-                        await discard_unregistered_credential(credential_key)
-                    except Exception:
-                        logger.warning("Unused upstream credential cleanup was not confirmed")
-                        raise HTTPException(
-                            503, "Connection was not saved; credential cleanup could not be confirmed."
-                        ) from None
-                raise
+        validate_server(body.url, body.auth_type, body.header_name)
+        if body.auth_type != "none" and not body.credential:
+            raise HTTPException(422, "A credential is required for authenticated servers")
+        server_id = uid()
+        with db.session() as session:
+            session.add(
+                Upstream(
+                    id=server_id,
+                    name=body.name,
+                    slug=body.slug,
+                    url=body.url,
+                    auth_type=body.auth_type,
+                    header_name=body.header_name,
+                    credential=seal_credential(server_id, body.credential)
+                    if body.credential
+                    else None,
+                    enabled=body.enabled,
+                )
+            )
         await gateway.refresh(server_id)
         with db.session() as session:
             return public_server(require_server(session, server_id))
 
     @app.patch("/api/servers/{server_id}")
     async def edit_server(server_id: str, body: ServerUpdate, principal=Depends(admin)):
-        async with gateway.registry_lock:
-            admin(refresh_principal(db, principal))
-            with db.session() as session:
-                server = require_server(session, server_id)
-            values = body.model_dump(exclude_unset=True)
-            effective_url = values.get("url") or server.url
+        values = body.model_dump(exclude_unset=True)
+        with db.session() as session:
+            server = lock_server(session, server_id, principal)
+            url = values.get("url") or server.url
             validate_server(
-                effective_url,
+                url,
                 values.get("auth_type") or server.auth_type,
                 values.get("header_name", server.header_name),
             )
-            credential_key = server.credential_key
-            if body.credential and ("\r" in body.credential or "\n" in body.credential):
-                raise HTTPException(422, "Credential must fit in one HTTP header")
-            credential_change = bool(body.credential or (body.clear_credential and credential_key))
-            if credential_change:
-                # A remote Secret write can succeed even when its response is lost.
-                # Fail closed until both stores agree, including request cancellation.
-                with db.session() as session:
-                    changing = require_server(session, server_id)
-                    changing.enabled, changing.status = False, "Disabled"
-                    changing.revision += 1
-                    changing.last_error = "Credential update is incomplete. Re-enter the credential and enable the connection."
-            try:
-                if body.clear_credential and credential_key:
-                    await credentials.put(credential_key, None)
-                    credential_key = None
-                elif body.credential:
-                    credential_key = credential_key or f"upstream-{server_id}"
-                    await credentials.put(credential_key, body.credential)
-            except Exception:
-                raise HTTPException(
-                    503,
-                    "Credential update was not confirmed. Connection remains disabled; re-enter the credential and enable it.",
-                ) from None
-            with db.session() as session:
-                current_server = require_server(session, server_id)
-                for field in ("name", "url", "auth_type", "header_name", "enabled"):
-                    if field in values and (values[field] is not None or field == "header_name"):
-                        setattr(current_server, field, values[field])
-                if credential_change and values.get("enabled") is None:
-                    current_server.enabled = server.enabled
-                current_server.credential_key = credential_key
-                current_server.revision += 1
-                if effective_url != server.url:
-                    # An endpoint change is a new trust decision. Do not inherit read permissions.
-                    current_server.tools, current_server.permissions = [], {}
-                if not current_server.enabled:
-                    current_server.status, current_server.last_error = "Disabled", None
+            if url != server.url:
+                # An endpoint change is a new trust decision. Do not inherit read permissions.
+                server.tools, server.permissions = [], {}
+            for field in ("name", "url", "auth_type", "header_name", "enabled"):
+                if field in values and (values[field] is not None or field == "header_name"):
+                    setattr(server, field, values[field])
+            if body.clear_credential:
+                server.credential = None
+            elif body.credential:
+                server.credential = seal_credential(server_id, body.credential)
+            server.revision += 1
+            if not server.enabled:
+                server.status, server.last_error = "Disabled", None
         await gateway.refresh(server_id)
         with db.session() as session:
             return public_server(require_server(session, server_id))
 
     @app.delete("/api/servers/{server_id}")
     async def remove_server(server_id: str, principal=Depends(admin)):
-        async with gateway.registry_lock:
-            admin(refresh_principal(db, principal))
-            with db.session() as session:
-                server = require_server(session, server_id)
-                server.enabled, server.status = False, "Disabled"
-                server.revision += 1
-                credential_key = server.credential_key
-            if credential_key:
-                try:
-                    await credentials.put(credential_key, None)
-                except Exception:
-                    raise HTTPException(
-                        503, "Server disabled, but credential deletion failed. Retry deletion."
-                    ) from None
-            with db.session() as session:
-                session.delete(require_server(session, server_id))
-            return {"status": "removed"}
+        with db.session() as session:
+            session.delete(lock_server(session, server_id, principal))
+        return {"status": "removed"}
 
     @app.post("/api/servers/{server_id}/refresh")
     async def refresh_server(server_id: str, principal=Depends(admin)):
@@ -734,17 +718,13 @@ def create_app(settings: Settings | None = None):
 
     @app.patch("/api/servers/{server_id}/tools/permissions")
     async def tool_permissions(server_id: str, body: PermissionUpdate, principal=Depends(admin)):
-        async with gateway.registry_lock:
-            admin(refresh_principal(db, principal))
-            with db.session() as session:
-                server = require_server(session, server_id)
-                names = {tool["name"] for tool in server.tools}
-                if not set(body.permissions).issubset(names):
-                    raise HTTPException(
-                        422, "Permissions can only name tools in the current catalog"
-                    )
-                server.permissions = {**server.permissions, **body.permissions}
-                return public_server(server)
+        with db.session() as session:
+            server = lock_server(session, server_id, principal)
+            names = {tool["name"] for tool in server.tools}
+            if not set(body.permissions).issubset(names):
+                raise HTTPException(422, "Permissions can only name tools in the current catalog")
+            server.permissions = {**server.permissions, **body.permissions}
+            return public_server(server)
 
     @app.get("/api/audit/summary")
     def activity_summary(
@@ -808,8 +788,8 @@ def create_app(settings: Settings | None = None):
     async def confirm(body: ConfirmBody, principal=Depends(current)):
         return await agent.confirm(principal, body.id, body.approve)
 
-    # REST routes are matched first. The MCP child supplies the exact /mcp ASGI route.
-    app.mount("/", gateway.mcp_app)
+    # REST routes are matched first. Everything else is the MCP endpoint or the console.
+    app.mount("/", Frontend(gateway.mcp_app, find_console(settings.console_dir)))
     return app
 
 

@@ -14,56 +14,24 @@ from sqlalchemy.exc import OperationalError
 
 from reeve import app as app_module
 from reeve.models import LoginSession, Upstream, User, now
-from reeve.security import RateLimiter, authenticate, csrf, digest
+from reeve.security import RateLimiter, csrf, digest
 from tests.backend.test_backend import environment as environment
 from tests.backend.test_backend import seed_upstream
 from tests.test_postgres_concurrency import postgres_app as postgres_app
 
 
 @pytest.mark.parametrize("change", ["demoted", "disabled", "signed_out"])
-@pytest.mark.parametrize("operation", ["create", "edit", "remove", "permissions"])
-async def test_registry_mutations_recheck_authority_after_waiting(
+@pytest.mark.parametrize("operation", ["edit", "remove", "permissions"])
+async def test_connection_edits_recheck_authority_after_waiting_for_the_row(
     environment, monkeypatch, change, operation
 ):
     app, http = environment
     upstream_id = seed_upstream(app)
-    principal = authenticate(
-        app.state.db, app.state.settings, cookie=http.cookies.get("reeve_session")
-    )
-    waiting, release = asyncio.Event(), asyncio.Event()
+    recheck = app_module.refresh_principal
 
-    class HeldRegistry:
-        async def __aenter__(self):
-            waiting.set()
-            await release.wait()
-
-        async def __aexit__(self, *args):
-            pass
-
-    monkeypatch.setattr(app.state.gateway, "registry_lock", HeldRegistry())
-    refresh = AsyncMock()
-    write_credential = AsyncMock()
-    monkeypatch.setattr(app.state.gateway, "refresh", refresh)
-    monkeypatch.setattr(app.state.credentials, "put", write_credential)
-    requests = {
-        "create": (
-            "POST",
-            "/api/servers",
-            {"name": "New", "slug": "new", "url": "http://woo:8001/mcp"},
-        ),
-        "edit": ("PATCH", f"/api/servers/{upstream_id}", {"name": "Changed"}),
-        "remove": ("DELETE", f"/api/servers/{upstream_id}", None),
-        "permissions": (
-            "PATCH",
-            f"/api/servers/{upstream_id}/tools/permissions",
-            {"permissions": {"create_product": "read"}},
-        ),
-    }
-    method, path, body = requests[operation]
-    task = asyncio.create_task(http.request(method, path, json=body))
-    await asyncio.wait_for(waiting.wait(), 2)
-    try:
-        with app.state.db.session() as session:
+    def change_then_recheck(db, principal):
+        # Another administrator's change commits while this request waits for the row.
+        with db.session() as session:
             user = session.get(User, principal.id)
             if change == "demoted":
                 user.role = "member"
@@ -71,11 +39,22 @@ async def test_registry_mutations_recheck_authority_after_waiting(
                 user.active = False
             else:
                 session.get(LoginSession, principal.session_id).revoked_at = now()
-    finally:
-        release.set()
-    response = await task
+        return recheck(db, principal)
+
+    monkeypatch.setattr(app_module, "refresh_principal", change_then_recheck)
+    refresh = AsyncMock()
+    monkeypatch.setattr(app.state.gateway, "refresh", refresh)
+    method, path, body = {
+        "edit": ("PATCH", f"/api/servers/{upstream_id}", {"name": "Changed"}),
+        "remove": ("DELETE", f"/api/servers/{upstream_id}", None),
+        "permissions": (
+            "PATCH",
+            f"/api/servers/{upstream_id}/tools/permissions",
+            {"permissions": {"create_product": "read"}},
+        ),
+    }[operation]
+    response = await http.request(method, path, json=body)
     assert response.status_code == (403 if change == "demoted" else 401)
-    write_credential.assert_not_awaited()
     refresh.assert_not_awaited()
     with app.state.db.session() as session:
         upstream = session.get(Upstream, upstream_id)
@@ -176,112 +155,6 @@ async def test_slow_rejection_audit_does_not_block_event_loop(environment, monke
         assert response.status_code == 401
 
 
-@pytest.mark.parametrize("failure", ["cancelled", "lost_response", "duplicate"])
-async def test_failed_server_creation_cleans_up_credential(environment, monkeypatch, failure):
-    app, http = environment
-    if failure == "duplicate":
-        seed_upstream(app)
-    applied, cleaning, release_cleanup = asyncio.Event(), asyncio.Event(), asyncio.Event()
-    data = {}
-
-    async def put(key, value):
-        if value is None:
-            cleaning.set()
-            await release_cleanup.wait()
-            data.pop(key, None)
-        else:
-            data[key] = value
-            applied.set()
-            if failure == "cancelled":
-                await asyncio.Event().wait()
-            if failure == "lost_response":
-                raise TimeoutError("Synthetic lost response after remote write")
-
-    monkeypatch.setattr(app.state.credentials, "put", put)
-    task = asyncio.create_task(
-        http.post(
-            "/api/servers",
-            json={
-                "name": "Woo",
-                "slug": "woo",
-                "url": "http://woo:8001/mcp",
-                "auth_type": "bearer",
-                "credential": "synthetic-private-credential",
-            },
-        )
-    )
-    try:
-        await asyncio.wait_for(applied.wait(), 2)
-        if failure == "cancelled":
-            task.cancel()
-        await asyncio.wait_for(cleaning.wait(), 2)
-        if failure == "cancelled":
-            task.cancel()  # A repeated disconnect must not abandon the compensating delete.
-        await asyncio.sleep(0)
-        assert not task.done()
-        assert app.state.gateway.registry_lock.locked()
-    finally:
-        release_cleanup.set()
-        result = (await asyncio.gather(task, return_exceptions=True))[0]
-    if failure == "cancelled":
-        assert isinstance(result, asyncio.CancelledError)
-    else:
-        assert result.status_code == (409 if failure == "duplicate" else 503)
-        assert "synthetic-private-credential" not in result.text
-    assert data == {}
-    assert not app.state.gateway.registry_lock.locked()
-    with app.state.db.session() as session:
-        rows = list(session.scalars(select(Upstream)))
-        assert len(rows) == (1 if failure == "duplicate" else 0)
-
-
-@pytest.mark.parametrize("reconciliation_available", [True, False])
-async def test_uncertain_database_commit_never_deletes_saved_connection_credential(
-    environment, monkeypatch, reconciliation_available
-):
-    app, http = environment
-    original_session = app.state.db.session
-    commit_response_lost = False
-
-    @contextmanager
-    def lose_commit_response():
-        nonlocal commit_response_lost
-        if commit_response_lost and not reconciliation_available:
-            raise OperationalError("private query", {}, Exception("private credential"))
-        with original_session() as session:
-            yield session
-            creating = any(isinstance(row, Upstream) for row in session.identity_map.values())
-        if creating and not commit_response_lost:
-            commit_response_lost = True
-            raise OperationalError("private query", {}, Exception("commit response lost"))
-
-    write = AsyncMock(wraps=app.state.credentials.put)
-    monkeypatch.setattr(app.state.credentials, "put", write)
-    with monkeypatch.context() as patch:
-        patch.setattr(app.state.db, "session", lose_commit_response)
-        response = await http.post(
-            "/api/servers",
-            json={
-                "name": "Woo",
-                "slug": "woo",
-                "url": "http://woo:8001/mcp",
-                "auth_type": "bearer",
-                "credential": "synthetic-private-credential",
-            },
-        )
-    assert commit_response_lost
-    assert response.status_code == 503
-    assert "Refresh connections" in response.json()["detail"]
-    assert "private" not in response.text
-    assert write.await_count == 1
-    with app.state.db.session() as session:
-        server = session.scalar(select(Upstream).where(Upstream.slug == "woo"))
-        assert server and server.enabled
-        assert (
-            await app.state.credentials.get(server.credential_key) == "synthetic-private-credential"
-        )
-
-
 def test_rate_limit_returns_remaining_cooldown(monkeypatch):
     instant = [100.0]
     monkeypatch.setattr(time, "monotonic", lambda: instant[0])
@@ -352,7 +225,7 @@ async def test_member_edit_rechecks_authority_after_postgres_lock(postgres_app, 
                 transport=httpx2.ASGITransport(app=app),
                 base_url="http://testserver",
                 cookies={"reeve_session": cookie},
-                headers={"X-CSRF-Token": csrf(app.state.settings.session_secret, session_id)},
+                headers={"X-CSRF-Token": csrf(app.state.settings.secret_key, session_id)},
             ) as http:
                 return await http.patch(f"/api/members/{target_id}", json={"role": "admin"})
 

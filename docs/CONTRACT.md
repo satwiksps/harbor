@@ -1,4 +1,4 @@
-# API and configuration
+# API
 
 The browser uses REST routes under `/api` and sends cookies with `credentials: include`. External MCP clients use Streamable HTTP at `/mcp`, authenticated with a personal bearer key. A gateway key does not authenticate the browser management API. Application JSON keys use `snake_case`; MCP tool schemas retain the protocol's `inputSchema` field.
 
@@ -23,6 +23,8 @@ These are HTTP API errors. A valid MCP `tools/call` request can instead return a
 
 | Method and route | Request | Result |
 | --- | --- | --- |
+| `GET /api/setup` | None | `{required}`; true until the first account exists |
+| `POST /api/setup` | `{code, name, email, password}` | Creates the first administrator, then `{user, csrf_token}` and a session cookie |
 | `POST /api/auth/login` | `{email, password}` | `{user, csrf_token}` and a session cookie |
 | `GET /api/auth/me` | None | `{user, csrf_token}` |
 | `POST /api/auth/logout` | None | Revokes the current session and clears its cookie |
@@ -30,7 +32,7 @@ These are HTTP API errors. A valid MCP `tools/call` request can instead return a
 | `POST /api/auth/accept-invite` | `{token, name, password}` | `{user, csrf_token}` and a fresh invited-account session |
 | `GET /api/health` | None | `{status, chat_configured, store_url, gateway_url}` |
 
-The session cookie is HttpOnly with SameSite=Lax. Authenticated browser mutations require `X-CSRF-Token`. Production deployments enable secure cookies. User summaries include `id`, `email`, `name`, `role`, `created_at` and `active`.
+The session cookie is HttpOnly with SameSite=Lax. Authenticated browser mutations require `X-CSRF-Token`. Cookies are secure when `REEVE_PUBLIC_URL` uses HTTPS. User summaries include `id`, `email`, `name`, `role`, `created_at` and `active`.
 
 `GET /api/health` is public configuration information. `chat_configured: true` means a provider key is present; it does not verify that the key or its quota is usable.
 
@@ -168,52 +170,13 @@ Exceeding a limit returns `429` with `Retry-After`. These limits are separate fr
 
 | Service | Port | Entry point | Health routes |
 | --- | --- | --- | --- |
-| Gateway | 8000 | `uvicorn reeve.app:app --host 0.0.0.0 --port 8000` | `/health/live`, `/health/ready` |
-| MCP upstream | 8001 | `python -m upstreams.server` | `/health/live`, `/health/ready` |
+| Reeve | 8080, or `PORT` | `python -m reeve` | `/health/live`, `/health/ready` |
+| Sample MCP service | 8001 | `python -m upstreams.server` | `/health/live`, `/health/ready` |
 
-Each upstream serves MCP at `/mcp`. `UPSTREAM_KIND` selects `woo`, `policies` or `shipping`, and `UPSTREAM_TOKEN` is required. Commerce also needs `WOO_URL`, `WOO_KEY` and `WOO_SECRET`. Set `WOO_PUBLIC_URL` to the store's public origin for OAuth signing when it differs from the internal transport URL. `STORE_TIMEZONE` defaults to `Asia/Kolkata`.
+The sample services in `upstreams/` serve MCP at `/mcp`. `UPSTREAM_KIND` selects `woo`, `policies` or `shipping`, and `UPSTREAM_TOKEN` is required. Commerce also needs `WOO_URL`, `WOO_KEY` and `WOO_SECRET`. Set `WOO_PUBLIC_URL` to the store's public origin for OAuth signing when it differs from the internal transport URL. `STORE_TIMEZONE` defaults to `Asia/Kolkata`.
 
-Gateway readiness checks PostgreSQL connectivity. Upstream readiness checks the MCP process itself, not the downstream store, so a WooCommerce outage is reported by tool calls without restarting every dependent service.
+Readiness of Reeve checks PostgreSQL. Readiness of a sample service checks the MCP process itself, not the downstream store, so a WooCommerce outage is reported by tool calls without restarting every dependent service.
 
 Tool-call guards use `X-Reeve-Read-Only` and `X-Reeve-Target`. A read-only header set to `true` rejects write tools. A target that no longer matches the reviewed connection, schema and permissions is denied and audited.
 
-The Helm deployment adds trusted proxy handling to the gateway command. `FORWARDED_ALLOW_IPS` comes from the chart's narrowly configured ingress proxy CIDRs. Do not trust arbitrary forwarding headers; see [operations](operations.md).
-
-## Gateway configuration
-
-Configuration is read from environment variables. The chart provides deployed values and Secret references.
-
-| Variable | Purpose or default |
-| --- | --- |
-| `DATABASE_URL` | SQLAlchemy connection URL using `postgresql+psycopg://` |
-| `SESSION_SECRET` | Secret used for session-related signatures |
-| `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_NAME` | Initial administrator identity |
-| `GEMINI_API_KEY` | Optional; chat is unavailable without it |
-| `GEMINI_MODEL` | Defaults to `gemini-3.1-flash-lite` |
-| `GEMINI_REQUEST_TIMEOUT_SECONDS` | Provider deadline, default 45 seconds |
-| `CHAT_TIMEOUT_SECONDS` | Chat deadline, default 120 seconds |
-| `STORE_URL` | Browser-facing store URL |
-| `GATEWAY_URL` | Browser/client-facing gateway URL, including `/mcp` |
-| `INTERNAL_GATEWAY_URL` | Defaults to `http://127.0.0.1:8000/mcp` |
-| `ALLOWED_ORIGINS` | Comma-separated allowed browser origins |
-| `ALLOWED_INTERNAL_HOSTS` | Comma-separated exact service DNS names trusted as internal upstreams |
-| `SECRET_BACKEND` | `kubernetes` for deployment; `file` for local development only |
-| `SECRET_FILE` | Local file-mode path, default `.secrets/upstreams.json` |
-| `UPSTREAM_CREDENTIAL_SECRET` | Mutable credential Secret, default `reeve-upstream-credentials` |
-| `POD_NAMESPACE` | Kubernetes namespace, default `reeve` |
-| `BOOTSTRAP_SERVERS_JSON` | Initial connections and their reviewed read tools |
-| `TOOL_TIMEOUT_SECONDS` | Upstream call deadline, default 15 seconds |
-| `DISCOVERY_TIMEOUT_SECONDS` | Discovery deadline, default 8 seconds |
-| `HEALTH_INTERVAL_SECONDS` | Background health interval, default 15 seconds |
-| `SESSION_HOURS` | Session lifetime, default 12 hours |
-| `SECURE_COOKIES` | Enable for public HTTPS deployment; local default is false |
-
-`BOOTSTRAP_SERVERS_JSON` contains objects with `name`, `slug`, `url`, `credential_key` and `read_tools`. Gateway credentials are stored in the mutable Kubernetes Secret keyed by slug. Upstream pods use separate fixed service-token fields in the application Secret. Bootstrap records completion in PostgreSQL and never recreates connections subsequently deleted by an administrator.
-
-## Deployment contract
-
-The local ingress serves `http://reeve.localhost:8080` and `http://store.localhost:8080`. The MCP endpoint uses `/mcp` on the console host. Host port bindings are restricted to loopback.
-
-Local images are `reeve:dev` for the backend and upstreams, `reeve-dashboard:dev` for the frontend, and `reeve-wordpress:dev` for the store. Services are ClusterIP. Only dashboard, gateway and store traffic passes through ingress. The chart includes resource requests/limits, health probes, persistent volumes and NetworkPolicies.
-
-Scripts generate credentials; source and Helm values contain no deployed secrets. Use the [operations guide](operations.md) for complete installation, production configuration, backup and recovery instructions.
+See [Configuration](configuration.md) for environment variables.

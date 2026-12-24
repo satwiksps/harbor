@@ -1,6 +1,6 @@
 # Architecture
 
-Reeve connects one team to a WooCommerce store through a shared Model Context Protocol (MCP) gateway. People use dashboard chat or an external MCP client. The gateway applies the same identity, tool permissions and audit rules to both paths.
+Reeve gives a team one Model Context Protocol (MCP) gateway to its store and other tools. People use dashboard chat or an external MCP client. The gateway applies the same identity, tool permissions and audit rules to both paths.
 
 ## Technology stack
 
@@ -8,27 +8,28 @@ Reeve connects one team to a WooCommerce store through a shared Model Context Pr
 | --- | --- |
 | Console | React 19, TypeScript and Vite; browser sessions, connection management, chat and Activity |
 | Application | Python 3.12 and FastAPI; identity, registry, chat orchestration and management API |
-| MCP | Official Python SDK; Streamable HTTP gateway and three separate upstream services |
+| MCP | Official Python SDK; Streamable HTTP gateway and clients |
 | Chat | Google Gen AI SDK and Gemini; tool selection and response generation |
 | Application data | PostgreSQL, SQLAlchemy and Alembic migrations |
-| Store | WordPress, WooCommerce, PHP and MariaDB |
-| Deployment | Docker images, Helm and K3s; k3d runs the local cluster |
+| Sample store | Optional: WordPress, WooCommerce and MariaDB, with three sample MCP services |
+| Deployment | One container image and PostgreSQL, started with Docker Compose |
 | Documentation | MkDocs with Material; built as a static site |
 
-Dependency lockfiles and container definitions record exact versions. See [development](development.md) for the source map and [deployment](operations.md) for runtime configuration.
+Dependency lockfiles and container definitions record exact versions. See [development](development.md) for the source map and [configuration](configuration.md) for settings.
 
 ## Design decisions
 
 | Decision | Alternatives considered | Reason |
 | --- | --- | --- |
 | One FastAPI service for identity, registry, gateway, chat and audit | Separate management API and gateway services | One team and one replica do not need independent scaling. A single process shares the session check, permission check and audit code across the console API, `/mcp` and chat. A split would add an internal API with its own authentication. The modules (`reeve/gateway.py`, `reeve/chat.py`) are separable if that changes. |
-| WooCommerce REST API for the commerce upstream | WP-CLI; SQL against MariaDB | REST applies WooCommerce's own validation, hooks and stock rules, and works between pods with a scoped key. WP-CLI would need a shell in the WordPress pod for every call, through `pods/exec` rights or a sidecar. SQL would bypass WooCommerce's rules, and its schema is not a stable interface. WP-CLI is still used once, by the bootstrap Job. |
+| WooCommerce REST API for the commerce upstream | WP-CLI; SQL against MariaDB | REST applies WooCommerce's own validation, hooks and stock rules, and works over the network with a scoped key. WP-CLI would need a shell on the store's server for every call. SQL would bypass WooCommerce's rules, and its schema is not a stable interface. |
 | Public tool names `slug__name_hash` | Server prefix only; opaque IDs | A prefix alone can still collide after names are sanitized and shortened. An eight-character hash of the original name keeps aliases unique and stable, and the readable part helps people and models. Aliases stay within 60 characters. |
 | SHA-256 for API keys, Argon2 for passwords | Argon2 for both | Keys are 256-bit random values, so a fast hash is not guessable, and every MCP request must look one up. Argon2 costs 64 MiB per check and would sit on that path. Passwords are low-entropy, so they need a slow hash. |
-| Registered upstream credentials in one Kubernetes Secret, referenced by key from PostgreSQL | Encrypted column in PostgreSQL | Values stay out of database dumps and registry rows, K3s encrypts the Secret at rest, and RBAC limits the gateway to `get` and `patch` on that one Secret. The gateway can read every registered credential; for one team that is the intended boundary. |
-| Build images on the node and import them into k3s | Push to a container registry | A single node needs no registry to run or pay for, and images never leave the host. Builds use the node's CPU and memory, and a multi-node cluster would need a registry; the chart already accepts registry image references. |
-| K3s everywhere: k3d locally, k3s on the server | kind; Minikube | Traefik, local-path storage and the NetworkPolicy controller behave the same in both places, so Helm values are the only difference. |
-| Gemini for chat, kept optional | Other hosted providers; a local model | The free tier is enough for a demonstration, and the provider is confined to `reeve/chat.py`. The gateway, keys and external clients work without any model key. |
+| Credentials encrypted in PostgreSQL, in the same row as their connection | A Kubernetes Secret; a separate secrets manager | Earlier versions used a Kubernetes Secret. Saving a connection then meant two writes that could succeed separately, every tool call waited on a lock and an API request, and Reeve could only run on Kubernetes. One row makes a change atomic, and a call reads the address, revision and credential together. The cost is that the secret key must be backed up apart from the database. |
+| A setup code printed in the log | An open first-run page; a default password; credentials in environment variables only | An open page lets whoever finds a new installation first take it over, and default passwords tend to stay. Reading the log proves access to the server. The code is derived from the secret key, so nothing is stored and every copy prints the same one. |
+| One image that serves the API, the MCP endpoint and the console | Separate web server for the console | One process and one address remove cross-origin rules and a proxy from every installation. The console is about 150 KB compressed, so serving it costs little. |
+| PostgreSQL as the only dependency | SQLite for small installations; Redis for shared limits | One database to support, test and back up. Row locks and advisory locks cover coordination between copies. |
+| Gemini for chat, kept optional | Other hosted providers; a local model | A free tier lets people try chat without paying, and the provider is confined to `reeve/chat.py`. The gateway, keys and external clients work without any model key. |
 
 ## Components
 
@@ -48,63 +49,28 @@ config:
 ---
 flowchart TB
     accTitle: Reeve service architecture
-    accDescr: The console and external clients reach the FastAPI application and MCP gateway. The gateway stores identity and activity in PostgreSQL and routes tools to three upstream MCP services. The commerce service calls WooCommerce, which stores its data in MariaDB and persistent WordPress files.
+    accDescr: The console and external clients reach the FastAPI application and MCP gateway. The gateway stores identity, encrypted credentials and activity in PostgreSQL and routes tools to the connected MCP servers, which call the store. Chat optionally uses a model provider.
     UI[React console] -->|Session cookie| API[FastAPI and MCP gateway]
     CLI[External MCP client] -->|Bearer key| API
     API --> PG[(PostgreSQL)]
-    API -->|Service credentials| MCP[Commerce, policies and shipping MCP]
-    MCP -->|Commerce REST calls| WP[WordPress + WooCommerce]
-    WP --> DATA[(MariaDB and WordPress files)]
+    API -->|Connection credentials| MCP[Connected MCP servers]
+    MCP -->|For example, REST| STORE[Your store]
+    API -.->|Optional| LLM[Model provider]
 ```
 
-The diagram groups the three MCP upstreams for readability; each runs independently. Chat calls Gemini from FastAPI and executes tools through the gateway. Storefront browsers connect directly to WordPress through ingress.
+FastAPI serves the console's static files and contains the identity, registry, gateway, chat and audit modules in one process. PostgreSQL stores users, hashed keys, sessions, invitations, connections with their encrypted credentials, tool catalogs, permissions, pending confirmations and audit records. Chat calls the model provider from FastAPI and executes tools through the gateway.
 
-The React dashboard is served as a static application. FastAPI contains the identity, registry, gateway, chat and audit modules in one deployment. PostgreSQL stores users, hashed keys, sessions, invitations, server metadata, tool catalogues, permissions, pending confirmations and audit records. The store runs WordPress with WooCommerce and its own MariaDB database. WordPress content, MariaDB and PostgreSQL each have persistent volumes.
+### Compose services
 
-Three independent Python processes expose Streamable HTTP MCP: WooCommerce, store policies and shipping estimates. The last two use versioned sample business rules. They return sample rules and estimates; neither connects to a live carrier or policy provider. WooCommerce owns products, checkout, prices and orders. Its adapter uses the WooCommerce REST API instead of bypassing application rules with SQL.
-
-The public ingress hosts are the dashboard and storefront. `/api` and `/mcp` on the console host route to FastAPI. Upstreams and databases have only ClusterIP services. Kubernetes NetworkPolicies and a separate gateway-to-upstream bearer credential prevent ordinary cluster workloads from using the MCP services.
-
-### Cluster topology
-
-Everything runs in the `reeve` namespace except the Traefik ingress controller. A default-deny NetworkPolicy blocks all pod traffic; each arrow below is an explicit allow rule. Pods without an arrow to them cannot be reached from anywhere.
-
-```mermaid
-flowchart LR
-    accTitle: Reeve cluster topology
-    accDescr: Traefik routes the console host to the dashboard and gateway and the store host to WordPress. Only the gateway reaches the three MCP upstreams and PostgreSQL. Only the WooCommerce upstream reaches WordPress, and only WordPress reaches MariaDB. The gateway may call the Kubernetes API and public HTTPS addresses.
-    NET((Internet)) -->|80, 443| T[Traefik<br>kube-system]
-    subgraph H[namespace reeve]
-        D[dashboard]
-        G[gateway]
-        WOO[woo-mcp]
-        POL[policies-mcp]
-        SHIP[shipping-mcp]
-        PG[(postgres)]
-        WP[wordpress]
-        DB[(mariadb)]
-    end
-    T -->|console host /| D
-    T -->|console host /api, /mcp| G
-    T -->|store host /| WP
-    G -->|8001, bearer| WOO
-    G -->|8001, bearer| POL
-    G -->|8001, bearer| SHIP
-    G -->|5432| PG
-    WOO -->|8080, signed REST| WP
-    WP -->|3306| DB
-    G -->|443| API[Kubernetes API]
-    G -->|443, public addresses only| EXT[Gemini and public MCP servers]
-```
-
-| Resource | Used by | Contents |
+| Service | Reachable from | Stores |
 | --- | --- | --- |
-| Secret `reeve-app-secrets` | Every workload except the dashboard, as environment variables | Database passwords, session secret, bootstrap administrator password, WooCommerce keys, bundled upstream tokens, Gemini key |
-| Secret `reeve-upstream-credentials` | Gateway, through the Kubernetes API (`get`, `patch` on this Secret only) | Credentials of registered upstreams |
-| Secret `reeve-ingress-tls` | Traefik (production only) | Certificate issued by cert-manager |
-| Volume `postgres-data` | PostgreSQL | Users, keys, sessions, registry, Activity |
-| Volume `mariadb-data` | MariaDB | WooCommerce products, orders and settings |
-| Volume `wordpress-data` | WordPress | Plugins, theme and uploads |
+| `reeve` | Your computer on port 8080, or the internet through `caddy` with `compose.https.yaml` | The generated secret key, in the `reeve-data` volume |
+| `postgres` | Other Compose services only | Everything else, in `postgres-data` |
+| `caddy` (HTTPS setup) | Ports 80 and 443 | Certificates, in `caddy-data` |
+
+The Reeve container runs without root, with a read-only file system, no Linux capabilities and `/data` as its only persistent path.
+
+The sample store adds WordPress with MariaDB, and three small MCP services. WooCommerce owns products, checkout, prices and orders; its adapter uses the REST API. The policies and shipping services answer from fixed sample rules and connect to no carrier. Their source is in `upstreams/`.
 
 ## One tool execution path
 
@@ -118,9 +84,8 @@ sequenceDiagram
     participant C as MCP client
     participant G as Gateway /mcp
     participant P as PostgreSQL
-    participant S as Credential Secret
-    participant U as woo-mcp
-    participant W as WooCommerce
+    participant U as MCP server
+    participant W as Store
     C->>G: tools/call with alias and arguments, Bearer user key
     G->>P: Look up key hash, load user and role
     G->>G: Resolve alias to server and original tool name
@@ -128,7 +93,8 @@ sequenceDiagram
     G->>G: Check server enabled and role permits the tool
     Note over G: Per-upstream slot and tool deadline start
     G->>G: Validate arguments in the schema worker
-    G->>S: Read this upstream's credential
+    G->>P: Read address, revision and encrypted credential
+    G->>G: Decrypt the credential in memory
     G->>U: tools/call with original name and server credential
     U->>W: Signed REST request
     W-->>U: JSON response
@@ -138,7 +104,7 @@ sequenceDiagram
     G-->>C: Result, or a clear error
 ```
 
-The user's key never leaves the gateway. Steps 6 to 12 run under the tool deadline, so a slow or dead upstream ends as a timeout for that call only. Policies and shipping follow the same path but answer from their own rules instead of calling WooCommerce.
+The user's key never leaves the gateway. Steps 6 to 13 run under the tool deadline, so a slow or dead upstream ends as a timeout for that call only. The revision check stops a call that waited from using a connection an administrator has since changed.
 
 Dashboard chat uses a short-lived, signed delegation token bound to the verified dashboard session. The gateway checks that session and the user's current role for each delegated call. Browser-supplied user IDs never establish identity. The chat module uses an HTTP MCP client for execution, so the same gateway authorization and audit code applies. The LLM and browser never receive upstream credentials.
 
@@ -197,60 +163,40 @@ Upstream calls bypass the MCP client's automatic output-schema validation and re
 
 Chat shares a provider-rate-limit cooldown across users in one gateway process. It honors structured retry hints and rejects excess concurrent requests immediately. The only automatic model retry is one explicit provider `503`; it retries that generation request without repeating completed tool calls. A quota error never triggers account switching or a write retry. See [provider rate limits](user-guide.md#provider-rate-limits) for user-facing recovery steps.
 
-Password hashing and verification share two non-queueing slots. Each Argon2 operation retains its 64 MiB memory cost; excess requests receive 503 with Retry-After instead of allocating another hash. Rate-limit bucket updates are synchronized across authentication threads. The limits keep concurrent hashing within the gateway's 512 MiB memory budget.
+Password hashing and verification share two non-queueing slots. Each Argon2 operation retains its 64 MiB memory cost; excess requests receive 503 with Retry-After instead of allocating another hash. Rate-limit bucket updates are synchronized across authentication threads. The limits keep concurrent hashing within a 512 MiB container, which CI checks against the built image.
 
 PostgreSQL connections and pool acquisition have five-second limits. Queries have a 15-second statement limit and a five-second lock-wait limit; TCP failure detection is configured on connections. MCP authentication and rejected-call auditing use bounded worker threads. The liveness route uses no database or worker-thread capacity, while readiness requires PostgreSQL. Database failures return a sanitized `503` response. Some request paths still use synchronous database queries, so the service does not promise uninterrupted responsiveness during every database failure.
 
 Every authenticated tool attempt creates an audit row before dispatch and finishes it with duration and outcome. Denied calls and recognizable revoked-key attempts retain user attribution. Audit records contain server/tool snapshots, not customer addresses or raw order payloads. A process crash can leave a pending record; it must not be reported as success.
 
-## Credentials and Kubernetes access
+## Credentials
 
 Random user API keys are shown once and stored as SHA-256 hashes. Their entropy makes a fast hash appropriate; human passwords use Argon2. Dashboard sessions are opaque random tokens with hashed storage, HttpOnly cookies and CSRF protection.
 
 Accepting an invitation signs in as the account and role recorded on that invitation. Acceptance and password login revoke the browser session they replace before issuing a fresh cookie. Other browser profiles retain their independent sessions. Tabs within one profile refresh their identity and discard the previous account's workspace state when an account changes.
 
-Bootstrap configuration lives in Kubernetes Secrets created by a setup script. Dynamically registered upstream credentials live in a dedicated mutable Secret; PostgreSQL stores references. Each bundled upstream reads its own service token from the application Secret. Editing or deleting the gateway's credential copy cannot change that service's authentication or prevent its pod from starting. The backend service account has get and patch rights on the mutable credential Secret only. It cannot enumerate other Secrets or create workloads. Kubernetes does not offer per-field authorization inside one Secret, so the gateway can read all registered upstream credentials. This is the intended trust boundary for one team.
+Connection credentials are encrypted with AES-256-GCM before they reach the database. The key comes from `REEVE_SECRET_KEY` through HKDF, separately from the key that signs sessions. Each value is bound to its connection, so a ciphertext copied to another row does not open, and it records which key sealed it, so an installation can [change its key](operations.md#change-the-secret-key). Values are decrypted in memory for a single call. The console and API report only whether a credential exists.
 
-Helm references existing Secrets instead of including credential values in release manifests. The setup script does not replace existing runtime credentials on a normal redeployment. K3s secret encryption is enabled at cluster creation. This protects datastore files at rest, not against a cluster administrator or a compromised gateway process.
+An administrator's edit locks the connection's row, checks that the administrator still has access, and saves the address, credential and permissions in one transaction. Changing the address clears the tool list and permissions, because it is a new trust decision.
 
-The first application start seeds the administrator and three bundled connections, then stores a bootstrap marker in PostgreSQL. Subsequent starts preserve registry deletions as well as edits and disabled states.
+A new installation offers setup until its first account exists. Unattended installations can provide the administrator and connections through the environment; those are read once, so later starts never bring back something an administrator deleted.
 
-## Store correctness
+## Sample store correctness
 
-The adapter uses OAuth 1.0 HMAC-SHA256 for internal HTTP requests, with credentials in the Authorization header. WooCommerce signs against its public home URL, so transport and signing origins are configured separately. The consumer secret is not sent in a URL. In production, external ingress uses TLS. The internal network remains a cluster trust boundary; request signing is not payload encryption.
+The adapter uses OAuth 1.0 HMAC-SHA256 for internal HTTP requests, with credentials in the Authorization header. WooCommerce signs against its public home URL, so transport and signing origins are configured separately. The consumer secret is not sent in a URL. Request signing is not payload encryption.
 
 Prices remain decimal strings and Python Decimal values. The sample store uses INR and Asia/Kolkata. Today's order bounds use the configured store timezone. Lists expose page counts so callers can request further pages. Order tools project only the fields needed for operations and shipping regions.
 
-## Local and production
+## Starting, upgrading and scaling
 
-Local k3d runs K3s with Traefik, local-path storage and an embedded NetworkPolicy controller. The same Helm chart accepts production hosts, TLS Secret references, storage class, sizes, image tags and resource settings. Production images can come from an accessible private registry or be built and imported directly on a single k3s node. The [VPS deployment procedure](operations.md#vps-configuration) uses the latter approach.
+Reeve waits up to a minute for PostgreSQL, then applies its migrations under an advisory lock, so copies that start together take turns. A wrong password or database name stops startup at once instead of waiting.
 
-Both environments install the same chart; only values change. Local values come from `deploy/values-local.yaml` plus `.runtime/values-runtime.yaml`, written by `scripts/deploy.ps1`. Production values come from `deploy/values-prod.yaml` plus `.runtime/values-vps.json`, written by `scripts/deploy-vps.sh`. Settings not listed use the chart defaults in both.
+Run one copy for now. Sessions, keys, invitations, confirmations and connection edits are safe across copies, but rate limits, per-connection call slots and the model provider cooldown are held in memory, and each copy would run its own connection checks. Removing those limits is on the [roadmap](https://github.com/satwiksps/harbor/blob/main/ROADMAP.md).
 
-| Setting | Local | Production |
-| --- | --- | --- |
-| Console and store hosts | `reeve.localhost`, `store.localhost` | DNS names passed to `deploy-vps.sh` |
-| Public URLs | `http://…:8080` | `https://…` |
-| Ingress TLS | None | `reeve-ingress-tls`, issued by cert-manager through the HTTP-01 issuer in `deploy/vps/tls.yaml` |
-| ACME solver NetworkPolicy | Off | On (`networkPolicy.allowAcmeHttp01`) |
-| Ingress controller | k3d's Traefik, published on `127.0.0.1:8080/8443` | Traefik with `externalTrafficPolicy: Local` and an HTTP-to-HTTPS redirect (`deploy/vps/traefik.yaml`) |
-| Session cookies | `gateway.secureCookies: false` | `true` |
-| Images | `:dev` tags, rebuilt by `bootstrap.ps1` | An immutable release tag, built on the node and imported into k3s |
-| Volumes (WordPress, MariaDB, PostgreSQL) | `local-path`, 2/2/1 GiB | `local-path`, 10/10/5 GiB |
-| Proxy trust | The node's pod CIDRs, discovered at deploy time | The node's pod CIDRs, discovered at deploy time |
-| API-server egress | The chart's default Service IP (`10.43.0.1/32`) and the node's internal IP, discovered at deploy time | The Kubernetes Service IP and the node's internal IP, both discovered at deploy time |
-| Credentials | `.secrets/development.json`, created by `bootstrap.ps1` | `.secrets/development.json` on the host, created by `prepare-secrets.py` |
-| Administrator email | From the local credential file | The `ADMIN_EMAIL` argument |
-
-Secret names, probes, resource limits and the remaining NetworkPolicies are the same in both environments.
-
-Each component runs one replica. PostgreSQL and MariaDB have no high-availability configuration, local-path volumes stay on one node, rate limits are process-local, and the gateway is not horizontally scaled. Moving to multiple nodes requires changes to storage, session handling and rate limiting before increasing replicas.
-
-Upgrades use versioned images and Helm. Application rollback is distinct from database rollback. Back up the databases and WordPress content before an incompatible migration. Do not assume `helm rollback` restores persistent data.
+Migrations only move forward. Going back to an earlier version means restoring a backup.
 
 ## References
 
 - [MCP Python SDK](https://py.sdk.modelcontextprotocol.io/)
 - [WooCommerce REST API](https://developer.woocommerce.com/docs/apis/rest-api/)
-- [K3s networking and policy enforcement](https://docs.k3s.io/networking/networking-services)
-- [K3s Secret encryption](https://docs.k3s.io/security/secrets-encryption)
+- [MCP specification](https://modelcontextprotocol.io/specification/latest)

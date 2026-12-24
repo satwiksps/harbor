@@ -1,9 +1,0 @@
-imagePullPolicy: IfNotPresent
-ingress:
-  consoleHost: reeve.localhost
-  storeHost: store.localhost
-urls:
-  console: http://reeve.localhost:8080
-  store: http://store.localhost:8080
-gateway:
-  secureCookies: false

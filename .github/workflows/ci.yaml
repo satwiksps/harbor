@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
         with:
           version: 0.12.23
       - run: uv venv .runtime/docs-venv --python 3.12
@@ -36,17 +36,12 @@ jobs:
       TEST_POSTGRES_URL: postgresql+psycopg://test:test@127.0.0.1:5432/test
     steps:
       - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
         with:
           version: 0.12.23
       - run: uv sync --frozen
       - run: uv run ruff check reeve upstreams tests scripts examples
       - run: uv run pytest -q -n auto
-      - name: Offline credential preparation checks
-        run: uv run python scripts/test-secret-preparation.py
-      - name: Offline local recovery guards
-        shell: pwsh
-        run: ./scripts/test-local-recovery.ps1
       - uses: actions/setup-node@v5
         with:
           node-version: '24'
@@ -95,27 +90,40 @@ jobs:
           if-no-files-found: ignore
           include-hidden-files: true
           retention-days: 7
-  chart:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v5
-      - name: Install pinned Helm and verify checksum
-        run: |
-          curl -fsSLO https://get.helm.sh/helm-v4.3.1-linux-amd64.tar.gz
-          curl -fsSLO https://get.helm.sh/helm-v4.3.1-linux-amd64.tar.gz.sha256sum
-          sha256sum -c helm-v4.3.1-linux-amd64.tar.gz.sha256sum
-          tar -xzf helm-v4.3.1-linux-amd64.tar.gz
-      - run: ./linux-amd64/helm lint deploy/chart -f deploy/values-local.yaml
-      - run: ./linux-amd64/helm lint deploy/chart -f deploy/values-prod.yaml
-      - run: ./linux-amd64/helm template reeve deploy/chart -f deploy/values-prod.yaml > /tmp/reeve-rendered.yaml
-  images:
+  install:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - run: docker build -t reeve:ci .
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          version: 0.12.23
+      - run: uv sync --frozen
+      - run: uv run playwright install --with-deps chromium
+      - name: Check every Compose file
+        env:
+          REEVE_DOMAIN: reeve.example.com
+        run: |
+          docker compose config -q
+          docker compose -f compose.yaml -f compose.sample-store.yaml config -q
+          docker compose -f compose.yaml -f compose.https.yaml config -q
+      - name: Install Reeve with the sample store
+        run: docker compose -f compose.yaml -f compose.sample-store.yaml up -d --build
+      - name: Set up and use the installation
+        run: uv run python -u -m tests.install_journey --sample-store
+      - name: Run the live checks
+        run: uv run python -u -m tests.acceptance
       - name: Verify authentication memory budget
-        run: python scripts/verify_auth_budget.py --image reeve:ci
-      - run: docker build -t reeve-dashboard:ci -f dashboard/Dockerfile .
-      - run: docker build -t reeve-wordpress:ci docker/wordpress
+        run: uv run python scripts/verify_auth_budget.py --image ghcr.io/satwiksps/reeve:latest
+      - name: Show container logs
+        if: failure()
+        run: docker compose -f compose.yaml -f compose.sample-store.yaml logs --tail 100
+      - name: Preserve screenshots
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: install-evidence
+          path: .runtime/
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 7

@@ -13,6 +13,7 @@ PUBLIC_DOCS = {
     "CONTRACT.md",
     "LICENSE",
     "brand-notes.md",
+    "configuration.md",
     "development.md",
     "external-clients.md",
     "getting-started.md",

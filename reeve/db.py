@@ -1,12 +1,21 @@
+import logging
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from reeve.models import Base
+
+logger = logging.getLogger("uvicorn.error")
+# Any fixed number works, as long as every copy of Reeve uses the same one.
+MIGRATION_LOCK = 7_233_833
+# The server answered, so waiting longer cannot help.
+PERMANENT_CONNECTION_ERRORS = ("authentication failed", "does not exist", "no pg_hba.conf entry")
 
 
 class Database:
@@ -48,6 +57,29 @@ class Database:
                 session.rollback()
                 raise
 
+    def wait_until_ready(self, timeout=60.0):
+        """Give a database that starts alongside Reeve time to accept connections."""
+        deadline, delay = time.monotonic() + timeout, 0.5
+        waiting = False
+        while True:
+            try:
+                with self.engine.connect() as connection:
+                    connection.execute(text("SELECT 1"))
+                if waiting:
+                    logger.info("Database is ready")
+                return
+            except OperationalError as exc:
+                if any(message in str(exc.orig) for message in PERMANENT_CONNECTION_ERRORS):
+                    raise
+                if time.monotonic() + delay >= deadline:
+                    logger.error("Database did not accept connections within %d seconds", timeout)
+                    raise
+                if not waiting:
+                    logger.info("Waiting for the database to accept connections")
+                    waiting = True
+                time.sleep(delay)
+                delay = min(delay * 2, 5)
+
     def migrate(self, testing=False):
         if testing:
             Base.metadata.create_all(self.engine)
@@ -58,5 +90,12 @@ class Database:
         config = Config()
         config.set_main_option("script_location", str(Path(__file__).parent / "migrations"))
         with self.engine.begin() as connection:
+            if self.engine.dialect.name == "postgresql":
+                # Copies that start together take turns; later ones find nothing to do.
+                connection.execute(text("SET LOCAL lock_timeout = 0"))
+                connection.execute(text("SET LOCAL statement_timeout = 0"))
+                connection.execute(
+                    text("SELECT pg_advisory_xact_lock(:key)"), {"key": MIGRATION_LOCK}
+                )
             config.attributes["connection"] = connection
             command.upgrade(config, "head")

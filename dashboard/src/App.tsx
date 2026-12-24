@@ -1,12 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
 import {
   Activity,
-  ArrowRight,
   ArrowUpRight,
   CircleHelp,
-  KeyRound,
-  LockKeyhole,
   LogOut,
   Menu,
   MessageSquare,
@@ -24,8 +20,9 @@ import {
   healthy,
   setCsrf,
 } from "./api";
-import type { AuthResponse, Health, Role, Server, User } from "./api";
+import type { AuthResponse, Health, Server, User } from "./api";
 import { Badge, ErrorBox, Logo, Spinner, Toast, useResource } from "./ui";
+import { authResponse, InviteAcceptance, Login, Setup } from "./Auth";
 import { Chat } from "./Chat";
 import { Connections } from "./Connections";
 import { Team } from "./Team";
@@ -50,33 +47,10 @@ function currentPage(): Page {
   const hash = location.hash.slice(1);
   return nav.some((n) => n.id === hash) ? (hash as Page) : "chat";
 }
-function authResponse(value: unknown): AuthResponse {
-  if (value && typeof value === "object") {
-    const response = value as Partial<AuthResponse>;
-    const user = response.user;
-    if (
-      typeof response.csrf_token === "string" &&
-      response.csrf_token &&
-      user &&
-      typeof user === "object" &&
-      ((typeof user.id === "string" && user.id) ||
-        (typeof user.id === "number" && Number.isFinite(user.id))) &&
-      typeof user.name === "string" &&
-      user.name.trim() &&
-      typeof user.email === "string" &&
-      user.email &&
-      (user.role === "admin" || user.role === "member")
-    )
-      return response as AuthResponse;
-  }
-  throw new Error(
-    "The workspace returned an invalid sign-in response. Please try again.",
-  );
-}
-
 export function App() {
   const [auth, setAuth] = useState<AuthResponse | null>();
   const [authError, setAuthError] = useState("");
+  const [setupRequired, setSetupRequired] = useState(false);
   const [page, setPage] = useState<Page>(currentPage);
   const [toast, setToast] = useState<{
     message: string;
@@ -110,6 +84,13 @@ export function App() {
     } catch (e) {
       if (request !== authRequest.current) return;
       if (e instanceof ApiError && e.status === 401) {
+        // A new installation has nobody who could sign in yet.
+        const required = await api<{ required?: boolean }>("/setup").then(
+          (status) => status?.required === true,
+          () => false,
+        );
+        if (request !== authRequest.current) return;
+        setSetupRequired(required);
         setCsrf("");
         setAuth(null);
       } else {
@@ -184,6 +165,17 @@ export function App() {
         <Logo />
         <Spinner label="Opening your workspace" />
       </div>
+    );
+  if (!auth && setupRequired)
+    return (
+      <Setup
+        onDone={(response) => {
+          enterWorkspace(response);
+          setSetupRequired(false);
+          history.replaceState({}, "", "/#connections");
+          setPage("connections");
+        }}
+      />
     );
   if (!auth || isSignIn)
     return (
@@ -525,253 +517,5 @@ function Workspace({
       </div>
       {children}
     </div>
-  );
-}
-
-function AuthLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="auth-layout">
-      <div className="auth-intro">
-        <Logo />
-        <div className="auth-story">
-          <p className="eyebrow">CONNECTED COMMERCE</p>
-          <h1>
-            Your store. <br />
-            Your tools. <br />
-            <span>One workspace.</span>
-          </h1>
-          <p>
-            Manage WooCommerce tools, teammate access, and AI actions in one
-            workspace.
-          </p>
-          <div className="auth-principles">
-            <span>
-              <Network size={18} />
-              One gateway for connected tools
-            </span>
-            <span>
-              <ShieldCheck size={18} />
-              Permission to act, built in
-            </span>
-            <span>
-              <Activity size={18} />A clear record of every action
-            </span>
-          </div>
-        </div>
-        <div className="auth-footnote">
-          Open source under Apache 2.0 <span>Reeve</span>
-        </div>
-      </div>
-      <main className="auth-form-side">
-        {children}
-        <p className="auth-support">
-          <CircleHelp size={15} />
-          Need access? Ask your workspace administrator.
-        </p>
-      </main>
-    </div>
-  );
-}
-
-function Login({
-  error: initialError,
-  retryAuth,
-  switchingAccount = false,
-  onLogin,
-}: {
-  error: string;
-  retryAuth: () => Promise<void>;
-  switchingAccount?: boolean;
-  onLogin: (auth: AuthResponse) => void;
-}) {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      onLogin(
-        authResponse(
-          await api<unknown>("/auth/login", {
-            method: "POST",
-            body: { email, password },
-          }),
-        ),
-      );
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <AuthLayout>
-      <form className="auth-form" onSubmit={submit}>
-        <div className="auth-icon">
-          <LockKeyhole size={22} />
-        </div>
-        <p className="eyebrow">WORKSPACE SIGN IN</p>
-        <h2>Welcome back.</h2>
-        <p className="muted">
-          {switchingAccount
-            ? "Sign in with the account you want to use in this browser. Other open workspace tabs will use this account too."
-            : "Sign in to your Reeve workspace."}
-        </p>
-        {(error || initialError) && (
-          <ErrorBox
-            message={error || initialError}
-            retry={!error && !busy ? retryAuth : undefined}
-          />
-        )}
-        <label>
-          Email address
-          <input
-            type="email"
-            required
-            autoComplete="username"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@company.com"
-            autoFocus
-          />
-        </label>
-        <label>
-          Password
-          <input
-            type="password"
-            required
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Enter your password"
-          />
-        </label>
-        <button className="button primary full" disabled={busy}>
-          {busy ? (
-            <Spinner label="Signing in" />
-          ) : (
-            <>
-              Sign in <ArrowRight size={17} />
-            </>
-          )}
-        </button>
-        <p className="form-note">
-          Use the email associated with your workspace invitation.
-        </p>
-      </form>
-    </AuthLayout>
-  );
-}
-
-function InviteAcceptance({
-  token,
-  onAccepted,
-}: {
-  token: string;
-  onAccepted: (auth: AuthResponse) => void;
-}) {
-  const invite = useResource<{ email: string; role: Role; expires_at: string }>(
-    `/invites/${encodeURIComponent(token)}`,
-  );
-  const [name, setName] = useState("");
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      const response = authResponse(
-        await api<unknown>("/auth/accept-invite", {
-          method: "POST",
-          body: { token, name: name.trim(), password },
-        }),
-      );
-      setPassword("");
-      onAccepted(response);
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <AuthLayout>
-      <form className="auth-form" onSubmit={submit}>
-        <div className="auth-icon">
-          <KeyRound size={22} />
-        </div>
-        <p className="eyebrow">TEAM INVITATION</p>
-        <h2>Join your workspace.</h2>
-        {invite.loading && <Spinner label="Checking invitation" />}
-        {invite.error && (
-          <ErrorBox message={invite.error} retry={invite.refresh} />
-        )}{" "}
-        {invite.data && (
-          <>
-            <p className="muted">
-              You have been invited as{" "}
-              {invite.data.role === "admin"
-                ? "an administrator"
-                : "a team member"}
-              .
-            </p>
-            <p className="notice invitation-session-note">
-              Accepting signs you in as {invite.data.email} in this browser,
-              including other open workspace tabs.
-            </p>
-            <label>
-              Email address
-              <input type="email" value={invite.data.email} disabled />
-            </label>
-            <label>
-              Your name
-              <input
-                required
-                minLength={2}
-                maxLength={100}
-                autoComplete="name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                autoFocus
-              />
-            </label>
-            <label>
-              Create a password
-              <input
-                type="password"
-                required
-                minLength={12}
-                maxLength={128}
-                autoComplete="new-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-              <span className="field-hint">Use at least 12 characters.</span>
-            </label>
-            {error && <ErrorBox message={error} />}
-            <button className="button primary full" disabled={busy}>
-              {busy ? (
-                <Spinner label="Creating account" />
-              ) : (
-                <>
-                  Accept invitation
-                  <ArrowRight size={17} />
-                </>
-              )}
-            </button>
-          </>
-        )}
-        <a className="text-button invitation-sign-in" href="/login">
-          Already joined? Sign in to your account <ArrowRight size={15} />
-        </a>
-      </form>
-    </AuthLayout>
   );
 }

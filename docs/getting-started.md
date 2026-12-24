@@ -1,116 +1,90 @@
 # Installation
 
-Run the complete Reeve system on a Windows machine with Docker Desktop. Commands below run in PowerShell 7 from the repository root. For a Linux server deployment, use [Deployment and recovery](operations.md#vps-configuration).
+Reeve runs as one container next to a PostgreSQL database. Docker Compose starts both.
 
-You will get a local console, a sample WooCommerce store and one MCP endpoint. Clone the [Reeve repository](https://github.com/satwiksps/harbor) to get started. If you already have an account on a running Reeve instance, go straight to [Using the console](user-guide.md).
+## Before you start
 
-## Prerequisites
+You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose 2.24 or newer, Git, and about 1 GB of free memory. The optional sample store needs another 1 GB. Linux, macOS and Windows all work.
 
-| Requirement | Purpose |
+## Start Reeve
+
+```sh
+git clone https://github.com/satwiksps/harbor.git reeve
+cd reeve
+docker compose up -d --wait
+```
+
+The first start builds the image, which takes a few minutes. When it finishes, ask Reeve for the setup link:
+
+```sh
+docker compose logs reeve
+```
+
+```text
+Reeve has no administrator yet. Finish setup at http://localhost:8080/setup#k3v9q-...
+```
+
+Open that link and create the administrator account. The code in the link stops anyone else from claiming a new installation, and it stops working once the account exists.
+
+Reeve only accepts connections from your own computer at this point. To share it with a team, [put it behind HTTPS](configuration.md#share-reeve-with-a-team) first.
+
+## Try the sample store
+
+The sample store is a WooCommerce shop with made-up products, already connected to Reeve. Use it to try things without touching a real store:
+
+```sh
+docker compose -f compose.yaml -f compose.sample-store.yaml up -d
+```
+
+| Address | What it is |
 | --- | --- |
-| Docker Desktop with Linux containers running | Hosts the dedicated k3d Kubernetes cluster |
-| PowerShell 7 (`pwsh`), Git and `kubectl` | Runs setup and manages the cluster |
-| Python 3.12 and [uv](https://docs.astral.sh/uv/getting-started/installation/) | Installs the locked Python environment |
-| At least 8 GB allocated to Docker | The project node is capped at 6 GB |
-| Available ports 8080 and 8443 | Local ingress, bound to loopback |
-| Internet access for initial setup | Downloads images and dependencies |
-| Node.js 24, when developing the frontend or using MCP Inspector | Not required for the containerized dashboard build |
+| [localhost:8080](http://localhost:8080) | Reeve |
+| [localhost:8081](http://localhost:8081) | The shop, where you can place cash-on-delivery test orders |
+| [localhost:8081/wp-admin](http://localhost:8081/wp-admin) | Store admin; sign in as `storekeeper` with password `sample-store-only` |
 
-Leave enough free host memory for Windows and Docker in addition to the 6 GB cluster. Run image builds and browser tests sequentially on memory-constrained machines. The bootstrap script installs pinned Helm and k3d versions under `.tools`; you do not need to install them globally.
+Connections are added when Reeve starts for the first time. If you already set Reeve up without the sample store, add them yourself in **Connections**, or [start over](#start-over).
 
-Clone the repository and open PowerShell in the checkout before continuing.
+The sample passwords and keys are public. Never expose this setup to the internet.
 
-## Prepare the checkout
+## Connect your own tools
 
-Check that the required commands are available:
+Open **Connections** and choose **Add connection**. Enter the address of any MCP server that uses Streamable HTTP, and its token if it needs one. New tools start as administrator-only. Review each tool, then allow members to use the ones that only read data.
 
-```powershell
-pwsh --version
-git --version
-uv --version
-kubectl version --client
-docker info --format '{{.ServerVersion}}'
+For a WooCommerce store, install the [WordPress MCP Adapter](https://developer.woocommerce.com/docs/features/mcp/) and add its address. A built-in WooCommerce connection that needs no plugin is on the [roadmap](https://github.com/satwiksps/harbor/blob/main/ROADMAP.md).
+
+Then create a personal key under **Team & keys** and [connect an AI client](external-clients.md).
+
+## Turn on the built-in assistant
+
+The console's chat uses Google Gemini and is optional. Create a key in [Google AI Studio](https://aistudio.google.com/apikey), then put it in a file named `.env` next to `compose.yaml`:
+
+```text
+GEMINI_API_KEY=your-key
 ```
 
-If the last command cannot reach Docker, start Docker Desktop and wait for its Linux engine before continuing.
+Run `docker compose up -d` again to apply it.
 
-Install the locked Python environment:
+## Stop, start and remove
 
-```powershell
-uv sync --frozen
+```sh
+docker compose stop     # stop, keep everything
+docker compose up -d    # start again
 ```
 
-## Configure optional chat
+### Start over
 
-For chat, save only your Gemini API key in the ignored local key file:
+This deletes every account, connection and activity record, and the sample store if you used it:
 
-```powershell
-New-Item -ItemType Directory -Force .secrets | Out-Null
-notepad .secrets/gemini-api-key.txt
+```sh
+docker compose -f compose.yaml -f compose.sample-store.yaml down --volumes
 ```
 
-Save and close the editor. Do not commit or share this file. The configured model is `gemini-3.1-flash-lite`. Provider access, pricing and quota depend on your Google account; check [Google's pricing and quota](https://ai.google.dev/gemini-api/docs/pricing) before sending requests.
+## If something goes wrong
 
-You can skip the key to use management and MCP without chat. Chat reports that the provider is unavailable instead of returning a simulated answer. To configure it later, create the file and rerun bootstrap.
-
-## Start the system
-
-For a new installation, run:
-
-```powershell
-pwsh -File scripts/bootstrap.ps1
-```
-
-Initial setup takes several minutes. The script:
-
-1. Verifies the local tools and starts the dedicated `reeve` cluster.
-2. Generates random credentials in `.secrets/development.json` and creates Kubernetes Secrets.
-3. Builds and imports the application, dashboard and WordPress images.
-4. Installs the Helm chart and initializes the store and gateway.
-
-Bootstrap switches the current Kubernetes context to `k3d-reeve`. It does not remove other Docker resources.
-
-Rerunning bootstrap preserves existing store and gateway data. It does not replace connection credentials that administrators have changed. Keep `.secrets/development.json`: editing or replacing it does not rotate passwords already stored in the databases. To resume or upgrade an existing installation, retain its credentials and follow [Deployment and recovery](operations.md).
-
-## Sign in
-
-| Service | Local address |
+| What you see | What to do |
 | --- | --- |
-| Reeve | [reeve.localhost:8080](http://reeve.localhost:8080) |
-| Storefront | [store.localhost:8080](http://store.localhost:8080) |
-| WordPress administration | [store.localhost:8080/wp-admin/](http://store.localhost:8080/wp-admin/) |
-| MCP endpoint | `http://reeve.localhost:8080/mcp` |
-
-The `.localhost` names resolve to loopback. No Windows hosts-file change is needed. These addresses refer to the machine running the cluster, not a hosted demonstration.
-
-Open `.secrets/development.json` in your editor to find `admin_email`, `admin_password`, `wordpress_admin_user` and `wordpress_admin_password`. Bootstrap restricts the directory to your Windows account and never prints passwords. Keep the file and login details private.
-
-Reeve and WordPress have separate accounts. The Reeve administrator credentials do not sign you into WordPress.
-
-## Check the first run
-
-1. Sign in to Reeve with `admin_email` and `admin_password`.
-2. Open **Connections**. WooCommerce, Store policies and Shipping should show **Connected**, with nine tools in total.
-3. Open the storefront. A fresh installation contains three starter products.
-4. If chat is configured, ask `What products are in the store?` and expand the returned tool result. Without a provider key, the chat notice is expected.
-5. Open **Activity** after a tool call and check that it is attributed to your account.
-
-A **Connected** status means Reeve can discover the service's tools. It does not verify a WooCommerce data request or Gemini quota. The first chat read checks both paths. Without chat, use [MCP Inspector](external-clients.md#mcp-inspector) to make a read call without a model provider. Continue with [Using the console](user-guide.md) to manage access and work with the store.
-
-If the page does not load, first check Docker and the bootstrap output. If a connection is Unreachable, open its error details. For a provider quota error, wait for quota to become available; changing gateway permissions will not fix it. The [troubleshooting guide](operations.md#troubleshooting) covers cluster and dependency failures.
-
-## Stop and resume
-
-Stop the project cluster while retaining its data:
-
-```powershell
-pwsh -File scripts/stop.ps1
-```
-
-Resume the same checkout with its existing images:
-
-```powershell
-pwsh -File scripts/bootstrap.ps1 -SkipBuild
-```
-
-After code changes, omit `-SkipBuild` so the new images are built. For backups, removal or local port recovery, use [Deployment and recovery](operations.md).
+| `port is already allocated` | Another program uses port 8080. Set `REEVE_HOST_PORT=8090` in `.env` and start again |
+| "Open Reeve at ..." when signing in | You opened a different address, such as `127.0.0.1` instead of `localhost`. Use the one shown, or set `REEVE_PUBLIC_URL` |
+| No setup link in the log | An administrator already exists. If you lost the password, [reset it](operations.md#reset-a-password) |
+| `Waiting for the database` for more than a minute | Run `docker compose logs postgres` and look for the reason |
+| A sample connection is Unreachable | The store takes a minute or two on first start. Reeve checks again every 15 seconds |
