@@ -214,6 +214,7 @@ Every push runs:
 
 - the Python tests, including the PostgreSQL cases, and the seven browser suites with fixtures
 - a clean Compose installation with the sample store, set up through a real browser, followed by the acceptance suite
+- the same installation with two copies behind the proxy, which are stopped and killed while a client works
 - a check that password hashing stays inside its memory budget in the built image
 - the documentation build
 - CodeQL for the Python, TypeScript and workflow code

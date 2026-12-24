@@ -36,9 +36,9 @@ With Compose, only Reeve (or Caddy, in the HTTPS setup) is published. The databa
 
 Tool and discovery calls have deadlines, output limits and per-upstream concurrency limits. Untrusted schemas accept only in-document references and run in a killable worker. Validation has a two-second execution deadline, a separate five-second process readiness limit, structural input limits and a Linux memory limit. Both deadlines remain within the enclosing operation's timeout.
 
-Password hashing has two shared, non-queueing slots. Excess requests receive a temporary capacity error instead of allocating another Argon2 operation. Authentication and gateway traffic also have process-local rate limits. Forwarded addresses are believed only from `REEVE_TRUSTED_PROXIES`, so clients cannot choose their own. Users behind the same NAT can still share a bucket.
+Password hashing has two shared, non-queueing slots. Excess requests receive a temporary capacity error instead of allocating another Argon2 operation. Sign-in, setup and gateway traffic have rate limits that count across every copy of Reeve. Forwarded addresses are believed only from `REEVE_TRUSTED_PROXIES`, so clients cannot choose their own. Users behind the same NAT can still share a bucket.
 
-These controls bound ordinary application work; they do not provide distributed rate limiting, high availability or DDoS protection.
+These controls bound ordinary application work; they do not protect against a distributed attack from many addresses. Put a service made for that in front of a public installation if you expect one.
 
 Writes are not automatically retried. A response can be lost after the store commits an operation. Reconcile the store state before retrying; a unique SKU helps identify a product creation but does not guarantee exactly-once delivery.
 

@@ -16,8 +16,10 @@ from starlette.requests import Request as StarletteRequest
 from reeve.chat import ChatAgent
 from reeve.config import Settings, check_secret_key, ensure_secret_key
 from reeve.console import Frontend, find_console
+from reeve.coordination import RateLimiter
 from reeve.db import Database
 from reeve.gateway import Gateway, credential_owner
+from reeve.jobs import BackgroundJobs
 from reeve.models import (
     ApiKey,
     Audit,
@@ -46,7 +48,6 @@ from reeve.schemas import (
 )
 from reeve.security import (
     Principal,
-    RateLimiter,
     authenticate,
     check_password,
     csrf,
@@ -78,7 +79,16 @@ def public_user(user):
 def public_key(key):
     return {
         field: iso(getattr(key, field))
-        for field in ("id", "name", "prefix", "user_id", "created_at", "last_used_at", "revoked_at")
+        for field in (
+            "id",
+            "name",
+            "prefix",
+            "user_id",
+            "created_at",
+            "expires_at",
+            "last_used_at",
+            "revoked_at",
+        )
     }
 
 
@@ -109,7 +119,7 @@ def public_server(server):
 
 def renew_credentials(db, vault):
     """After a secret key change, encrypt older credentials with the new key."""
-    with db.session() as session:
+    with db.startup_session() as session:
         rows = session.scalars(select(Upstream).where(Upstream.credential.is_not(None)))
         for row in rows:
             if vault.is_current(row.credential):
@@ -126,7 +136,12 @@ class BoundaryMiddleware:
     def __init__(self, app, db, settings, limiter):
         self.app, self.db, self.settings, self.limiter = app, db, settings, limiter
 
-    def record_rejected_call(self, bearer, body):
+    def admit(self, bearer):
+        principal = authenticate(self.db, self.settings, bearer=bearer)
+        self.limiter.check("mcp:" + principal.id, 120)
+        return principal
+
+    def record_rejected_call(self, bearer, body, reason):
         if body.get("method") != "tools/call":
             return
         with self.db.session() as session:
@@ -142,7 +157,7 @@ class BoundaryMiddleware:
                         tool_name=str(body.get("params", {}).get("name", "unknown"))[:150],
                         request_id=str(body.get("id", uid()))[:100],
                         outcome="denied",
-                        error="Gateway authentication or rate limit rejected the call",
+                        error=reason,
                     )
                 )
 
@@ -206,17 +221,14 @@ class BoundaryMiddleware:
             try:
                 # A slow database connect must not stop the event loop, including
                 # health probes and requests which already have database capacity.
-                principal = await run_in_threadpool(
-                    authenticate, self.db, self.settings, bearer=bearer
-                )
-                self.limiter.check("mcp:" + principal.id, 120)
+                principal = await run_in_threadpool(self.admit, bearer)
                 scope["reeve.principal"] = principal
             except HTTPException as exc:
-                # Revoked keys can still be attributed, but they never authorize execution.
+                # Revoked and expired keys can still be attributed, but never authorize a call.
                 if bearer and not bearer.startswith("chat.") and request.method == "POST":
                     try:
                         body = await request.json()
-                        await run_in_threadpool(self.record_rejected_call, bearer, body)
+                        await run_in_threadpool(self.record_rejected_call, bearer, body, exc.detail)
                     except Exception:
                         logger.warning("Unable to record rejected MCP request")
                 return await JSONResponse(
@@ -255,7 +267,7 @@ def create_app(settings: Settings | None = None):
     vault = Vault(settings.secret_key, settings.retired_secret_keys)
     gateway = Gateway(db, settings, vault)
     agent = ChatAgent(settings, db, gateway)
-    limiter = RateLimiter()
+    limiter = RateLimiter(db)
 
     @asynccontextmanager
     async def lifespan(application):
@@ -264,7 +276,7 @@ def create_app(settings: Settings | None = None):
         await run_in_threadpool(db.wait_until_ready)
         await run_in_threadpool(db.migrate, settings.testing)
         renew_credentials(db, vault)
-        with db.session() as session:
+        with db.startup_session() as session:
             existing_installation = session.scalar(select(User).limit(1)) is not None
             if settings.admin_email and not existing_installation:
                 if len(settings.admin_password) < 12:
@@ -308,7 +320,8 @@ def create_app(settings: Settings | None = None):
                     setup_code(settings.secret_key),
                 )
         async with gateway.server.session_manager.run():
-            task = asyncio.create_task(gateway.supervise()) if not settings.testing else None
+            jobs = BackgroundJobs(db, gateway, settings)
+            task = asyncio.create_task(jobs.run()) if not settings.testing else None
             try:
                 yield
             finally:
@@ -625,7 +638,13 @@ def create_app(settings: Settings | None = None):
                 raise HTTPException(404, "Active member not found")
             token = "reeve_" + random_token()
             key = ApiKey(
-                user_id=user_id, name=body.name.strip(), prefix=token[:12], token_hash=digest(token)
+                user_id=user_id,
+                name=body.name.strip(),
+                prefix=token[:12],
+                token_hash=digest(token),
+                expires_at=now() + timedelta(days=body.expires_in_days)
+                if body.expires_in_days
+                else None,
             )
             session.add(key)
             session.flush()
@@ -781,7 +800,7 @@ def create_app(settings: Settings | None = None):
 
     @app.post("/api/chat")
     async def chat(body: ChatBody, principal=Depends(current)):
-        limiter.check("chat:" + principal.id, 12)
+        await run_in_threadpool(limiter.check, "chat:" + principal.id, 12)
         return await agent.run(principal, body.messages)
 
     @app.post("/api/chat/confirm")

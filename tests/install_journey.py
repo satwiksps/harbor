@@ -26,7 +26,8 @@ from tests.deployed_config import credentials_path
 ROOT = Path(__file__).resolve().parents[1]
 BASE = os.getenv("REEVE_URL", "http://localhost:8080")
 OUTPUT = Path(os.getenv("REEVE_TEST_OUTPUT_DIR", ".runtime/install-journey"))
-FILES = ["-f", "compose.yaml"]
+# COMPOSE_FILE selects the files instead, as it does for docker compose itself.
+FILES = [] if os.getenv("COMPOSE_FILE") else ["-f", "compose.yaml"]
 
 
 def compose(*arguments):
@@ -134,6 +135,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--sample-store", action="store_true")
     options = parser.parse_args()
-    if options.sample_store:
+    if options.sample_store and FILES:
         FILES += ["-f", "compose.sample-store.yaml"]
     asyncio.run(main(options.sample_store))

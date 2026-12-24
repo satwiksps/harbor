@@ -33,4 +33,4 @@ Reeve is an MCP **gateway**. AI clients connect to one address with a personal k
 
 ## Current limits
 
-Reeve has not reached 1.0. Today it serves one team per installation and runs as a single copy. External AI clients that use an administrator's key can change data without a separate approval, so give people member keys. Built-in store connectors, approval rules for every client and OAuth sign-in are on the [roadmap](https://github.com/satwiksps/harbor/blob/main/ROADMAP.md).
+Reeve has not reached 1.0. Today it serves one team per installation. External AI clients that use an administrator's key can change data without a separate approval, so give people member keys. Built-in store connectors, approval rules for every client and OAuth sign-in are on the [roadmap](https://github.com/satwiksps/harbor/blob/main/ROADMAP.md).

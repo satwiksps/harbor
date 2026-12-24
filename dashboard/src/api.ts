@@ -44,6 +44,7 @@ export interface ApiKey {
   prefix: string;
   user_id: number | string;
   created_at: string;
+  expires_at?: string | null;
   last_used_at?: string;
   revoked_at?: string;
 }
@@ -222,6 +223,13 @@ export function errorMessage(error: unknown) {
   return error instanceof Error
     ? error.message
     : "Something went wrong. Please try again.";
+}
+export function day(value: string) {
+  return new Date(value).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }
 export function date(value?: string, full = false) {
   if (!value) return "Not yet";

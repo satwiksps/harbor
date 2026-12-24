@@ -50,7 +50,7 @@ Conversation content stays in memory in the current browser tab. Reloading, sign
 
 ### Provider rate limits
 
-If Gemini returns a quota error, chat keeps your message available to retry and shows a countdown before you can send it again. It does not resend automatically. Reeve pauses new model requests across users of that gateway process during this cooldown. It uses the provider's retry hint when available, otherwise 60 seconds. A cooldown ending does not guarantee that daily quota has reset. Connections, Activity and [direct MCP calls](external-clients.md#connect) remain available without Gemini.
+If Gemini returns a quota error, chat keeps your message available to retry and shows a countdown before you can send it again. It does not resend automatically. Reeve pauses new model requests for everyone using the same copy of Reeve during this cooldown. It uses the provider's retry hint when available, otherwise 60 seconds. A cooldown ending does not guarantee that daily quota has reset. Connections, Activity and [direct MCP calls](external-clients.md#connect) remain available without Gemini.
 
 [Gemini quotas](https://ai.google.dev/gemini-api/docs/rate-limits) apply per project, not per API key. Check the configured project's limits in Google AI Studio. Extra keys do not increase that project's allowance. To use less quota, ask focused questions, request smaller result pages, and start a new chat when earlier context is no longer needed. Reeve does not switch accounts or enable billing automatically.
 
@@ -78,7 +78,9 @@ An invalid, expired or used link leaves the current session unchanged. An existi
 
 ## Create an API key
 
-Open **My API keys** as a member, or **Team & keys** as an administrator. Select **Create key**, give it a recognizable name and copy the full key when it appears. The complete key is shown only once. Administrators can also issue a key for another active user; that key uses the selected user's permissions.
+Open **My API keys** as a member, or **Team & keys** as an administrator. Select **Create key**, give it a recognizable name, choose when it expires and copy the full key when it appears. The complete key is shown only once. Administrators can also issue a key for another active user; that key uses the selected user's permissions.
+
+Keys last 90 days unless you choose otherwise. The list marks a key **Expires soon** in its last week and **Expired** after that. An expired key cannot be extended: create a new one and replace it in the client. Choose **Never** only for something that has to run unattended.
 
 An external client needs the gateway's `/mcp` URL and the key as a bearer credential. It does not receive store or upstream credentials. Keep the key private, and revoke it when the client no longer needs access.
 
@@ -126,6 +128,6 @@ Latency measures the complete gateway call, including waiting, connection setup 
 | Activity overview is unavailable | Use **Try again**; the history can remain available while summary metrics are unavailable |
 | No calls in this window | Choose a longer window or change your filters |
 | Approval expired or the tool changed | Make a new request and review a fresh proposal |
-| Key was revoked or the session expired | Sign in again or create a new permitted key |
+| Key was revoked or expired, or the session ended | Create a new key, or sign in again |
 
 For service and deployment failures, use [Troubleshooting](operations.md#troubleshooting). For permission boundaries, read [Security](threat-model.md).

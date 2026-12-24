@@ -26,6 +26,12 @@ updates:
     directory: /
     schedule: {interval: weekly}
     commit-message: {prefix: "build"}
+    ignore:
+      # A new major database version cannot read the old one's files. Upgrade by hand, with a guide.
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
+      - dependency-name: mariadb
+        update-types: [version-update:semver-major, version-update:semver-minor]
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: monthly}

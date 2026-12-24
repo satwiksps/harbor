@@ -16,6 +16,8 @@ def main():
         proxy_headers=True,
         forwarded_allow_ips=settings.trusted_proxies,
         server_header=False,
+        # Let calls finish when a copy is replaced. Tools have 15 seconds by default.
+        timeout_graceful_shutdown=25,
     )
 
 

@@ -2,13 +2,12 @@ import base64
 import hashlib
 import hmac
 import json
-import math
 import secrets
 import time
-from collections import defaultdict, deque
 from contextlib import contextmanager
 from dataclasses import dataclass
-from threading import BoundedSemaphore, Lock
+from datetime import timedelta
+from threading import BoundedSemaphore
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
@@ -21,6 +20,8 @@ password_hasher = PasswordHasher()
 # Argon2 uses 64 MiB per operation. Two slots leave headroom within the
 # single gateway's 512 MiB limit; overload must not create an unbounded queue.
 _password_slots = BoundedSemaphore(2)
+# Recording every use would make one client's simultaneous calls wait for each other.
+LAST_USED_PRECISION = timedelta(minutes=1)
 
 
 @contextmanager
@@ -99,6 +100,10 @@ def delegation_session(secret: str, token: str) -> str:
         raise HTTPException(401, "Invalid or expired chat credential") from None
 
 
+def has_expired(key: ApiKey) -> bool:
+    return key.expires_at is not None and key.expires_at <= now()
+
+
 def authenticate(db, settings, *, cookie=None, bearer=None) -> Principal:
     with db.session() as session:
         login = None
@@ -112,6 +117,8 @@ def authenticate(db, settings, *, cookie=None, bearer=None) -> Principal:
                 key = session.scalar(select(ApiKey).where(ApiKey.token_hash == digest(bearer)))
                 if not key or key.revoked_at:
                     raise HTTPException(401, "Invalid or revoked API key")
+                if has_expired(key):
+                    raise HTTPException(401, "This API key has expired. Create a new one in Reeve.")
         elif cookie:
             login = session.scalar(
                 select(LoginSession).where(LoginSession.token_hash == digest(cookie))
@@ -123,7 +130,9 @@ def authenticate(db, settings, *, cookie=None, bearer=None) -> Principal:
         user = session.get(User, key.user_id if key else login.user_id)
         if not user or not user.active:
             raise HTTPException(401, "Account is inactive")
-        if key:
+        if key and (
+            not key.last_used_at or now() - key.last_used_at > LAST_USED_PRECISION
+        ):
             key.last_used_at = now()
         return Principal(
             user.id,
@@ -142,6 +151,8 @@ def refresh_principal(db, principal):
             key = session.get(ApiKey, principal.key_id)
             if not key or key.user_id != principal.id or key.revoked_at:
                 raise HTTPException(401, "API key was revoked while the call was waiting")
+            if has_expired(key):
+                raise HTTPException(401, "API key expired while the call was waiting")
         elif principal.session_id:
             login = session.get(LoginSession, principal.session_id)
             if (
@@ -161,39 +172,3 @@ def refresh_principal(db, principal):
         return Principal(
             user.id, user.email, user.name, user.role, principal.session_id, principal.key_id
         )
-
-
-class RateLimiter:
-    """Bounded single-replica abuse guard, intentionally not a distributed quota system."""
-
-    def __init__(self):
-        self.buckets = defaultdict(deque)
-        self.lock = Lock()
-
-    def check(self, key: str, limit: int, window: int = 60):
-        # FastAPI's synchronous authentication handlers run in different threads.
-        with self.lock:
-            self._check(key, limit, window)
-
-    def _check(self, key: str, limit: int, window: int):
-        instant = time.monotonic()
-        if key not in self.buckets and len(self.buckets) >= 4096:
-            self.buckets = defaultdict(
-                deque, {k: q for k, q in self.buckets.items() if q and q[-1] > instant - window}
-            )
-            # Keep existing callers' limits intact under a flood of new identities.
-            # Evicting active buckets would let those callers reset their allowance.
-            if len(self.buckets) >= 4096:
-                raise HTTPException(
-                    429, "Too many requests. Retry shortly.", headers={"Retry-After": "1"}
-                )
-        bucket = self.buckets[key]
-        while bucket and bucket[0] <= instant - window:
-            bucket.popleft()
-        if len(bucket) >= limit:
-            retry_after = max(1, math.ceil(bucket[0] + window - instant))
-            raise HTTPException(
-                429, "Too many requests. Retry shortly.",
-                headers={"Retry-After": str(retry_after)},
-            )
-        bucket.append(instant)

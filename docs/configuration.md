@@ -41,7 +41,29 @@ Any platform that runs a container and offers PostgreSQL 15 or newer works. Buil
 
 Reeve listens on `PORT` when it is set, and on 8080 otherwise. Use `/health/ready` as the health check. Always set `REEVE_SECRET_KEY` on platforms without a persistent disk: a generated key would be lost on the next deployment, together with every saved credential.
 
-Run one copy for now. Sign-in limits and call limits are kept in memory, so a second copy would double them.
+### Run several copies
+
+Several copies keep Reeve available while one restarts or fails, and share the load. They need the same database and the same secret key.
+
+With the HTTPS setup, set the number in `.env` and apply it:
+
+```sh
+echo 'REEVE_COPIES=2' >> .env
+docker compose -f compose.yaml -f compose.https.yaml up -d
+```
+
+Caddy sends each request to the copy with the least to do, and tries another when one does not answer. All copies on one server share the generated secret key. On separate servers, set `REEVE_SECRET_KEY` yourself.
+
+One copy at a time checks connections and deletes old records. If it stops, another takes over within a minute. Limits on sign-in and requests are counted across all copies. These still count per copy, so allow for them when you add more:
+
+| Per copy | Limit |
+| --- | --- |
+| Calls at the same time to one connection | 4 |
+| Chat answers at the same time | 3 |
+| Password checks at the same time | 2 |
+| Database connections | Up to 15 |
+
+PostgreSQL remains a single point of failure. Use a managed database with failover if that matters to you.
 
 ## Settings
 
@@ -75,6 +97,9 @@ Run one copy for now. Sign-in limits and call limits are kept in memory, so a se
 | `REEVE_DISCOVERY_TIMEOUT_SECONDS` | `8` | Longest time to read a server's tool list |
 | `REEVE_HEALTH_INTERVAL_SECONDS` | `15` | Time between connection checks |
 | `REEVE_SESSION_HOURS` | `12` | How long a browser stays signed in |
+| `REEVE_ACTIVITY_RETENTION_DAYS` | `90` | How long Activity goes back. `0` keeps everything |
+
+Reeve deletes older activity once an hour. Expired sign-ins, invitations and chat approvals go after a week, whatever this is set to. Deleted records stay in the backups you made before.
 
 ### Unattended setup
 
@@ -95,4 +120,5 @@ The Compose files pass on the settings most installations need. To use another o
 | `REEVE_HOST_PORT` | `8080` | Port on your computer |
 | `REEVE_BIND` | `127.0.0.1` | Address to listen on. Leave it unless a proxy on another machine connects |
 | `REEVE_DOMAIN` | None | Domain for `compose.https.yaml` |
+| `REEVE_COPIES` | `1` | Number of copies behind `compose.https.yaml` |
 | `POSTGRES_PASSWORD` | `reeve` | Applies when the database is first created. The database is not reachable from outside Compose |

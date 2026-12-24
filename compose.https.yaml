@@ -3,9 +3,12 @@
 #   REEVE_DOMAIN=reeve.example.com docker compose -f compose.yaml -f compose.https.yaml up -d
 #
 # Point the domain at this server first, and allow inbound ports 80 and 443.
+# Set REEVE_COPIES=2 or more to run several copies of Reeve behind it.
 services:
   reeve:
     ports: !reset []
+    deploy:
+      replicas: ${REEVE_COPIES:-1}
     environment:
       REEVE_PUBLIC_URL: https://${REEVE_DOMAIN:?Set REEVE_DOMAIN to the address people will use}
       # Only containers on this Compose network can reach Reeve directly.
@@ -16,7 +19,11 @@ services:
     restart: unless-stopped
     depends_on:
       reeve: {condition: service_healthy}
-    command: caddy reverse-proxy --from ${REEVE_DOMAIN} --to reeve:8080
+    environment:
+      SITE_ADDRESS: ${REEVE_DOMAIN}
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
     ports:
       - "80:80"
       - "443:443"
@@ -25,6 +32,21 @@ services:
       - caddy-data:/data
     cap_drop: [ALL]
     cap_add: [NET_BIND_SERVICE]
+
+configs:
+  caddyfile:
+    content: |
+      {$$SITE_ADDRESS} {
+        reverse_proxy {
+          # Follow copies as they come and go, and try another one if a connection fails.
+          dynamic a reeve 8080 {
+            refresh 2s
+          }
+          lb_policy least_conn
+          lb_try_duration 10s
+          fail_duration 5s
+        }
+      }
 
 volumes:
   # Certificates live here. Deleting it can run into the issuer's rate limits.

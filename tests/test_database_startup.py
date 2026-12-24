@@ -1,13 +1,17 @@
+import asyncio
 import threading
+import time
 from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select, text
 from sqlalchemy.exc import OperationalError
 
+from reeve import app as app_module
 from reeve import db as db_module
+from reeve.app import create_app
 from reeve.db import Database
-from reeve.models import User
+from reeve.models import Upstream, User
 from tests.test_postgres_concurrency import postgres_app as postgres_app
 
 
@@ -99,3 +103,46 @@ async def test_copies_starting_together_migrate_once(postgres_app):
     for copy in copies:
         copy.join(timeout=30)
     assert failures == []
+
+
+async def test_copies_starting_together_create_one_administrator(postgres_app, monkeypatch):
+    def slow_hash(password):
+        # Long enough for every copy to look for an existing administrator first.
+        time.sleep(1)
+        return "x"
+
+    monkeypatch.setattr(app_module, "hash_password", slow_hash)
+    original = postgres_app.state.settings
+    with postgres_app.state.db.engine.begin() as connection:
+        schema = connection.scalar(text("SELECT current_schema()"))
+        connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
+        connection.execute(text(f'CREATE SCHEMA "{schema}"'))
+    settings = original.model_copy(
+        update={
+            "testing": False,
+            "initial_connections": '[{"name": "Store", "slug": "store", '
+            '"url": "http://fixture-upstream:8001/mcp", "credential": "token"}]',
+        }
+    )
+    failures = []
+
+    def start():
+        async def once():
+            app = create_app(settings.model_copy())
+            async with app.router.lifespan_context(app):
+                pass
+
+        try:
+            asyncio.run(once())
+        except Exception as exc:
+            failures.append(exc)
+
+    copies = [threading.Thread(target=start) for _ in range(3)]
+    for copy in copies:
+        copy.start()
+    for copy in copies:
+        await asyncio.to_thread(copy.join, 40)
+    assert failures == []
+    with postgres_app.state.db.session() as session:
+        assert len(session.scalars(select(User)).all()) == 1
+        assert len(session.scalars(select(Upstream)).all()) == 1

@@ -8,6 +8,7 @@ import asyncio
 import copy
 import json
 import traceback
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -330,7 +331,52 @@ async def main():
             await expect(page.get_by_role("alert")).to_contain_text(
                 "Key list temporarily unavailable"
             )
-            assert state["key_payload"] == {"name": "Editor"}
+            assert state["key_payload"] == {"name": "Editor", "expires_in_days": 90}
+
+        async def key_expiry(page):
+            def key(name, **fields):
+                return {
+                    "id": name,
+                    "name": name,
+                    "prefix": "fixture",
+                    "user_id": "admin",
+                    "created_at": "2026-10-01T00:00:00Z",
+                    **fields,
+                }
+
+            def days_from_now(days):
+                return (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()
+
+            state["keys"] = [
+                key("Permanent"),
+                key("Long", expires_at=days_from_now(60)),
+                key("Closing", expires_at=days_from_now(3)),
+                key("Ended", expires_at=days_from_now(-1)),
+            ]
+            await page.goto(BASE + "/#team")
+            table = page.get_by_role("region", name="API keys", exact=True)
+            for name, status in (
+                ("Permanent", "Active"),
+                ("Long", "Active"),
+                ("Closing", "Expires soon"),
+                ("Ended", "Expired"),
+            ):
+                row = table.get_by_role("row").filter(has_text=name)
+                await expect(row).to_contain_text(status)
+            await expect(table.get_by_role("row").filter(has_text="Permanent")).to_contain_text(
+                "Never"
+            )
+            await page.get_by_role("button", name="Create key", exact=True).click()
+            dialog = page.get_by_role("dialog")
+            await expect(dialog).to_contain_text("Stops working on")
+            await page.get_by_label("Expires after").select_option("Never")
+            await expect(dialog).to_contain_text("Works until someone revokes it.")
+            await page.get_by_label("Key name", exact=True).fill("Kept")
+            await dialog.get_by_role("button", name="Create key", exact=True).click()
+            await expect(
+                page.get_by_role("heading", name="Save your new API key", exact=True)
+            ).to_be_visible()
+            assert state["key_payload"] == {"name": "Kept"}
 
         def uncertain_key(mode):
             async def test(page):
@@ -511,6 +557,7 @@ async def main():
                 canonical_invitation,
             ),
             ("One-time keys survive a failed follow-up list request", key_recovery),
+            ("Key expiry is shown in the list and chosen when creating a key", key_expiry),
             *[
                 (
                     f"Uncertain key creation ({mode}) refreshes and requires recovery",
