@@ -69,7 +69,9 @@ print(json.dumps({
         [console] * 2 if public_target else ["http://127.0.0.1:4173", "http://127.0.0.1:5175"]
     )
     assert target["store"] == [store] * 2
-    assert Path(target["credentials"]) == secret_root / "credentials.json"
+    assert Path(target["credentials"]) == (
+        secret_root / "credentials.json" if public_target else ROOT / "tests/sample_store.json"
+    )
     assert Path(target["member"]) == secret_root / "demo-member.json"
     assert Path(target["external_work"]) == secret_root / "external-client"
     assert all(Path(report).is_relative_to(output_root) for report in target["reports"])

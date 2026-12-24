@@ -98,7 +98,7 @@ uv run python -m tests.browser_invitation
 uv run python -m tests.browser_visual
 ```
 
-`tests.install_journey` follows the installation guide: it reads the setup link from the log, creates the administrator in a browser, connects an MCP client, restarts Reeve and checks that everything survived. It saves the test account under `.secrets/sample-store/` for the other suites.
+`tests.install_journey` follows the installation guide: it reads the setup link from the log, creates the administrator in a browser, connects an MCP client, restarts Reeve and checks that everything survived. The other suites sign in with the public sample account in `tests/sample_store.json`.
 
 Acceptance covers all three MCP upstreams, hidden write tools, disabled connections, SSRF protection, revoked keys and audit isolation. UI regressions combine real sign-in with browser fixtures for failure and race conditions. The invitation check accepts real invitations and changes its browser session. Visual checks inspect widths from 320 to 1440 px. Reports and screenshots stay under `.runtime`; temporary API keys are revoked during cleanup.
 

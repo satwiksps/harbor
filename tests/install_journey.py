@@ -1,9 +1,10 @@
 """Install Reeve the way the README describes, then use it.
 
 Start the stack first, then run: uv run python -m tests.install_journey
-Add --sample-store when compose.sample-store.yaml is running too. That also saves
-the credentials other live checks need under .secrets/. The setup link comes from
-the container log, so this only works on a new installation.
+Add --sample-store when compose.sample-store.yaml is running too. The
+account then uses the public password in tests/sample_store.json, which the other
+live checks expect. The setup link comes from the container log, so this only works
+on a new installation.
 """
 
 import argparse
@@ -22,6 +23,7 @@ from playwright.async_api import async_playwright, expect
 
 from tests.deployed_config import credentials_path
 
+ROOT = Path(__file__).resolve().parents[1]
 BASE = os.getenv("REEVE_URL", "http://localhost:8080")
 OUTPUT = Path(os.getenv("REEVE_TEST_OUTPUT_DIR", ".runtime/install-journey"))
 FILES = ["-f", "compose.yaml"]
@@ -35,28 +37,6 @@ def compose(*arguments):
 
 def setup_links():
     return re.findall(r"(http\S+/setup#[a-z2-7-]+)", compose("logs", "--no-log-prefix", "reeve"))
-
-
-def save_credentials(password):
-    """The sample store's own values are public; see compose.sample-store.yaml."""
-    path = credentials_path(Path(__file__).resolve().parents[1])
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(
-            {
-                "admin_email": "asha@example.com",
-                "admin_password": password,
-                **{
-                    f"upstream_{kind}": "sample-store-connector-token"
-                    for kind in ("woo", "policies", "shipping")
-                },
-                "woo_secret": "cs_sample0000000000000000000000000000000000",
-                "wordpress_admin_user": "storekeeper",
-                "wordpress_admin_password": "sample-store-only",
-            }
-        ),
-        encoding="utf-8",
-    )
 
 
 def passed(message):
@@ -108,7 +88,8 @@ async def main(sample_store):
     OUTPUT.mkdir(parents=True, exist_ok=True)
     links = setup_links()
     assert links, "No setup link in the log. This installation already has an administrator."
-    password = secrets.token_urlsafe(18)
+    sample = json.loads(credentials_path(ROOT).read_text("utf-8")) if sample_store else {}
+    password = sample.get("admin_password") or secrets.token_urlsafe(18)
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch()
         context = await browser.new_context(viewport={"width": 1280, "height": 860})
@@ -118,7 +99,6 @@ async def main(sample_store):
         page.on("pageerror", lambda error: errors.append(str(error)))
         await finish_setup(page, links[-1], password)
         if sample_store:
-            save_credentials(password)
             await expect(page.get_by_text("Connected", exact=True)).to_have_count(3, timeout=45_000)
             await page.screenshot(path=OUTPUT / "sample-connections.png")
             passed("the sample store, policies and shipping connect by themselves")

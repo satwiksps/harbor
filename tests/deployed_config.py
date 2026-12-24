@@ -1,6 +1,7 @@
 """Targets for live checks. The defaults match the Compose setup with its sample store.
 
-tests.install_journey --sample-store saves the matching credentials file.
+sample_store.json holds the public values of compose.sample-store.yaml and the
+account that tests.install_journey --sample-store creates.
 
 Set REEVE_URL, REEVE_STORE_URL, REEVE_TEST_CREDENTIALS and
 REEVE_TEST_OUTPUT_DIR before starting a harness. The credentials setting points
@@ -21,12 +22,13 @@ def store_url():
 
 
 def credentials_path(root):
-    return Path(os.getenv("REEVE_TEST_CREDENTIALS", str(root / ".secrets/sample-store/credentials.json")))
+    return Path(os.getenv("REEVE_TEST_CREDENTIALS", str(root / "tests/sample_store.json")))
 
 
 def private_path(root, name):
-    # A deployed member/key file must stay beside that deployment's credentials.
-    return credentials_path(root).parent / name
+    # Accounts and keys made during a run stay with that installation's private files.
+    configured = os.getenv("REEVE_TEST_CREDENTIALS")
+    return (Path(configured).parent if configured else root / ".secrets/sample-store") / name
 
 
 def output_path(root, *parts):

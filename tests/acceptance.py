@@ -94,7 +94,9 @@ class Acceptance:
                 )
                 accepted.raise_for_status()
             member, member_user = await self.login(email, password)
-            private_path(ROOT, "demo-member.json").write_text(
+            member_file = private_path(ROOT, "demo-member.json")
+            member_file.parent.mkdir(parents=True, exist_ok=True)
+            member_file.write_text(
                 json.dumps({"email": email, "password": password, "id": member_user["id"]}),
                 encoding="utf-8",
             )
