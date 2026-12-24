@@ -10,7 +10,7 @@ keywords = ["ai-agents", "ecommerce", "gateway", "mcp", "model-context-protocol"
 requires-python = ">=3.12,<3.13"
 dependencies = [
   "fastapi==0.143.1",
-  "uvicorn[standard]>=0.35,<1",
+  "uvicorn[standard]>=0.58.0,<1",
   "mcp==2.3.0",
   "httpx>=0.28,<1",
   "sqlalchemy==2.1.4",
