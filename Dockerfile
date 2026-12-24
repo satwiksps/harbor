@@ -6,14 +6,14 @@ RUN npm ci --no-audit --no-fund
 COPY dashboard/ ./
 RUN npm run build
 
-FROM python:3.12-slim-bookworm AS packages
+FROM python:3.15-slim-bookworm AS packages
 COPY --from=ghcr.io/astral-sh/uv:0.12.23 /uv /usr/local/bin/uv
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-cache
 
-FROM python:3.12-slim-bookworm
+FROM python:3.15-slim-bookworm
 LABEL org.opencontainers.image.title="Reeve" \
       org.opencontainers.image.description="Let AI agents work in your store and keep the final say" \
       org.opencontainers.image.source="https://github.com/satwiksps/reeve" \
