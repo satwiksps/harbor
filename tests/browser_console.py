@@ -1,6 +1,6 @@
 """Exercise console reading, navigation and access controls with isolated fixtures.
 
-Run against a dashboard preview with HARBOR_URL=http://127.0.0.1:4173.
+Run against a dashboard preview with REEVE_URL=http://127.0.0.1:4173.
 Every API request is intercepted. No credentials, provider calls or real changes.
 """
 
@@ -119,7 +119,7 @@ async def main():
                 "status": "healthy",
                 "chat_configured": True,
                 "store_url": "https://store.example.test",
-                "gateway_url": "https://harbor.example.test/mcp",
+                "gateway_url": "https://reeve.example.test/mcp",
             },
             "/api/servers": [
                 {
@@ -180,7 +180,7 @@ async def main():
         await context.route("https://image.example.test/**", block_remote_image)
         page = await context.new_page()
         page.on("pageerror", lambda error: errors.append(str(error)))
-        composer = page.get_by_label("Message the Harbor assistant", exact=True)
+        composer = page.get_by_label("Message the Reeve assistant", exact=True)
 
         async def send(text):
             previous = await page.locator(".message.assistant").count()

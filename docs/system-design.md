@@ -1,6 +1,6 @@
 # Architecture
 
-Harbor connects one team to a WooCommerce store through a shared Model Context Protocol (MCP) gateway. People use dashboard chat or an external MCP client. The gateway applies the same identity, tool permissions and audit rules to both paths.
+Reeve connects one team to a WooCommerce store through a shared Model Context Protocol (MCP) gateway. People use dashboard chat or an external MCP client. The gateway applies the same identity, tool permissions and audit rules to both paths.
 
 ## Technology stack
 
@@ -21,14 +21,14 @@ Dependency lockfiles and container definitions record exact versions. See [devel
 
 | Decision | Alternatives considered | Reason |
 | --- | --- | --- |
-| One FastAPI service for identity, registry, gateway, chat and audit | Separate management API and gateway services | One team and one replica do not need independent scaling. A single process shares the session check, permission check and audit code across the console API, `/mcp` and chat. A split would add an internal API with its own authentication. The modules (`backend/gateway.py`, `backend/chat.py`) are separable if that changes. |
+| One FastAPI service for identity, registry, gateway, chat and audit | Separate management API and gateway services | One team and one replica do not need independent scaling. A single process shares the session check, permission check and audit code across the console API, `/mcp` and chat. A split would add an internal API with its own authentication. The modules (`reeve/gateway.py`, `reeve/chat.py`) are separable if that changes. |
 | WooCommerce REST API for the commerce upstream | WP-CLI; SQL against MariaDB | REST applies WooCommerce's own validation, hooks and stock rules, and works between pods with a scoped key. WP-CLI would need a shell in the WordPress pod for every call, through `pods/exec` rights or a sidecar. SQL would bypass WooCommerce's rules, and its schema is not a stable interface. WP-CLI is still used once, by the bootstrap Job. |
 | Public tool names `slug__name_hash` | Server prefix only; opaque IDs | A prefix alone can still collide after names are sanitized and shortened. An eight-character hash of the original name keeps aliases unique and stable, and the readable part helps people and models. Aliases stay within 60 characters. |
 | SHA-256 for API keys, Argon2 for passwords | Argon2 for both | Keys are 256-bit random values, so a fast hash is not guessable, and every MCP request must look one up. Argon2 costs 64 MiB per check and would sit on that path. Passwords are low-entropy, so they need a slow hash. |
 | Registered upstream credentials in one Kubernetes Secret, referenced by key from PostgreSQL | Encrypted column in PostgreSQL | Values stay out of database dumps and registry rows, K3s encrypts the Secret at rest, and RBAC limits the gateway to `get` and `patch` on that one Secret. The gateway can read every registered credential; for one team that is the intended boundary. |
 | Build images on the node and import them into k3s | Push to a container registry | A single node needs no registry to run or pay for, and images never leave the host. Builds use the node's CPU and memory, and a multi-node cluster would need a registry; the chart already accepts registry image references. |
 | K3s everywhere: k3d locally, k3s on the server | kind; Minikube | Traefik, local-path storage and the NetworkPolicy controller behave the same in both places, so Helm values are the only difference. |
-| Gemini for chat, kept optional | Other hosted providers; a local model | The free tier is enough for a demonstration, and the provider is confined to `backend/chat.py`. The gateway, keys and external clients work without any model key. |
+| Gemini for chat, kept optional | Other hosted providers; a local model | The free tier is enough for a demonstration, and the provider is confined to `reeve/chat.py`. The gateway, keys and external clients work without any model key. |
 
 ## Components
 
@@ -47,7 +47,7 @@ config:
     lineColor: "#545d56"
 ---
 flowchart TB
-    accTitle: Harbor service architecture
+    accTitle: Reeve service architecture
     accDescr: The console and external clients reach the FastAPI application and MCP gateway. The gateway stores identity and activity in PostgreSQL and routes tools to three upstream MCP services. The commerce service calls WooCommerce, which stores its data in MariaDB and persistent WordPress files.
     UI[React console] -->|Session cookie| API[FastAPI and MCP gateway]
     CLI[External MCP client] -->|Bearer key| API
@@ -67,14 +67,14 @@ The public ingress hosts are the dashboard and storefront. `/api` and `/mcp` on 
 
 ### Cluster topology
 
-Everything runs in the `harbor` namespace except the Traefik ingress controller. A default-deny NetworkPolicy blocks all pod traffic; each arrow below is an explicit allow rule. Pods without an arrow to them cannot be reached from anywhere.
+Everything runs in the `reeve` namespace except the Traefik ingress controller. A default-deny NetworkPolicy blocks all pod traffic; each arrow below is an explicit allow rule. Pods without an arrow to them cannot be reached from anywhere.
 
 ```mermaid
 flowchart LR
-    accTitle: Harbor cluster topology
+    accTitle: Reeve cluster topology
     accDescr: Traefik routes the console host to the dashboard and gateway and the store host to WordPress. Only the gateway reaches the three MCP upstreams and PostgreSQL. Only the WooCommerce upstream reaches WordPress, and only WordPress reaches MariaDB. The gateway may call the Kubernetes API and public HTTPS addresses.
     NET((Internet)) -->|80, 443| T[Traefik<br>kube-system]
-    subgraph H[namespace harbor]
+    subgraph H[namespace reeve]
         D[dashboard]
         G[gateway]
         WOO[woo-mcp]
@@ -99,9 +99,9 @@ flowchart LR
 
 | Resource | Used by | Contents |
 | --- | --- | --- |
-| Secret `harbor-app-secrets` | Every workload except the dashboard, as environment variables | Database passwords, session secret, bootstrap administrator password, WooCommerce keys, bundled upstream tokens, Gemini key |
-| Secret `harbor-upstream-credentials` | Gateway, through the Kubernetes API (`get`, `patch` on this Secret only) | Credentials of registered upstreams |
-| Secret `harbor-ingress-tls` | Traefik (production only) | Certificate issued by cert-manager |
+| Secret `reeve-app-secrets` | Every workload except the dashboard, as environment variables | Database passwords, session secret, bootstrap administrator password, WooCommerce keys, bundled upstream tokens, Gemini key |
+| Secret `reeve-upstream-credentials` | Gateway, through the Kubernetes API (`get`, `patch` on this Secret only) | Credentials of registered upstreams |
+| Secret `reeve-ingress-tls` | Traefik (production only) | Certificate issued by cert-manager |
 | Volume `postgres-data` | PostgreSQL | Users, keys, sessions, registry, Activity |
 | Volume `mariadb-data` | MariaDB | WooCommerce products, orders and settings |
 | Volume `wordpress-data` | WordPress | Plugins, theme and uploads |
@@ -175,7 +175,7 @@ The confirmation flow is part of dashboard chat. External administrator clients 
 
 ### Large tool catalogs in chat
 
-Small catalogs go directly to Gemini. If the permitted catalog exceeds 40 tools or 48 KiB of serialized function declarations, chat starts with one internal `harbor_search_tools` function. These are Harbor's application budgets, not Gemini's advertised limits.
+Small catalogs go directly to Gemini. If the permitted catalog exceeds 40 tools or 48 KiB of serialized function declarations, chat starts with one internal `reeve_search_tools` function. These are Reeve's application budgets, not Gemini's advertised limits.
 
 Search ranks the permitted tool names, server names and descriptions locally. It returns at most five matches and enables their complete schemas for the next model round. A new search replaces the selection; pagination and query refinement let the model reach later tools without accumulating the whole catalog. A schema that cannot fit is reported explicitly and remains unavailable in chat. It is never truncated to make execution possible.
 
@@ -229,9 +229,9 @@ Both environments install the same chart; only values change. Local values come 
 
 | Setting | Local | Production |
 | --- | --- | --- |
-| Console and store hosts | `harbor.localhost`, `store.localhost` | DNS names passed to `deploy-vps.sh` |
+| Console and store hosts | `reeve.localhost`, `store.localhost` | DNS names passed to `deploy-vps.sh` |
 | Public URLs | `http://…:8080` | `https://…` |
-| Ingress TLS | None | `harbor-ingress-tls`, issued by cert-manager through the HTTP-01 issuer in `deploy/vps/tls.yaml` |
+| Ingress TLS | None | `reeve-ingress-tls`, issued by cert-manager through the HTTP-01 issuer in `deploy/vps/tls.yaml` |
 | ACME solver NetworkPolicy | Off | On (`networkPolicy.allowAcmeHttp01`) |
 | Ingress controller | k3d's Traefik, published on `127.0.0.1:8080/8443` | Traefik with `externalTrafficPolicy: Local` and an HTTP-to-HTTPS redirect (`deploy/vps/traefik.yaml`) |
 | Session cookies | `gateway.secureCookies: false` | `true` |

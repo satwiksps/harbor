@@ -357,13 +357,13 @@ export function Logo({ small = false }: { small?: boolean }) {
       >
         <rect width="40" height="40" rx="12" fill="currentColor" />
         <path
-          d="M13 12v16m14-16v16M13 20h14"
+          d="M14 28.5V11.5h7.25a4.75 4.75 0 0 1 0 9.5H14m6.75 0 5.75 7.5"
           stroke="#f3f2ed"
           strokeWidth="2.5"
           strokeLinecap="round"
         />
       </svg>
-      <span>Harbor</span>
+      <span>Reeve</span>
     </span>
   );
 }

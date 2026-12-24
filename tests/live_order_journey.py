@@ -41,11 +41,11 @@ from tests.deployed_config import (
 ROOT = Path(__file__).resolve().parents[1]
 BASE, STORE = console_url(), store_url()
 CASES = [
-    (1440, "KA", [("HARBOR-NOTEBOOK-01", 1)]),
-    (390, "KA", [("HARBOR-NOTEBOOK-01", 2)]),
-    (768, "AS", [("HARBOR-NOTEBOOK-01", 1)]),
-    (320, "KA", [("HARBOR-NOTEBOOK-01", 4)]),
-    (1440, "KA", [("HARBOR-BOTTLE-01", 1), ("HARBOR-TOTE-01", 1)]),
+    (1440, "KA", [("REEVE-NOTEBOOK-01", 1)]),
+    (390, "KA", [("REEVE-NOTEBOOK-01", 2)]),
+    (768, "AS", [("REEVE-NOTEBOOK-01", 1)]),
+    (320, "KA", [("REEVE-NOTEBOOK-01", 4)]),
+    (1440, "KA", [("REEVE-BOTTLE-01", 1), ("REEVE-TOTE-01", 1)]),
 ]
 
 
@@ -165,7 +165,7 @@ class Journey:
         assert response.status == 200, f"{role} sign-in HTTP {response.status}"
         self.identities[role] = await response.json()
         assert self.identities[role]["user"]["role"] == role
-        await expect(page.get_by_label("Message the Harbor assistant")).to_be_enabled()
+        await expect(page.get_by_label("Message the Reeve assistant")).to_be_enabled()
 
     async def issue_key(self, role, cycle):
         self.stage = f"cycle {cycle['number']} {role} create key"
@@ -278,7 +278,7 @@ class Journey:
             await expect(page.locator("form.checkout")).to_be_visible()
             remote = cycle["state"] == "AS"
             for identifier, value in {
-                "billing_first_name": "Harbor",
+                "billing_first_name": "Reeve",
                 "billing_last_name": f"Test {self.report['run']} {cycle['number']}",
                 "billing_address_1": "12 Example Road",
                 "billing_city": "Guwahati" if remote else "Bengaluru",
@@ -341,7 +341,7 @@ class Journey:
             json.dumps(
                 {
                     "mcpServers": {
-                        "harbor": {
+                        "reeve": {
                             "type": "http",
                             "url": BASE + "/mcp",
                             "protocolEra": "auto",
@@ -359,7 +359,7 @@ class Journey:
             "--config",
             str(config),
             "--server",
-            "harbor",
+            "reeve",
             "--format",
             "json",
             "--quiet",
@@ -385,7 +385,7 @@ class Journey:
             await page.goto(BASE + "/#chat")
             # Reload discards earlier in-memory conversations, not server sessions.
             await page.reload()
-        composer = page.get_by_label("Message the Harbor assistant")
+        composer = page.get_by_label("Message the Reeve assistant")
         await expect(composer).to_be_enabled(timeout=30000)
         await composer.fill(prompt)
         for attempt in range(3):

@@ -1,8 +1,8 @@
 # Installation
 
-Run the complete Harbor system on a Windows machine with Docker Desktop. Commands below run in PowerShell 7 from the repository root. For a Linux server deployment, use [Deployment and recovery](operations.md#vps-configuration).
+Run the complete Reeve system on a Windows machine with Docker Desktop. Commands below run in PowerShell 7 from the repository root. For a Linux server deployment, use [Deployment and recovery](operations.md#vps-configuration).
 
-You will get a local console, a sample WooCommerce store and one MCP endpoint. Clone the [Harbor repository](https://github.com/satwiksps/harbor) to get started. If you already have an account on a running Harbor instance, go straight to [Using the console](user-guide.md).
+You will get a local console, a sample WooCommerce store and one MCP endpoint. Clone the [Reeve repository](https://github.com/satwiksps/harbor) to get started. If you already have an account on a running Reeve instance, go straight to [Using the console](user-guide.md).
 
 ## Prerequisites
 
@@ -63,12 +63,12 @@ pwsh -File scripts/bootstrap.ps1
 
 Initial setup takes several minutes. The script:
 
-1. Verifies the local tools and starts the dedicated `harbor` cluster.
+1. Verifies the local tools and starts the dedicated `reeve` cluster.
 2. Generates random credentials in `.secrets/development.json` and creates Kubernetes Secrets.
 3. Builds and imports the application, dashboard and WordPress images.
 4. Installs the Helm chart and initializes the store and gateway.
 
-Bootstrap switches the current Kubernetes context to `k3d-harbor`. It does not remove other Docker resources.
+Bootstrap switches the current Kubernetes context to `k3d-reeve`. It does not remove other Docker resources.
 
 Rerunning bootstrap preserves existing store and gateway data. It does not replace connection credentials that administrators have changed. Keep `.secrets/development.json`: editing or replacing it does not rotate passwords already stored in the databases. To resume or upgrade an existing installation, retain its credentials and follow [Deployment and recovery](operations.md).
 
@@ -76,26 +76,26 @@ Rerunning bootstrap preserves existing store and gateway data. It does not repla
 
 | Service | Local address |
 | --- | --- |
-| Harbor | [harbor.localhost:8080](http://harbor.localhost:8080) |
+| Reeve | [reeve.localhost:8080](http://reeve.localhost:8080) |
 | Storefront | [store.localhost:8080](http://store.localhost:8080) |
 | WordPress administration | [store.localhost:8080/wp-admin/](http://store.localhost:8080/wp-admin/) |
-| MCP endpoint | `http://harbor.localhost:8080/mcp` |
+| MCP endpoint | `http://reeve.localhost:8080/mcp` |
 
 The `.localhost` names resolve to loopback. No Windows hosts-file change is needed. These addresses refer to the machine running the cluster, not a hosted demonstration.
 
 Open `.secrets/development.json` in your editor to find `admin_email`, `admin_password`, `wordpress_admin_user` and `wordpress_admin_password`. Bootstrap restricts the directory to your Windows account and never prints passwords. Keep the file and login details private.
 
-Harbor and WordPress have separate accounts. The Harbor administrator credentials do not sign you into WordPress.
+Reeve and WordPress have separate accounts. The Reeve administrator credentials do not sign you into WordPress.
 
 ## Check the first run
 
-1. Sign in to Harbor with `admin_email` and `admin_password`.
+1. Sign in to Reeve with `admin_email` and `admin_password`.
 2. Open **Connections**. WooCommerce, Store policies and Shipping should show **Connected**, with nine tools in total.
 3. Open the storefront. A fresh installation contains three starter products.
 4. If chat is configured, ask `What products are in the store?` and expand the returned tool result. Without a provider key, the chat notice is expected.
 5. Open **Activity** after a tool call and check that it is attributed to your account.
 
-A **Connected** status means Harbor can discover the service's tools. It does not verify a WooCommerce data request or Gemini quota. The first chat read checks both paths. Without chat, use [MCP Inspector](external-clients.md#mcp-inspector) to make a read call without a model provider. Continue with [Using the console](user-guide.md) to manage access and work with the store.
+A **Connected** status means Reeve can discover the service's tools. It does not verify a WooCommerce data request or Gemini quota. The first chat read checks both paths. Without chat, use [MCP Inspector](external-clients.md#mcp-inspector) to make a read call without a model provider. Continue with [Using the console](user-guide.md) to manage access and work with the store.
 
 If the page does not load, first check Docker and the bootstrap output. If a connection is Unreachable, open its error details. For a provider quota error, wait for quota to become available; changing gateway permissions will not fix it. The [troubleshooting guide](operations.md#troubleshooting) covers cluster and dependency failures.
 

@@ -13,6 +13,3 @@ projectdetails.txt
 **/.qa
 **/.ruff_cache
 **/*.tsbuildinfo
-dashboard/font-source
-dashboard/switzer.zip
-dashboard/public/fonts/Switzer-Variable.woff2

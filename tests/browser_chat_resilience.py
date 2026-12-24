@@ -1,6 +1,6 @@
 """Chat recovery and integration checks against browser-local API fixtures.
 
-Run with HARBOR_URL pointed at the local dashboard. All API requests are
+Run with REEVE_URL pointed at the local dashboard. All API requests are
 intercepted, including authentication; no provider quota or real writes are used.
 """
 
@@ -67,7 +67,7 @@ async def main():
                 "status": "healthy",
                 "chat_configured": True,
                 "store_url": "https://store.example.test",
-                "gateway_url": "https://harbor.example.test/mcp",
+                "gateway_url": "https://reeve.example.test/mcp",
             },
             "/api/servers": [],
         }
@@ -87,7 +87,7 @@ async def main():
         await context.route("**/api/**", fixture)
         page = await context.new_page()
         page.on("pageerror", lambda error: errors.append(str(error)))
-        composer = page.get_by_label("Message the Harbor assistant", exact=True)
+        composer = page.get_by_label("Message the Reeve assistant", exact=True)
         send_button = page.get_by_role("button", name="Send message", exact=True)
         retry = page.get_by_role("button", name="Retry message", exact=True)
 

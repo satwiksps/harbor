@@ -9,7 +9,7 @@ from mcp import types
 
 MAX_DIRECT_TOOLS = 40
 MAX_DECLARATION_BYTES = 48 * 1024
-SEARCH_NAME = "harbor_search_tools"
+SEARCH_NAME = "reeve_search_tools"
 SEARCH_DECLARATION = genai_types.FunctionDeclaration(
     name=SEARCH_NAME,
     description=(

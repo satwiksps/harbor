@@ -1,9 +1,9 @@
 imagePullPolicy: IfNotPresent
 ingress:
-  consoleHost: harbor.localhost
+  consoleHost: reeve.localhost
   storeHost: store.localhost
 urls:
-  console: http://harbor.localhost:8080
+  console: http://reeve.localhost:8080
   store: http://store.localhost:8080
 gateway:
   secureCookies: false

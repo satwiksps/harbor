@@ -16,11 +16,11 @@ from mcp.server.caching import CacheHint
 from mcp.server.transport_security import TransportSecuritySettings
 from sqlalchemy import select
 
-from backend.catalog import CatalogEntry
-from backend.models import Audit, Upstream, now, uid
-from backend.network import SafeTransport, validate_url
-from backend.security import refresh_principal
-from backend.tool_safety import SchemaBoundary, redact_credential, target_hash
+from reeve.catalog import CatalogEntry
+from reeve.models import Audit, Upstream, now, uid
+from reeve.network import SafeTransport, validate_url
+from reeve.security import refresh_principal
+from reeve.tool_safety import SchemaBoundary, redact_credential, target_hash
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +66,7 @@ class Gateway:
         self.refresh_locks = {}
         self.schema_checks = SchemaBoundary()
         self.server = Server(
-            "harbor",
+            "reeve",
             version="0.1.0",
             on_list_tools=self.list_handler,
             on_call_tool=self.call_handler,
@@ -158,7 +158,7 @@ class Gateway:
         return None, None
 
     async def list_handler(self, ctx, params):
-        principal = ctx.request.scope["harbor.principal"]
+        principal = ctx.request.scope["reeve.principal"]
         tools = self.list_for(principal)
         try:
             offset = int(params.cursor or "0") if params else 0
@@ -175,22 +175,13 @@ class Gateway:
 
     async def call_handler(self, ctx, params):
         headers = ctx.request.headers
-        target = headers.get("x-harbor-target")
-        legacy_target = headers.get("x-commerce-target")
         return await self.execute(
-            ctx.request.scope["harbor.principal"],
+            ctx.request.scope["reeve.principal"],
             params.name,
             params.arguments or {},
             str(ctx.request_id or uid()),
-            expected_target=target if target is not None else legacy_target,
-            target_conflict=(
-                target is not None and legacy_target is not None and target != legacy_target
-            ),
-            # Older clients must retain their requested safety restriction.
-            require_read=(
-                headers.get("x-harbor-read-only") == "true"
-                or headers.get("x-commerce-read-only") == "true"
-            ),
+            expected_target=headers.get("x-reeve-target"),
+            require_read=headers.get("x-reeve-read-only") == "true",
         )
 
     async def execute(
@@ -201,7 +192,6 @@ class Gateway:
         request_id=None,
         expected_target=None,
         require_read=False,
-        target_conflict=False,
     ):
         started = time.monotonic()
         upstream, tool = self.lookup(name)
@@ -229,9 +219,6 @@ class Gateway:
             return message
 
         try:
-            if target_conflict:
-                outcome, error = "denied", "Conflicting approval target headers"
-                return tool_error(error)
             if (
                 not upstream
                 or not upstream.enabled

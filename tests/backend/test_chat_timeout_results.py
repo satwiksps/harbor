@@ -4,8 +4,8 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from backend.gateway import tool_alias
-from backend.models import Confirmation
+from reeve.gateway import tool_alias
+from reeve.models import Confirmation
 from tests.backend.test_backend import environment as environment
 from tests.backend.test_backend import seed_upstream
 from tests.backend.test_chat_resilience import answer, ask, provider_error

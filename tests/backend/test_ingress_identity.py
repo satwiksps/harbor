@@ -4,8 +4,8 @@ import httpx2
 import pytest
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from backend.models import User
-from backend.security import hash_password
+from reeve.models import User
+from reeve.security import hash_password
 from tests.backend.test_backend import environment as environment
 
 

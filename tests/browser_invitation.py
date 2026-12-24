@@ -96,7 +96,7 @@ async def main():
                     await expect(
                         chat.locator(".topbar").get_by_text("Admin access", exact=True)
                     ).to_be_visible()
-                    await chat.get_by_label("Message the Harbor assistant").fill(
+                    await chat.get_by_label("Message the Reeve assistant").fill(
                         "Private admin draft"
                     )
                     team = await context.new_page()
@@ -140,7 +140,7 @@ async def main():
                         await expect(
                             page.get_by_role("link", name="Team & keys", exact=True)
                         ).to_have_count(0)
-                    await expect(chat.get_by_label("Message the Harbor assistant")).to_have_value(
+                    await expect(chat.get_by_label("Message the Reeve assistant")).to_have_value(
                         ""
                     )
                     await expect(

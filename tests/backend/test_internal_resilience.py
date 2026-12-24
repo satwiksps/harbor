@@ -12,9 +12,9 @@ from fastapi import HTTPException
 from sqlalchemy import event, select, text, update
 from sqlalchemy.exc import OperationalError
 
-from backend import app as app_module
-from backend.models import LoginSession, Upstream, User, now
-from backend.security import RateLimiter, authenticate, csrf, digest
+from reeve import app as app_module
+from reeve.models import LoginSession, Upstream, User, now
+from reeve.security import RateLimiter, authenticate, csrf, digest
 from tests.backend.test_backend import environment as environment
 from tests.backend.test_backend import seed_upstream
 from tests.test_postgres_concurrency import postgres_app as postgres_app
@@ -28,7 +28,7 @@ async def test_registry_mutations_recheck_authority_after_waiting(
     app, http = environment
     upstream_id = seed_upstream(app)
     principal = authenticate(
-        app.state.db, app.state.settings, cookie=http.cookies.get("harbor_session")
+        app.state.db, app.state.settings, cookie=http.cookies.get("reeve_session")
     )
     waiting, release = asyncio.Event(), asyncio.Event()
 
@@ -351,7 +351,7 @@ async def test_member_edit_rechecks_authority_after_postgres_lock(postgres_app, 
             async with httpx2.AsyncClient(
                 transport=httpx2.ASGITransport(app=app),
                 base_url="http://testserver",
-                cookies={"harbor_session": cookie},
+                cookies={"reeve_session": cookie},
                 headers={"X-CSRF-Token": csrf(app.state.settings.session_secret, session_id)},
             ) as http:
                 return await http.patch(f"/api/members/{target_id}", json={"role": "admin"})

@@ -20,12 +20,12 @@ from sqlalchemy import create_engine, event, func, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.schema import CreateSchema, DropSchema
 
-from backend.app import create_app
-from backend.config import Settings
-from backend.gateway import tool_alias
-from backend.models import Confirmation, Invite, LoginSession, Upstream, User, now
-from backend.security import csrf, digest
-from backend.tool_safety import target_hash
+from reeve.app import create_app
+from reeve.config import Settings
+from reeve.gateway import tool_alias
+from reeve.models import Confirmation, Invite, LoginSession, Upstream, User, now
+from reeve.security import csrf, digest
+from reeve.tool_safety import target_hash
 
 
 @pytest.fixture
@@ -110,7 +110,7 @@ async def competing_posts(app, path, body, cookie=None, headers=None):
                 transport=httpx2.ASGITransport(app=app),
                 base_url="http://testserver",
                 headers=headers,
-                cookies={"harbor_session": cookie} if cookie else None,
+                cookies={"reeve_session": cookie} if cookie else None,
             ) as client:
                 result = await client.post(path, json=body)
                 identity = None

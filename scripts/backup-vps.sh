@@ -20,7 +20,7 @@ save() {
   "$@" > "$backup/$filename.partial"
   mv "$backup/$filename.partial" "$backup/$filename"
 }
-kubectl -n harbor get secret harbor-app-secrets harbor-upstream-credentials -o json |
+kubectl -n reeve get secret reeve-app-secrets reeve-upstream-credentials -o json |
   python3 -c '
 import json, sys
 document = json.load(sys.stdin)
@@ -30,10 +30,10 @@ json.dump(document, sys.stdout, indent=2)
 ' \
   > "$backup/kubernetes-secrets.json.partial"
 mv "$backup/kubernetes-secrets.json.partial" "$backup/kubernetes-secrets.json"
-save gateway.dump kubectl -n harbor exec deployment/postgres -- pg_dump -U harbor -d harbor -Fc
-save wordpress.sql kubectl -n harbor exec deployment/mariadb -- sh -c 'mariadb-dump --single-transaction --user=wordpress --password="$MARIADB_PASSWORD" wordpress'
-save wordpress-content.tar.gz kubectl -n harbor exec deployment/wordpress -- tar -czf - -C /var/www/html wp-content wp-config.php
-save helm-values.yaml helm get values harbor -n harbor --all
+save gateway.dump kubectl -n reeve exec deployment/postgres -- pg_dump -U reeve -d reeve -Fc
+save wordpress.sql kubectl -n reeve exec deployment/mariadb -- sh -c 'mariadb-dump --single-transaction --user=wordpress --password="$MARIADB_PASSWORD" wordpress'
+save wordpress-content.tar.gz kubectl -n reeve exec deployment/wordpress -- tar -czf - -C /var/www/html wp-content wp-config.php
+save helm-values.yaml helm get values reeve -n reeve --all
 for filename in development.json gemini-api-key.txt; do
   if [[ -f .secrets/$filename ]]; then cp ".secrets/$filename" "$backup/$filename"; fi
 done

@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # Run on the single k3s VPS after importing the three versioned application images.
-# HARBOR_DEFER_CERTIFICATES=1 skips the final certificate wait, for a replacement host
+# REEVE_DEFER_CERTIFICATES=1 skips the final certificate wait, for a replacement host
 # that is deployed and tested before DNS points at it.
 set -euo pipefail
 umask 077
 
 if [[ $# -ne 4 || $EUID -ne 0 ]]; then
-  echo 'Usage: sudo [HARBOR_DEFER_CERTIFICATES=1] bash scripts/deploy-vps.sh CONSOLE_HOST STORE_HOST ADMIN_EMAIL IMAGE_TAG' >&2
+  echo 'Usage: sudo [REEVE_DEFER_CERTIFICATES=1] bash scripts/deploy-vps.sh CONSOLE_HOST STORE_HOST ADMIN_EMAIL IMAGE_TAG' >&2
   exit 2
 fi
-defer_certificates=${HARBOR_DEFER_CERTIFICATES:-0}
+defer_certificates=${REEVE_DEFER_CERTIFICATES:-0}
 if [[ $defer_certificates != 0 && $defer_certificates != 1 ]]; then
-  echo 'HARBOR_DEFER_CERTIFICATES must be 0 or 1.' >&2
+  echo 'REEVE_DEFER_CERTIFICATES must be 0 or 1.' >&2
   exit 2
 fi
 console_host=$1
@@ -33,7 +33,7 @@ export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 test -r "$KUBECONFIG"
 cd "$(dirname "$0")/.."
 mkdir -p .runtime
-kubectl -n harbor get ingress harbor --ignore-not-found -o json > .runtime/vps-ingress.json
+kubectl -n reeve get ingress reeve --ignore-not-found -o json > .runtime/vps-ingress.json
 python3 - "$console_host" "$store_host" <<'PY'
 import json
 import re
@@ -42,7 +42,7 @@ from pathlib import Path
 
 console, store = sys.argv[1:]
 raw = Path('.runtime/vps-ingress.json').read_text().strip()
-tls = [{'secretName': 'harbor-ingress-tls', 'hosts': [console, store]}]
+tls = [{'secretName': 'reeve-ingress-tls', 'hosts': [console, store]}]
 if raw:
     spec = json.loads(raw)['spec']
     routes = {
@@ -78,21 +78,21 @@ if len(nodes) != 1 or not any(c['type'] == 'Ready' and c['status'] == 'True' for
     raise SystemExit('This helper requires one ready k3s node.')
 PY
 kubectl -n cert-manager rollout status deployment/cert-manager --timeout=180s
-for name in harbor harbor-dashboard harbor-wordpress; do
+for name in reeve reeve-dashboard reeve-wordpress; do
   if ! k3s ctr images list -q | grep -Fx "docker.io/library/$name:$image_tag" >/dev/null; then
     echo "Import $name:$image_tag into k3s before deployment." >&2
     exit 1
   fi
 done
-kubectl create namespace harbor --dry-run=client -o yaml | kubectl apply -f -
+kubectl create namespace reeve --dry-run=client -o yaml | kubectl apply -f -
 if [[ ! -f .secrets/development.json ]]; then
-  existing=$(kubectl -n harbor get secret/harbor-app-secrets secret/harbor-upstream-credentials pvc/wordpress-data pvc/mariadb-data pvc/postgres-data --ignore-not-found -o name)
+  existing=$(kubectl -n reeve get secret/reeve-app-secrets secret/reeve-upstream-credentials pvc/wordpress-data pvc/mariadb-data pvc/postgres-data --ignore-not-found -o name)
   if [[ -n $existing ]]; then
     echo 'Existing Secrets or data volumes found. Restore the matching private credential file before deploying.' >&2
     exit 1
   fi
 fi
-python3 scripts/prepare-secrets.py --namespace harbor --admin-email "$admin_email"
+python3 scripts/prepare-secrets.py --namespace reeve --admin-email "$admin_email"
 python3 - "$console_host" "$store_host" "$admin_email" "$image_tag" <<'PY'
 import json
 import sys
@@ -107,11 +107,11 @@ node = json.loads(Path('.runtime/vps-nodes.json').read_text())['items'][0]
 internal = next(a['address'] for a in node['status']['addresses'] if a['type'] == 'InternalIP')
 pod_cidrs = node['spec'].get('podCIDRs') or [node['spec']['podCIDR']]
 values = {
-    'images': {'app': f'harbor:{tag}', 'dashboard': f'harbor-dashboard:{tag}', 'wordpress': f'harbor-wordpress:{tag}'},
+    'images': {'app': f'reeve:{tag}', 'dashboard': f'reeve-dashboard:{tag}', 'wordpress': f'reeve-wordpress:{tag}'},
     'rolloutRevision': datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S'),
     'ingress': {
         'consoleHost': console, 'storeHost': store,
-        'annotations': {'cert-manager.io/issuer': 'harbor-letsencrypt', 'traefik.ingress.kubernetes.io/router.entrypoints': 'websecure'},
+        'annotations': {'cert-manager.io/issuer': 'reeve-letsencrypt', 'traefik.ingress.kubernetes.io/router.entrypoints': 'websecure'},
         'tls': json.loads(Path('.runtime/vps-tls.json').read_text()),
     },
     'urls': {'console': f'https://{console}', 'store': f'https://{store}'},
@@ -122,8 +122,8 @@ values = {
 Path('.runtime/values-vps.json').write_text(json.dumps(values, indent=2) + '\n')
 PY
 api_ip=$(kubectl -n default get service kubernetes -o jsonpath='{.spec.clusterIP}')
-if [[ -n $(kubectl -n harbor get secret harbor-app-secrets --ignore-not-found -o name) ]]; then
-  kubectl -n harbor get secret harbor-app-secrets -o json | python3 -c '
+if [[ -n $(kubectl -n reeve get secret reeve-app-secrets --ignore-not-found -o name) ]]; then
+  kubectl -n reeve get secret reeve-app-secrets -o json | python3 -c '
 import base64, json, sys
 from pathlib import Path
 actual = json.load(sys.stdin)["data"]
@@ -132,27 +132,27 @@ if any(base64.b64decode(actual.get(key, "")).decode() != value for key, value in
     raise SystemExit("Retained application credentials differ from the deployed Secret. Reconcile the protected files and rotate deliberately before deploying.")
 '
 else
-  kubectl -n harbor create -f .secrets/k8s-app-secret.json
+  kubectl -n reeve create -f .secrets/k8s-app-secret.json
 fi
-if [[ -z $(kubectl -n harbor get secret harbor-upstream-credentials --ignore-not-found -o name) ]]; then
-  kubectl -n harbor create -f .secrets/k8s-upstream-secret.json
+if [[ -z $(kubectl -n reeve get secret reeve-upstream-credentials --ignore-not-found -o name) ]]; then
+  kubectl -n reeve create -f .secrets/k8s-upstream-secret.json
 fi
 kubectl apply -f deploy/vps/traefik.yaml -f deploy/vps/tls.yaml
 helm lint deploy/chart -f deploy/values-prod.yaml -f .runtime/values-vps.json --set-string "networkPolicy.apiServerCidr=$api_ip/32"
-helm upgrade --install harbor deploy/chart -n harbor -f deploy/values-prod.yaml -f .runtime/values-vps.json \
+helm upgrade --install reeve deploy/chart -n reeve -f deploy/values-prod.yaml -f .runtime/values-vps.json \
   --set-string "networkPolicy.apiServerCidr=$api_ip/32" --wait --timeout 15m
-kubectl -n harbor wait --for=condition=complete job/wordpress-bootstrap --timeout=600s
+kubectl -n reeve wait --for=condition=complete job/wordpress-bootstrap --timeout=600s
 certificates=$(python3 -c 'import json; print("\n".join(dict.fromkeys(item["secretName"] for item in json.load(open(".runtime/values-vps.json"))["ingress"]["tls"])))')
 if [[ $defer_certificates == 1 ]]; then
-  kubectl -n harbor get deployments,pvc
+  kubectl -n reeve get deployments,pvc
   printf 'Deployed without waiting for certificates. Test this host by address, point DNS at it, then wait for:\n'
   while IFS= read -r certificate; do
-    printf '  sudo kubectl -n harbor wait --for=condition=Ready certificate/%s --timeout=600s\n' "$certificate"
+    printf '  sudo kubectl -n reeve wait --for=condition=Ready certificate/%s --timeout=600s\n' "$certificate"
   done <<< "$certificates"
   exit 0
 fi
 while IFS= read -r certificate; do
-  kubectl -n harbor wait --for=condition=Ready "certificate/$certificate" --timeout=600s
+  kubectl -n reeve wait --for=condition=Ready "certificate/$certificate" --timeout=600s
 done <<< "$certificates"
-kubectl -n harbor get deployments,pvc,certificate
+kubectl -n reeve get deployments,pvc,certificate
 printf 'Deployed https://%s and https://%s. Run the public acceptance checks before sharing.\n' "$console_host" "$store_host"

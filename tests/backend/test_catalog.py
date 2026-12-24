@@ -9,8 +9,9 @@ from mcp import Client, types
 from mcp.client.streamable_http import streamable_http_client
 from sqlalchemy import select
 
-from backend import chat
-from backend.catalog import (
+from examples import ask_gateway
+from reeve import chat
+from reeve.catalog import (
     MAX_DECLARATION_BYTES,
     SEARCH_DECLARATION,
     SEARCH_NAME,
@@ -19,10 +20,9 @@ from backend.catalog import (
     declaration,
     declaration_bytes,
 )
-from backend.gateway import tool_alias
-from backend.models import Audit, Confirmation, LoginSession, Upstream, User
-from backend.security import authenticate
-from examples import ask_gateway
+from reeve.gateway import tool_alias
+from reeve.models import Audit, Confirmation, LoginSession, Upstream, User
+from reeve.security import authenticate
 from tests.backend.test_backend import environment as environment
 from tests.backend.test_backend import member_client, use_client
 
@@ -350,7 +350,7 @@ async def test_discovery_rechecks_identity_after_model_wait(environment, monkeyp
     app, http = environment
     seed_many(app)
     identity = authenticate(
-        app.state.db, app.state.settings, cookie=http.cookies.get("harbor_session")
+        app.state.db, app.state.settings, cookie=http.cookies.get("reeve_session")
     )
 
     def step(number, kwargs):
@@ -475,7 +475,7 @@ async def test_external_example_reads_beyond_first_page_and_reports_model_budget
     assert requested == [None, "100"]
     assert list(catalog) == ["last_page_read"]
     assert len(ask_gateway.model_declarations(catalog)) == 1
-    with pytest.raises(ask_gateway.CatalogError, match="Harbor chat"):
+    with pytest.raises(ask_gateway.CatalogError, match="Reeve chat"):
         ask_gateway.model_declarations({str(i): entry(str(i)).tool for i in range(41)})
     with pytest.raises(ask_gateway.CatalogError, match="48 KiB"):
         ask_gateway.model_declarations(

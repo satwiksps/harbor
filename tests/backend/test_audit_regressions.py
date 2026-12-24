@@ -13,12 +13,12 @@ from google.genai import types as genai_types
 from mcp import types
 from sqlalchemy import select
 
-from backend import security
-from backend.gateway import tool_alias
-from backend.models import Audit, Invite, Upstream
-from backend.network import SafeNetworkBackend
-from backend.security import authenticate
 from examples import ask_gateway
+from reeve import security
+from reeve.gateway import tool_alias
+from reeve.models import Audit, Invite, Upstream
+from reeve.network import SafeNetworkBackend
+from reeve.security import authenticate
 from tests.backend.test_backend import environment as environment
 from tests.backend.test_backend import seed_upstream
 
@@ -193,7 +193,7 @@ async def test_post_dispatch_failures_preserve_write_uncertainty(
     app, http = environment
     seed_upstream(app)
     principal = authenticate(
-        app.state.db, app.state.settings, cookie=http.cookies.get("harbor_session")
+        app.state.db, app.state.settings, cookie=http.cookies.get("reeve_session")
     )
     name = tool_alias("woo", "create_product" if write else "list_orders")
     dispatched = []
@@ -244,7 +244,7 @@ async def test_failed_handshake_does_not_claim_write_was_dispatched(environment,
     app, http = environment
     seed_upstream(app)
     principal = authenticate(
-        app.state.db, app.state.settings, cookie=http.cookies.get("harbor_session")
+        app.state.db, app.state.settings, cookie=http.cookies.get("reeve_session")
     )
 
     @asynccontextmanager

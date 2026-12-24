@@ -11,9 +11,9 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from backend import chat
-from backend.gateway import tool_alias
-from backend.models import Confirmation
+from reeve import chat
+from reeve.gateway import tool_alias
+from reeve.models import Confirmation
 from tests.backend.test_backend import environment as environment
 from tests.backend.test_backend import seed_upstream
 
@@ -446,13 +446,13 @@ async def test_model_thought_function_is_never_executed(
 async def test_chat_overload_fails_fast_and_cancel_releases_slots(environment, monkeypatch):
     from contextlib import asynccontextmanager
 
-    from backend.schemas import ChatMessage
-    from backend.security import authenticate
+    from reeve.schemas import ChatMessage
+    from reeve.security import authenticate
 
     app, http = environment
     app.state.settings.gemini_api_key = "synthetic-provider-key"
     principal = authenticate(
-        app.state.db, app.state.settings, cookie=http.cookies.get("harbor_session")
+        app.state.db, app.state.settings, cookie=http.cookies.get("reeve_session")
     )
     messages = [ChatMessage(role="user", content="Read today's orders")]
     started = asyncio.Event()

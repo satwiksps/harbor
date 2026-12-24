@@ -16,7 +16,7 @@ def main():
     parser.add_argument("--postgres-user", default=POSTGRES_USER)
     parser.add_argument("--postgres-database", default=POSTGRES_DATABASE)
     parser.add_argument("--output-dir", type=Path, default=Path(".secrets"))
-    parser.add_argument("--admin-email", default="admin@harbor.local")
+    parser.add_argument("--admin-email", default="admin@reeve.local")
     parser.add_argument("--wordpress-admin-user", default="storeadmin")
     parser.add_argument("--prompt-gemini", action="store_true")
     args = parser.parse_args()
@@ -83,9 +83,9 @@ def main():
     )
     app_data["gemini_api_key"] = gemini_file.read_text().strip() if gemini_file.exists() else ""
     documents = {
-        "k8s-app-secret.json": ("harbor-app-secrets", app_data),
+        "k8s-app-secret.json": ("reeve-app-secrets", app_data),
         "k8s-upstream-secret.json": (
-            "harbor-upstream-credentials",
+            "reeve-upstream-credentials",
             {key: credentials["upstream_" + key] for key in ("woo", "policies", "shipping")},
         ),
     }

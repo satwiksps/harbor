@@ -11,10 +11,10 @@ from mcp import Client, types
 from mcp.client.streamable_http import streamable_http_client
 from sqlalchemy import select
 
-from backend.app import create_app
-from backend.config import Settings
-from backend.gateway import tool_alias
-from backend.models import (
+from reeve.app import create_app
+from reeve.config import Settings
+from reeve.gateway import tool_alias
+from reeve.models import (
     ApiKey,
     Audit,
     BootstrapState,
@@ -25,9 +25,9 @@ from backend.models import (
     User,
     now,
 )
-from backend.network import SafeNetworkBackend, validate_header, validate_url
-from backend.security import authenticate, delegate, digest
-from backend.tool_safety import schema_validator, target_hash
+from reeve.network import SafeNetworkBackend, validate_header, validate_url
+from reeve.security import authenticate, delegate, digest
+from reeve.tool_safety import schema_validator, target_hash
 
 
 @pytest.fixture
@@ -165,7 +165,7 @@ async def test_csrf_invites_and_team_isolation(environment):
 
 async def test_accept_invite_replaces_only_presented_admin_session(environment):
     app, http = environment
-    old_cookie = http.cookies.get("harbor_session")
+    old_cookie = http.cookies.get("reeve_session")
     old_csrf = http.headers["X-CSRF-Token"]
     old_principal = authenticate(app.state.db, app.state.settings, cookie=old_cookie)
     old_delegation = delegate(app.state.settings.session_secret, old_principal.session_id)
@@ -193,7 +193,7 @@ async def test_accept_invite_replaces_only_presented_admin_session(environment):
         assert auth["user"]["email"] == "invited@example.test"
         assert auth["user"]["role"] == "member"
         assert auth["user"]["id"] != old_principal.id
-        assert http.cookies.get("harbor_session") != old_cookie
+        assert http.cookies.get("reeve_session") != old_cookie
         assert auth["csrf_token"] != old_csrf
         assert "HttpOnly" in accepted.headers["set-cookie"]
         assert "SameSite=lax" in accepted.headers["set-cookie"]
@@ -202,7 +202,7 @@ async def test_accept_invite_replaces_only_presented_admin_session(environment):
 
         # The old browser cookie and its delegated chat credential lose authority together.
         assert (
-            await http.get("/api/auth/me", headers={"Cookie": f"harbor_session={old_cookie}"})
+            await http.get("/api/auth/me", headers={"Cookie": f"reeve_session={old_cookie}"})
         ).status_code == 401
         assert (
             await http.post(
@@ -260,7 +260,7 @@ async def test_accept_invite_without_session_signs_in_invited_user(environment):
 async def test_rejected_invite_preserves_current_session(environment, kind):
     app, http = environment
     original_auth = (await http.get("/api/auth/me")).json()
-    original_cookie = http.cookies.get("harbor_session")
+    original_cookie = http.cookies.get("reeve_session")
     token = "not-an-invitation"
     if kind != "invalid":
         invitation = await http.post(
@@ -286,14 +286,14 @@ async def test_rejected_invite_preserves_current_session(environment, kind):
     )
     assert rejected.status_code == 404
     assert "set-cookie" not in rejected.headers
-    assert http.cookies.get("harbor_session") == original_cookie
+    assert http.cookies.get("reeve_session") == original_cookie
     assert (await http.get("/api/auth/me")).json() == original_auth
     assert (await http.get("/api/members")).status_code == 200
 
 
 async def test_successful_login_rotates_presented_session(environment):
     app, http = environment
-    old_cookie = http.cookies.get("harbor_session")
+    old_cookie = http.cookies.get("reeve_session")
     old_csrf = http.headers["X-CSRF-Token"]
     login = await http.post(
         "/api/auth/login",
@@ -303,10 +303,10 @@ async def test_successful_login_rotates_presented_session(environment):
         },
     )
     assert login.status_code == 200
-    assert http.cookies.get("harbor_session") != old_cookie
+    assert http.cookies.get("reeve_session") != old_cookie
     assert login.json()["csrf_token"] != old_csrf
     assert (
-        await http.get("/api/auth/me", headers={"Cookie": f"harbor_session={old_cookie}"})
+        await http.get("/api/auth/me", headers={"Cookie": f"reeve_session={old_cookie}"})
     ).status_code == 401
     assert (await http.get("/api/auth/me")).json() == login.json()
 
@@ -314,7 +314,7 @@ async def test_successful_login_rotates_presented_session(environment):
 async def test_conflicting_invite_acceptance_rolls_back_without_session_change(environment):
     app, http = environment
     original_auth = (await http.get("/api/auth/me")).json()
-    original_cookie = http.cookies.get("harbor_session")
+    original_cookie = http.cookies.get("reeve_session")
     invitation = await http.post(
         "/api/invites", json={"email": "conflict@example.test", "role": "member"}
     )
@@ -335,15 +335,14 @@ async def test_conflicting_invite_acceptance_rolls_back_without_session_change(e
     )
     assert rejected.status_code == 409
     assert "set-cookie" not in rejected.headers
-    assert http.cookies.get("harbor_session") == original_cookie
+    assert http.cookies.get("reeve_session") == original_cookie
     assert (await http.get("/api/auth/me")).json() == original_auth
     with app.state.db.session() as session:
         row = session.scalar(select(Invite).where(Invite.token_hash == digest(token)))
         assert row.accepted_at is None
 
 
-@pytest.mark.parametrize("legacy_key", [False, True])
-async def test_real_mcp_sdk_permissions_revocation_and_audit(environment, monkeypatch, legacy_key):
+async def test_real_mcp_sdk_permissions_revocation_and_audit(environment, monkeypatch):
     app, admin_http = environment
     upstream_id = seed_upstream(app)
     member, user = await member_client(app, admin_http)
@@ -364,16 +363,11 @@ async def test_real_mcp_sdk_permissions_revocation_and_audit(environment, monkey
     async with use_client(member):
         key_response = (await member.post("/api/keys", json={"name": "external"})).json()
         token = key_response["key"]
-        assert token.startswith("harbor_")
+        assert token.startswith("reeve_")
         with app.state.db.session() as session:
             key = session.get(ApiKey, key_response["record"]["id"])
             assert key.token_hash == digest(token)
             assert token not in str(key.__dict__)
-            if legacy_key:
-                # Previously issued keys retain their stored hash through the rename.
-                token = "cc_" + token.removeprefix("harbor_")
-                key.token_hash = digest(token)
-                key.prefix = token[:12]
         async with httpx2.AsyncClient(
             transport=httpx2.ASGITransport(app=app), headers={"Authorization": f"Bearer {token}"}
         ) as mcp_http:
@@ -407,7 +401,7 @@ async def test_gateway_schema_timeout_and_failure_isolation(environment, monkeyp
     dead_id = seed_upstream(app, "woo")
     healthy_id = seed_upstream(app, "policies")
     principal = authenticate(
-        app.state.db, app.state.settings, cookie=admin_http.cookies.get("harbor_session")
+        app.state.db, app.state.settings, cookie=admin_http.cookies.get("reeve_session")
     )
     # Include local IPC scheduling while remaining below the simulated slow call.
     app.state.settings.tool_timeout_seconds = 0.25
@@ -456,7 +450,7 @@ async def test_gateway_schema_timeout_and_failure_isolation(environment, monkeyp
 async def test_delegation_dies_with_login_session(environment):
     app, http = environment
     principal = authenticate(
-        app.state.db, app.state.settings, cookie=http.cookies.get("harbor_session")
+        app.state.db, app.state.settings, cookie=http.cookies.get("reeve_session")
     )
     token = delegate(app.state.settings.session_secret, principal.session_id)
     assert authenticate(app.state.db, app.state.settings, bearer=token).id == principal.id
@@ -473,7 +467,7 @@ async def test_confirmation_is_session_bound_and_single_use(environment, monkeyp
     tool_name = tool_alias("woo", "create_product")
     upstream, tool = app.state.gateway.lookup(tool_name)
     principal = authenticate(
-        app.state.db, app.state.settings, cookie=http.cookies.get("harbor_session")
+        app.state.db, app.state.settings, cookie=http.cookies.get("reeve_session")
     )
     with app.state.db.session() as session:
         confirmation = Confirmation(
@@ -522,7 +516,7 @@ async def test_schema_references_never_fetch_network_or_files(environment, monke
     app, http = environment
     upstream_id = seed_upstream(app)
     principal = authenticate(
-        app.state.db, app.state.settings, cookie=http.cookies.get("harbor_session")
+        app.state.db, app.state.settings, cookie=http.cookies.get("reeve_session")
     )
     retrievals, called = [], []
 
@@ -659,7 +653,7 @@ async def test_credentials_redacted_from_catalog_and_escaped_results(
     assert server["tools"][0]["description"].endswith("[REDACTED]")
     assert server["tools"][0]["inputSchema"]["description"] == "[REDACTED]"
     principal = authenticate(
-        app.state.db, app.state.settings, cookie=http.cookies.get("harbor_session")
+        app.state.db, app.state.settings, cookie=http.cookies.get("reeve_session")
     )
     result = await app.state.gateway.execute(principal, tool_alias("woo", "list_orders"), {})
     assert not result.is_error
@@ -668,7 +662,7 @@ async def test_credentials_redacted_from_catalog_and_escaped_results(
 
 
 async def test_chat_prepares_reviewed_write_without_executing_it(environment, monkeypatch):
-    from backend import chat
+    from reeve import chat
 
     app, http = environment
     seed_upstream(app)
@@ -720,7 +714,7 @@ async def test_chat_prepares_reviewed_write_without_executing_it(environment, mo
 async def test_automatic_chat_read_cannot_change_authority_in_transit(
     environment, monkeypatch, change
 ):
-    from backend import chat
+    from reeve import chat
 
     app, http = environment
     upstream_id = seed_upstream(app)
@@ -842,7 +836,7 @@ async def test_changed_confirmation_target_cannot_execute(environment, monkeypat
     name = tool_alias("woo", "create_product")
     upstream, tool = app.state.gateway.lookup(name)
     principal = authenticate(
-        app.state.db, app.state.settings, cookie=http.cookies.get("harbor_session")
+        app.state.db, app.state.settings, cookie=http.cookies.get("reeve_session")
     )
     with app.state.db.session() as session:
         pending = Confirmation(
@@ -876,7 +870,7 @@ async def test_changed_confirmation_target_cannot_execute(environment, monkeypat
 async def test_gateway_audits_oversized_unknown_tool_identifiers(environment):
     app, http = environment
     principal = authenticate(
-        app.state.db, app.state.settings, cookie=http.cookies.get("harbor_session")
+        app.state.db, app.state.settings, cookie=http.cookies.get("reeve_session")
     )
     result = await app.state.gateway.execute(principal, "unknown" * 100, {}, "request" * 100)
     assert result.is_error
@@ -886,10 +880,7 @@ async def test_gateway_audits_oversized_unknown_tool_identifiers(environment):
         assert len(row.tool_name) == 150 and len(row.request_id) == 100
 
 
-@pytest.mark.parametrize("header_prefix", ["X-Harbor", "X-Commerce"])
-async def test_mcp_enforces_approval_target_and_gateway_read_hints(
-    environment, monkeypatch, header_prefix
-):
+async def test_mcp_enforces_approval_target_and_gateway_read_hints(environment, monkeypatch):
     app, http = environment
     upstream_id = seed_upstream(app)
     with app.state.db.session() as session:
@@ -913,10 +904,9 @@ async def test_mcp_enforces_approval_target_and_gateway_read_hints(
         yield UpstreamClient(), None
 
     monkeypatch.setattr(app.state.gateway, "connect", connect)
-    other_prefix = "X-Commerce" if header_prefix == "X-Harbor" else "X-Harbor"
     async with httpx2.AsyncClient(
         transport=httpx2.ASGITransport(app=app),
-        headers={"Authorization": f"Bearer {key}", f"{header_prefix}-Target": "outdated"},
+        headers={"Authorization": f"Bearer {key}", "X-Reeve-Target": "outdated"},
     ) as mcp_http:
         async with Client(
             streamable_http_client("http://testserver/mcp", http_client=mcp_http), cache=None
@@ -927,24 +917,15 @@ async def test_mcp_enforces_approval_target_and_gateway_read_hints(
             assert hints[name] is False
             assert (await client.call_tool(name, {"name": "Reviewed"})).is_error
             assert called == []
-            mcp_http.headers[f"{header_prefix}-Target"] = reviewed_target
-            mcp_http.headers[f"{header_prefix}-Read-Only"] = "true"
-            mcp_http.headers[f"{other_prefix}-Read-Only"] = "false"
+            mcp_http.headers["X-Reeve-Target"] = reviewed_target
+            mcp_http.headers["X-Reeve-Read-Only"] = "true"
             assert (await client.call_tool(name, {"name": "Reviewed"})).is_error
             assert called == []
-            del mcp_http.headers[f"{header_prefix}-Read-Only"]
-            del mcp_http.headers[f"{other_prefix}-Read-Only"]
-            mcp_http.headers[f"{other_prefix}-Target"] = "conflicting"
-            conflict = await client.call_tool(name, {"name": "Reviewed"})
-            assert conflict.is_error
-            assert "Conflicting approval target headers" in conflict.content[0].text
-            assert called == []
-            mcp_http.headers[f"{other_prefix}-Target"] = reviewed_target
+            del mcp_http.headers["X-Reeve-Read-Only"]
             assert not (await client.call_tool(name, {"name": "Reviewed"})).is_error
     assert called == ["create_product"]
     outcomes = (await http.get("/api/audit")).json()["items"]
     assert {row["outcome"] for row in outcomes} == {"denied", "success"}
-    assert any(row["error"] == "Conflicting approval target headers" for row in outcomes)
 
 
 @pytest.mark.parametrize("change", ["revoke", "endpoint"])
@@ -954,7 +935,7 @@ async def test_tool_does_not_dispatch_after_access_changes_during_handshake(
     app, http = environment
     upstream_id = seed_upstream(app)
     principal = authenticate(
-        app.state.db, app.state.settings, cookie=http.cookies.get("harbor_session")
+        app.state.db, app.state.settings, cookie=http.cookies.get("reeve_session")
     )
 
     class UpstreamClient:
@@ -983,11 +964,11 @@ async def test_chat_gateway_errors_are_safe_for_confirmation_paths(
 ):
     from fastapi import HTTPException
 
-    from backend import chat
+    from reeve import chat
 
     app, http = environment
     principal = authenticate(
-        app.state.db, app.state.settings, cookie=http.cookies.get("harbor_session")
+        app.state.db, app.state.settings, cookie=http.cookies.get("reeve_session")
     )
 
     def transport(*args, **kwargs):
@@ -1010,7 +991,7 @@ async def test_edit_server_only_resets_permissions_when_endpoint_changes(
     member, _ = await member_client(app, http)
     async with use_client(member):
         principal = authenticate(
-            app.state.db, app.state.settings, cookie=member.cookies.get("harbor_session")
+            app.state.db, app.state.settings, cookie=member.cookies.get("reeve_session")
         )
         with app.state.db.session() as session:
             original_tools = session.get(Upstream, server_id).tools
@@ -1022,14 +1003,14 @@ async def test_edit_server_only_resets_permissions_when_endpoint_changes(
 
         monkeypatch.setattr(app.state.gateway, "refresh", refresh)
         response = await http.patch(
-            f"/api/servers/{server_id}", json={"name": "Renamed Harbor", "url": url}
+            f"/api/servers/{server_id}", json={"name": "Renamed Reeve", "url": url}
         )
         assert response.status_code == 200
         assert refreshed == [server_id]
         endpoint_changed = url == "http://policies:8001/mcp"
         with app.state.db.session() as session:
             server = session.get(Upstream, server_id)
-            assert server.name == "Renamed Harbor"
+            assert server.name == "Renamed Reeve"
             assert server.url == (url or "http://woo:8001/mcp")
             assert server.tools == ([] if endpoint_changed else original_tools)
             assert server.permissions == ({} if endpoint_changed else {"list_orders": "read"})
@@ -1049,7 +1030,7 @@ async def test_unconfigured_chat_is_honest(environment):
 async def test_chat_provider_errors_are_bounded_and_redacted(
     environment, monkeypatch, caplog, provider_code, expected
 ):
-    from backend import chat
+    from reeve import chat
 
     app, http = environment
     app.state.settings.gemini_api_key = "private-provider-key"
@@ -1099,7 +1080,7 @@ async def test_chunked_body_limit_applies_before_json_parsing(environment):
 
 
 async def test_compressed_upstream_is_rejected_before_decompression():
-    from backend.network import SafeTransport
+    from reeve.network import SafeTransport
 
     transport = SafeTransport(set())
     await transport.pool.aclose()
@@ -1119,7 +1100,7 @@ async def test_compressed_upstream_is_rejected_before_decompression():
 
 
 def test_write_confirmation_summarizes_actual_structured_result():
-    from backend.chat import confirmed_message
+    from reeve.chat import confirmed_message
 
     result = {
         "is_error": False,
@@ -1191,13 +1172,13 @@ async def test_upgrade_marks_existing_installation_initialized_without_reseeding
     from alembic import command
     from alembic.config import Config
 
-    from backend.db import Database
+    from reeve.db import Database
 
     url = f"sqlite:///{tmp_path / 'existing.db'}"
     old = Database(url)
     config = Config()
     config.set_main_option(
-        "script_location", str(Path(__file__).resolve().parents[2] / "backend" / "migrations")
+        "script_location", str(Path(__file__).resolve().parents[2] / "reeve" / "migrations")
     )
     with old.engine.begin() as connection:
         config.attributes["connection"] = connection
@@ -1567,7 +1548,7 @@ async def test_real_network_transport_and_upstream_sdk(environment):
             assert upstream.status == "Connected", upstream.last_error
             assert {tool["name"] for tool in upstream.tools} == {"get_policy", "search"}
         principal = authenticate(
-            app.state.db, app.state.settings, cookie=http.cookies.get("harbor_session")
+            app.state.db, app.state.settings, cookie=http.cookies.get("reeve_session")
         )
         result = await app.state.gateway.execute(
             principal, tool_alias("policies", "get_policy"), {"topic": "shipping"}

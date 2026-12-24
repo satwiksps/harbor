@@ -34,14 +34,14 @@ APP_WORKLOADS = {
     "dashboard": "dashboard",
 }
 DATA_WORKLOADS = ("postgres", "mariadb", "wordpress")
-ISOLATION_LABEL = "harbor.local/release-verification"
+ISOLATION_LABEL = "reeve.local/release-verification"
 SOURCE_HASH = """
 import hashlib, json
 from pathlib import Path
 files = {
     p.relative_to('/app').as_posix():
         hashlib.sha256(p.read_bytes().replace(b'\\r\\n', b'\\n')).hexdigest()
-    for directory in ('backend', 'upstreams')
+    for directory in ('reeve', 'upstreams')
     for p in sorted((Path('/app') / directory).rglob('*.py'))
 }
 assert files
@@ -50,8 +50,8 @@ print(hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest())
 SCHEMA_HASH = """
 import hashlib, json
 from pathlib import Path
-paths = list(Path('/app/backend/migrations').rglob('*.py'))
-paths += [Path('/app/backend') / name for name in ('models.py', 'db.py', 'migrate.py')]
+paths = list(Path('/app/reeve/migrations').rglob('*.py'))
+paths += [Path('/app/reeve') / name for name in ('models.py', 'db.py', 'migrate.py')]
 files = {
     p.relative_to('/app').as_posix():
         hashlib.sha256(p.read_bytes().replace(b'\\r\\n', b'\\n')).hexdigest()
@@ -111,15 +111,15 @@ def digest(value):
 
 def source_fingerprints(root):
     for required in (
-        "backend/app.py",
-        "backend/models.py",
-        "backend/db.py",
-        "backend/migrate.py",
+        "reeve/app.py",
+        "reeve/models.py",
+        "reeve/db.py",
+        "reeve/migrate.py",
         "upstreams/server.py",
     ):
         require((root / required).is_file(), f"Candidate source is missing {required}")
-    paths = [p for directory in ("backend", "upstreams") for p in (root / directory).rglob("*.py")]
-    require(paths, "Candidate source must include backend and upstreams")
+    paths = [p for directory in ("reeve", "upstreams") for p in (root / directory).rglob("*.py")]
+    require(paths, "Candidate source must include reeve and upstreams")
     files = {
         p.relative_to(root).as_posix(): hashlib.sha256(
             p.read_bytes().replace(b"\r\n", b"\n")
@@ -129,8 +129,8 @@ def source_fingerprints(root):
     schema = {
         name: value
         for name, value in files.items()
-        if name.startswith("backend/migrations/")
-        or name in {"backend/models.py", "backend/db.py", "backend/migrate.py"}
+        if name.startswith("reeve/migrations/")
+        or name in {"reeve/models.py", "reeve/db.py", "reeve/migrate.py"}
     }
     require(schema, "Candidate source must include the database schema")
     return {"payload_sha256": digest(files), "schema_sha256": digest(schema)}
@@ -284,7 +284,7 @@ class Drill:
         )
         current = self.helm("get", "manifest", self.args.release)
         # Values are temporary and private; they are never included in the report.
-        with tempfile.TemporaryDirectory(prefix="harbor-release-") as directory:
+        with tempfile.TemporaryDirectory(prefix="reeve-release-") as directory:
             path = Path(directory) / "values.json"
             path.write_text(json.dumps(values), encoding="utf-8")
             rendered = self.helm(

@@ -2,7 +2,7 @@
 
 Default: use isolated carts at desktop and mobile widths, validate checkout, and
 leave every cart empty. No products or orders are created. Requires the published
-Harbor bottle and notebook starter products with their standard shipping weights.
+Reeve bottle and notebook starter products with their standard shipping weights.
 
 Optional: ``uv run python -m tests.browser_store --checkout`` places exactly one
 synthetic cash-on-delivery order after the cart checks. Use only the demonstration
@@ -29,8 +29,8 @@ from tests.deployed_config import output_path, store_url
 
 ROOT = Path(__file__).resolve().parents[1]
 STORE = store_url()
-BOTTLE = "HARBOR-BOTTLE-01"
-NOTEBOOK = "HARBOR-NOTEBOOK-01"
+BOTTLE = "REEVE-BOTTLE-01"
+NOTEBOOK = "REEVE-NOTEBOOK-01"
 WIDTHS = (1440, 390, 320)
 
 
@@ -84,9 +84,9 @@ class StoreAudit:
         self.save()
 
     async def header_count(self, page, expected):
-        link = page.locator(".harbor-cart-link")
+        link = page.locator(".reeve-cart-link")
         await expect(link).to_be_visible()
-        await expect(link.locator(".harbor-cart-count")).to_have_text(str(expected))
+        await expect(link.locator(".reeve-cart-count")).to_have_text(str(expected))
         await expect(link).to_have_attribute("href", re.compile(r"/cart/?(?:\?.*)?$"))
 
     async def cart_ready(self, page):
@@ -133,14 +133,14 @@ class StoreAudit:
         )
         product_url = await bottle.locator(".woocommerce-LoopProduct-link").get_attribute("href")
         assert product_url, "Seed product has no detail link"
-        term = "harbor-no-match-q7z"
-        search = page.locator('.harbor-header-search input[type="search"]')
+        term = "reeve-no-match-q7z"
+        search = page.locator('.reeve-header-search input[type="search"]')
         await search.fill(term)
         await search.press("Enter")
         heading = page.locator("h1.woocommerce-products-header__title")
         await expect(heading).to_contain_text(term)
         await expect(heading).to_contain_text(re.compile("search results", re.IGNORECASE))
-        await expect(page.locator(".harbor-eyebrow, .harbor-intro")).to_have_count(0)
+        await expect(page.locator(".reeve-eyebrow, .reeve-intro")).to_have_count(0)
         await expect(page.locator("ul.products li.product")).to_have_count(0)
         await expect(page.locator(".woocommerce-info")).to_contain_text(
             re.compile("no products", re.IGNORECASE)
@@ -174,7 +174,7 @@ class StoreAudit:
     async def add_from_catalog(self, page, sku, count, width, capture=True):
         self.stage = f"{width}px catalog add {sku}"
         await page.goto(STORE + "/", wait_until="domcontentloaded")
-        navigation = page.locator(".harbor-shop-nav")
+        navigation = page.locator(".reeve-shop-nav")
         for name in ("Shop", "My account"):
             link = navigation.get_by_role("link", name=name, exact=True)
             await expect(link).to_be_visible()
@@ -194,7 +194,7 @@ class StoreAudit:
         await button.focus()
         await button.press("Enter")
         await self.header_count(page, count)
-        view = card.locator(".harbor-product-actions a.added_to_cart")
+        view = card.locator(".reeve-product-actions a.added_to_cart")
         await expect(view).to_have_count(1)
         await expect(view).to_be_visible()
         await expect(view).to_have_attribute("href", re.compile(r"/cart/?(?:\?.*)?$"))
@@ -212,8 +212,8 @@ class StoreAudit:
             const box = card.getBoundingClientRect();
             return {
                 card: {x: box.x, right: box.right, y: box.y, bottom: box.bottom},
-                add: inspect('.harbor-product-actions .add_to_cart_button'),
-                view: inspect('.harbor-product-actions .added_to_cart')
+                add: inspect('.reeve-product-actions .add_to_cart_button'),
+                view: inspect('.reeve-product-actions .added_to_cart')
             };
         }""")
         add_box, view_box, card_box = controls["add"], controls["view"], controls["card"]
@@ -286,7 +286,7 @@ class StoreAudit:
             self.record("Invalid checkout exposes field errors without placing an order", width)
 
         for identifier, value in {
-            "billing_first_name": "Harbor",
+            "billing_first_name": "Reeve",
             "billing_last_name": "UI review",
             "billing_address_1": "12 Example Road",
             "billing_city": "Bengaluru",

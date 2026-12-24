@@ -31,7 +31,7 @@ def kube(*args):
 
 async def main():
     credentials = json.loads((ROOT / ".secrets/development.json").read_text(encoding="utf-8-sig"))
-    base = "http://harbor.localhost:8080"
+    base = "http://reeve.localhost:8080"
     admin, _ = await Acceptance(base).login(
         credentials["admin_email"], credentials["admin_password"]
     )

@@ -28,7 +28,7 @@ function Save-ExecOutput {
     Move-Item -LiteralPath $partialFile -Destination $File
 }
 # The database stores credential references; the current mutable Secret must travel with it.
-$secretJson = & kubectl --context $KubeContext --request-timeout=15s -n $Namespace get secret harbor-app-secrets harbor-upstream-credentials -o json
+$secretJson = & kubectl --context $KubeContext --request-timeout=15s -n $Namespace get secret reeve-app-secrets reeve-upstream-credentials -o json
 if ($LASTEXITCODE -ne 0) { throw 'Cannot back up the project Secrets.' }
 $secretSnapshot = $secretJson | ConvertFrom-Json -AsHashtable
 foreach ($item in $secretSnapshot.items) {

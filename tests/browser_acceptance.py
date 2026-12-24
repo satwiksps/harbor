@@ -39,7 +39,7 @@ async def login(page, email, password):
 
 
 async def chat(page, prompt):
-    await page.get_by_label("Message the Harbor assistant").fill(prompt)
+    await page.get_by_label("Message the Reeve assistant").fill(prompt)
     async with page.expect_response(
         lambda r: r.url.endswith("/api/chat") and r.request.method == "POST", timeout=150000
     ) as received:

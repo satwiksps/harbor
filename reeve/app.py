@@ -13,12 +13,12 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request as StarletteRequest
 
-from backend.chat import ChatAgent
-from backend.config import Settings
-from backend.credentials import CredentialStore
-from backend.db import Database
-from backend.gateway import Gateway
-from backend.models import (
+from reeve.chat import ChatAgent
+from reeve.config import Settings
+from reeve.credentials import CredentialStore
+from reeve.db import Database
+from reeve.gateway import Gateway
+from reeve.models import (
     ApiKey,
     Audit,
     BootstrapState,
@@ -29,9 +29,9 @@ from backend.models import (
     now,
     uid,
 )
-from backend.network import validate_header, validate_url
-from backend.observability import AuditWindow, audit_summary
-from backend.schemas import (
+from reeve.network import validate_header, validate_url
+from reeve.observability import AuditWindow, audit_summary
+from reeve.schemas import (
     AcceptInvite,
     ChatBody,
     ConfirmBody,
@@ -43,7 +43,7 @@ from backend.schemas import (
     ServerBody,
     ServerUpdate,
 )
-from backend.security import (
+from reeve.security import (
     Principal,
     RateLimiter,
     authenticate,
@@ -55,7 +55,7 @@ from backend.security import (
     refresh_principal,
 )
 
-COOKIE = "harbor_session"
+COOKIE = "reeve_session"
 logger = logging.getLogger(__name__)
 
 
@@ -186,7 +186,7 @@ class BoundaryMiddleware:
                     authenticate, self.db, self.settings, bearer=bearer
                 )
                 self.limiter.check("mcp:" + principal.id, 120)
-                scope["harbor.principal"] = principal
+                scope["reeve.principal"] = principal
             except HTTPException as exc:
                 # Revoked keys can still be attributed, but they never authorize execution.
                 if bearer and not bearer.startswith("chat.") and request.method == "POST":
@@ -282,7 +282,7 @@ def create_app(settings: Settings | None = None):
         db.engine.dispose()
 
     app = FastAPI(
-        title="Harbor API",
+        title="Reeve API",
         version="0.1.0",
         lifespan=lifespan,
         docs_url="/api/docs",
@@ -560,7 +560,7 @@ def create_app(settings: Settings | None = None):
             user = session.get(User, user_id)
             if not user or not user.active:
                 raise HTTPException(404, "Active member not found")
-            token = "harbor_" + random_token()
+            token = "reeve_" + random_token()
             key = ApiKey(
                 user_id=user_id, name=body.name.strip(), prefix=token[:12], token_hash=digest(token)
             )

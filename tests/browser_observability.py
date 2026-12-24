@@ -1,6 +1,6 @@
 """Exercise Activity metrics with isolated browser fixtures and no live backend.
 
-Run a dashboard dev server, then HARBOR_URL=http://127.0.0.1:5175
+Run a dashboard dev server, then REEVE_URL=http://127.0.0.1:5175
 uv run python -m tests.browser_observability. All API calls are intercepted.
 """
 
@@ -106,7 +106,7 @@ async def main():
                 "status": "ok",
                 "chat_configured": False,
                 "store_url": "http://store.localhost:8080",
-                "gateway_url": "http://harbor.localhost:8080/mcp",
+                "gateway_url": "http://reeve.localhost:8080/mcp",
             }
         elif parsed.path == "/api/servers":
             body = [

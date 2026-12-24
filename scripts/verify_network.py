@@ -72,7 +72,7 @@ def main():
             stdin=socket_probe([("wordpress", 80, True), ("mariadb", 3306, False)]),
         ).stdout
     )
-    kube("exec", "deployment/wordpress", "--", "php", "/opt/harbor/database-ready.php")
+    kube("exec", "deployment/wordpress", "--", "php", "/opt/reeve/database-ready.php")
     reports["wordpress_database_health"] = "passed"
     reports["policy_service_denials"] = json.loads(
         kube(
@@ -92,7 +92,7 @@ def main():
             ),
         ).stdout
     )
-    pod_name = "harbor-boundary-" + secrets.token_hex(4)
+    pod_name = "reeve-boundary-" + secrets.token_hex(4)
     deployment = json.loads(kube("get", "deployment/gateway", "-o", "json").stdout)
     image = deployment["spec"]["template"]["spec"]["containers"][0]["image"]
     pod = {
@@ -140,10 +140,10 @@ def main():
         kube("delete", "pod", pod_name, "--ignore-not-found", "--wait=false", ok=False)
     reports["rbac"] = []
     for verb, resource, expected in [
-        ("get", "secret/harbor-upstream-credentials", "yes"),
-        ("patch", "secret/harbor-upstream-credentials", "yes"),
-        ("update", "secret/harbor-upstream-credentials", "no"),
-        ("get", "secret/harbor-app-secrets", "no"),
+        ("get", "secret/reeve-upstream-credentials", "yes"),
+        ("patch", "secret/reeve-upstream-credentials", "yes"),
+        ("update", "secret/reeve-upstream-credentials", "no"),
+        ("get", "secret/reeve-app-secrets", "no"),
         ("list", "secrets", "no"),
         ("create", "deployments", "no"),
     ]:
@@ -152,7 +152,7 @@ def main():
             "can-i",
             verb,
             resource,
-            f"--as=system:serviceaccount:{NAMESPACE}:harbor-gateway",
+            f"--as=system:serviceaccount:{NAMESPACE}:reeve-gateway",
             ok=False,
         ).stdout.strip()
         assert actual == expected, (verb, resource, actual)

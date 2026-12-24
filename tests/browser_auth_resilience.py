@@ -1,6 +1,6 @@
 """Exercise authentication failures, session races and shared browser controls.
 
-Run against a dashboard preview with HARBOR_URL=http://127.0.0.1:4173.
+Run against a dashboard preview with REEVE_URL=http://127.0.0.1:4173.
 All API requests are intercepted. No credentials or live changes are used.
 """
 
@@ -135,7 +135,7 @@ class Fixture:
 async def session_change(page, fixture):
     fixture.user, fixture.csrf = MEMBER, "fixture-member"
     await page.evaluate(
-        "window.dispatchEvent(new StorageEvent('storage', {key: 'harbor:session-change', newValue: 'fixture-change'}))"
+        "window.dispatchEvent(new StorageEvent('storage', {key: 'reeve:session-change', newValue: 'fixture-change'}))"
     )
     await expect(page.locator(".profile-email")).to_have_text(MEMBER["email"])
 

@@ -6,7 +6,7 @@ Use Python 3.12 with uv for the backend and Node.js 24 for the dashboard. Run co
 
 | Directory | Responsibility |
 | --- | --- |
-| `backend/` | Gateway, sessions, permissions, registry, chat and migrations |
+| `reeve/` | Gateway, sessions, permissions, registry, chat and migrations |
 | `upstreams/` | WooCommerce adapter, policy service and shipping service |
 | `dashboard/` | React and TypeScript console |
 | `docker/wordpress/` | Store image, theme, product artwork and initialization |
@@ -22,8 +22,8 @@ Read the [architecture](system-design.md) before changing cross-service behavior
 
 ```powershell
 uv sync --frozen
-uv run pytest -q
-uv run ruff check backend upstreams tests scripts examples
+uv run pytest -q -n auto
+uv run ruff check reeve upstreams tests scripts examples
 Set-Location dashboard
 npm ci
 npm run build
@@ -32,7 +32,7 @@ Set-Location ..
 .tools/helm.exe lint deploy/chart -f deploy/values-prod.yaml
 ```
 
-Bootstrap or `scripts/install-tools.ps1` installs Helm under `.tools`. The frontend build type-checks before bundling. Its font preparation step downloads Switzer on a fresh installation; [asset attribution](brand-notes.md) describes its source and license.
+Bootstrap or `scripts/install-tools.ps1` installs Helm under `.tools`. The frontend build type-checks before bundling. [Assets and licenses](brand-notes.md) lists the bundled fonts and icons.
 
 PostgreSQL concurrency and activity-aggregation tests need `TEST_POSTGRES_URL` pointing to a disposable PostgreSQL database. They are skipped when it is absent. CI supplies its own database. Never point these fixtures at application data. Linux-specific schema memory checks run on Linux; Windows still exercises input and deadline guards.
 
@@ -45,7 +45,7 @@ Set-Location dashboard
 npm run dev
 ```
 
-Vite proxies API requests to `http://harbor.localhost:8080`. Set `VITE_PROXY_TARGET` before starting Vite to use a different backend. The development server reloads frontend changes; the Kubernetes dashboard still serves its previously built image.
+Vite proxies API requests to `http://reeve.localhost:8080`. Set `VITE_PROXY_TARGET` before starting Vite to use a different backend. The development server reloads frontend changes; the Kubernetes dashboard still serves its previously built image.
 
 To update the local deployment, return to the repository root and run:
 
@@ -70,7 +70,7 @@ Run the harnesses in another terminal. To check a deployed dashboard, replace th
 
 ```powershell
 uv run playwright install chromium
-$env:HARBOR_URL = 'http://127.0.0.1:5175'
+$env:REEVE_URL = 'http://127.0.0.1:5175'
 uv run python -m tests.browser_accessibility
 uv run python -m tests.browser_observability
 uv run python -m tests.browser_console
@@ -78,7 +78,7 @@ uv run python -m tests.browser_auth_resilience
 uv run python -m tests.browser_chat_resilience
 uv run python -m tests.browser_management_resilience
 uv run python -m tests.browser_activity_resilience
-Remove-Item Env:HARBOR_URL
+Remove-Item Env:REEVE_URL
 ```
 
 They cover keyboard access, responsive layouts, Activity metrics and filters, formatted replies, unsafe Markdown, reading position, approval focus, unsaved permission edits and member controls. The resilience checks exercise expired sessions, account changes during pending requests, provider cooldowns, malformed replies, uncertain mutations and concurrent connection edits. CI runs all seven harnesses against a production frontend build. Browser fixtures cannot establish that a deployed backend or provider works.
@@ -123,7 +123,7 @@ uv run python -m tests.browser_acceptance
 
 `tests.live_order_journey` places five synthetic cash-on-delivery orders, then retrieves each through administrator and member chat and MCP Inspector. It checks order amounts, quantities, shipping, write approvals and cancellation, hidden member write tools, direct-call denial, and Activity attribution. It also exercises desktop and narrow layouts.
 
-Install the [pinned MCP Inspector](#external-client-verification) first. The selected deployment needs an active member's `demo-member.json` beside `development.json`, as created by `tests.acceptance`, and these published starter products: `HARBOR-NOTEBOOK-01`, `HARBOR-BOTTLE-01` and `HARBOR-TOTE-01`. Keep their standard prices and 0.5 kg weight. For a hosted test installation, set the [deployment URLs, credentials and evidence directory](#testing-a-public-deployment) before running:
+Install the [pinned MCP Inspector](#external-client-verification) first. The selected deployment needs an active member's `demo-member.json` beside `development.json`, as created by `tests.acceptance`, and these published starter products: `REEVE-NOTEBOOK-01`, `REEVE-BOTTLE-01` and `REEVE-TOTE-01`. Keep their standard prices and 0.5 kg weight. For a hosted test installation, set the [deployment URLs, credentials and evidence directory](#testing-a-public-deployment) before running:
 
 ```powershell
 uv run python -m tests.live_order_journey
@@ -144,10 +144,10 @@ Resume reuses a recorded successful checkout without placing that order again. I
 Set both application URLs and use that deployment's credentials. Copy its `development.json` into a protected, Git-excluded directory. Do not substitute local credentials or include the file in reports.
 
 ```powershell
-$env:HARBOR_URL = 'https://console.example.com'
-$env:HARBOR_STORE_URL = 'https://store.example.com'
-$env:HARBOR_TEST_CREDENTIALS = (Resolve-Path '.secrets/staging/development.json').Path
-$env:HARBOR_TEST_OUTPUT_DIR = Join-Path (Get-Location) ('.runtime/staging-' + (Get-Date -Format yyyyMMdd-HHmmss))
+$env:REEVE_URL = 'https://console.example.com'
+$env:REEVE_STORE_URL = 'https://store.example.com'
+$env:REEVE_TEST_CREDENTIALS = (Resolve-Path '.secrets/staging/development.json').Path
+$env:REEVE_TEST_OUTPUT_DIR = Join-Path (Get-Location) ('.runtime/staging-' + (Get-Date -Format yyyyMMdd-HHmmss))
 uv run python -m tests.acceptance
 uv run python -m tests.browser_invitation
 uv run python -m tests.browser_visual
@@ -158,7 +158,7 @@ Replace the example hosts with the intended test deployment. Run suites sequenti
 These variables apply to deployed Python harnesses. Operational recovery and failure scripts have their own cluster selection; review it before using them. Clear the four variables when returning to local testing:
 
 ```powershell
-Remove-Item Env:HARBOR_URL, Env:HARBOR_STORE_URL, Env:HARBOR_TEST_CREDENTIALS, Env:HARBOR_TEST_OUTPUT_DIR
+Remove-Item Env:REEVE_URL, Env:REEVE_STORE_URL, Env:REEVE_TEST_CREDENTIALS, Env:REEVE_TEST_OUTPUT_DIR
 ```
 
 ## External client verification
@@ -174,7 +174,7 @@ uv run python -m tests.external_agent --inspector-only
 
 `--prepare-only` checks the installed Inspector without API calls. Acceptance creates a test member and saves its credentials in `.secrets/demo-member.json`, or alongside the selected deployment credentials. `--inspector-only` checks tool discovery and an order read without calling a model. Run these against an idle test installation.
 
-For the natural-language workflow, save a Gemini key in `.secrets/gemini-api-key.txt` for local testing. If `HARBOR_TEST_CREDENTIALS` selects another deployment's credential file, save `gemini-api-key.txt` beside that file instead, such as `.secrets/staging/gemini-api-key.txt`. Then run:
+For the natural-language workflow, save a Gemini key in `.secrets/gemini-api-key.txt` for local testing. If `REEVE_TEST_CREDENTIALS` selects another deployment's credential file, save `gemini-api-key.txt` beside that file instead, such as `.secrets/staging/gemini-api-key.txt`. Then run:
 
 ```powershell
 uv run python -m tests.external_agent
@@ -204,6 +204,6 @@ Publish only `.runtime/docs-site`, never the repository root, `.runtime` or the 
 
 ## Continuous integration
 
-CI checks locked dependencies, Python tests, disposable PostgreSQL cases, credential and recovery guards, the dashboard build, and the fixture-based browser suites. Separate jobs validate the documentation, lint/render Helm and build all three application images. Container checks cover authentication memory limits and preservation of store data during theme migration.
+CI checks locked dependencies, Python tests, disposable PostgreSQL cases, credential and recovery guards, the dashboard build, and the fixture-based browser suites. Separate jobs validate the documentation, lint/render Helm and build all three application images. A container check covers authentication memory limits. CodeQL scans the Python, TypeScript and workflow code.
 
 CI does not provision a cluster or exercise a live Gemini request. Run the relevant deployed checks for changes to networking, credentials, migrations or cross-service behavior. Keep credentials, customer data and raw runtime reports outside commits.

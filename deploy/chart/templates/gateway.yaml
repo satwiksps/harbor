@@ -11,24 +11,24 @@ kind: Deployment
 metadata:
   name: gateway
   labels:
-    {{- include "harbor.labels" . | nindent 4 }}
+    {{- include "reeve.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.gateway.replicas }}
   selector:
     matchLabels: {app: gateway}
   template:
     metadata:
-      labels: {app: gateway, app.kubernetes.io/part-of: harbor}
-      annotations: {harbor.local/revision: {{ .Values.rolloutRevision | quote }}}
+      labels: {app: gateway, app.kubernetes.io/part-of: reeve}
+      annotations: {reeve.local/revision: {{ .Values.rolloutRevision | quote }}}
     spec:
-      {{- include "harbor.pullSecrets" . | nindent 6 }}
-      serviceAccountName: harbor-gateway
+      {{- include "reeve.pullSecrets" . | nindent 6 }}
+      serviceAccountName: reeve-gateway
       securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: gateway
           image: {{ .Values.images.app }}
           imagePullPolicy: {{ .Values.imagePullPolicy }}
-          command: [/app/.venv/bin/uvicorn, backend.app:app, --host, 0.0.0.0, --port, "8000", --proxy-headers, --no-access-log]
+          command: [/app/.venv/bin/uvicorn, reeve.app:app, --host, 0.0.0.0, --port, "8000", --proxy-headers, --no-access-log]
           securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
           ports: [{containerPort: 8000, name: http}]
           env:
@@ -75,17 +75,17 @@ kind: Deployment
 metadata:
   name: dashboard
   labels:
-    {{- include "harbor.labels" . | nindent 4 }}
+    {{- include "reeve.labels" . | nindent 4 }}
 spec:
   replicas: 1
   selector:
     matchLabels: {app: dashboard}
   template:
     metadata:
-      labels: {app: dashboard, app.kubernetes.io/part-of: harbor}
-      annotations: {harbor.local/revision: {{ .Values.rolloutRevision | quote }}}
+      labels: {app: dashboard, app.kubernetes.io/part-of: reeve}
+      annotations: {reeve.local/revision: {{ .Values.rolloutRevision | quote }}}
     spec:
-      {{- include "harbor.pullSecrets" . | nindent 6 }}
+      {{- include "reeve.pullSecrets" . | nindent 6 }}
       automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, runAsUser: 101, runAsGroup: 101, seccompProfile: {type: RuntimeDefault}}
       containers:

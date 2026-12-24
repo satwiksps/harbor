@@ -1,7 +1,7 @@
 """Management failure and concurrency checks using intercepted browser-local APIs.
 
 No upstream, credentials, or real workspace mutations are used. Run with
-HARBOR_URL=http://127.0.0.1:5176 uv run python -m tests.browser_management_resilience.
+REEVE_URL=http://127.0.0.1:5176 uv run python -m tests.browser_management_resilience.
 """
 
 import asyncio
@@ -119,7 +119,7 @@ async def main():
                 link = {
                     "missing": None,
                     "external": "https://unexpected.example.test/invite/fixture-only",
-                    "canonical": "http://harbor.localhost:8080/invite/fixture-only",
+                    "canonical": "http://reeve.localhost:8080/invite/fixture-only",
                 }.get(state["invite_mode"], "/invite/fixture-only")
                 await route.fulfill(
                     status=201,
@@ -148,7 +148,7 @@ async def main():
                     status=201,
                     json={}
                     if state["key_mode"] == "missing"
-                    else {"key": "harbor_fixture_only_do_not_use", "record": {"id": "new"}},
+                    else {"key": "reeve_fixture_only_do_not_use", "record": {"id": "new"}},
                 )
             return
         if path == "/api/keys":
@@ -325,7 +325,7 @@ async def main():
                 page.get_by_role("heading", name="Save your new API key", exact=True)
             ).to_be_visible()
             await expect(page.get_by_role("dialog")).to_contain_text(
-                "harbor_fixture_only_do_not_use"
+                "reeve_fixture_only_do_not_use"
             )
             await expect(page.get_by_role("alert")).to_contain_text(
                 "Key list temporarily unavailable"
@@ -354,7 +354,7 @@ async def main():
         def uncertain_invite(mode):
             async def test(page):
                 state["invite_mode"] = mode
-                state["gateway_url"] = "http://harbor.localhost:8080/mcp"
+                state["gateway_url"] = "http://reeve.localhost:8080/mcp"
                 invite_release.set()
                 await page.goto(BASE + "/#team")
                 await page.get_by_role("button", name="Invite teammate", exact=True).click()
@@ -374,7 +374,7 @@ async def main():
             return test
 
         async def canonical_invitation(page):
-            state["gateway_url"] = "http://harbor.localhost:8080/mcp"
+            state["gateway_url"] = "http://reeve.localhost:8080/mcp"
             state["invite_mode"] = "canonical"
             invite_release.set()
             await page.goto(BASE + "/#team")
@@ -385,7 +385,7 @@ async def main():
                 page.get_by_role("heading", name="Your invitation is ready", exact=True)
             ).to_be_visible()
             await expect(page.locator(".secret-box code")).to_have_text(
-                "http://harbor.localhost:8080/invite/fixture-only"
+                "http://reeve.localhost:8080/invite/fixture-only"
             )
             assert state["invite_posts"] == 1
 

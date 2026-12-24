@@ -1,8 +1,8 @@
-nameOverride: harbor
+nameOverride: reeve
 images:
-  app: harbor:dev
-  dashboard: harbor-dashboard:dev
-  wordpress: harbor-wordpress:dev
+  app: reeve:dev
+  dashboard: reeve-dashboard:dev
+  wordpress: reeve-wordpress:dev
   mariadb: mariadb:11.4.13
   postgres: postgres:17.11
 imagePullPolicy: IfNotPresent
@@ -10,16 +10,16 @@ imagePullSecrets: []
 rolloutRevision: initial
 ingress:
   className: traefik
-  consoleHost: harbor.localhost
+  consoleHost: reeve.localhost
   storeHost: store.localhost
   annotations: {}
   tls: []
 urls:
-  console: http://harbor.localhost:8080
+  console: http://reeve.localhost:8080
   store: http://store.localhost:8080
 secrets:
-  application: harbor-app-secrets
-  upstreamCredentials: harbor-upstream-credentials
+  application: reeve-app-secrets
+  upstreamCredentials: reeve-upstream-credentials
 storage:
   className: local-path
   wordpress: 2Gi
@@ -29,7 +29,7 @@ storage:
 gateway:
   replicas: 1
   geminiModel: gemini-3.1-flash-lite
-  adminEmail: admin@harbor.local
+  adminEmail: admin@reeve.local
   adminName: Administrator
   secureCookies: false
   # Single-node k3s pod range. NetworkPolicy also restricts callers to Traefik.
@@ -44,8 +44,8 @@ dashboard:
     limits: {cpu: 250m, memory: 128Mi}
 wordpress:
   adminUser: storeadmin
-  adminEmail: storeadmin@harbor.local
-  title: Harbor Supply
+  adminEmail: storeadmin@reeve.local
+  title: Reeve Supply
   resources:
     requests: {cpu: 200m, memory: 256Mi}
     limits: {cpu: "1", memory: 768Mi}
@@ -54,8 +54,8 @@ mariadb:
     requests: {cpu: 100m, memory: 192Mi}
     limits: {cpu: 750m, memory: 512Mi}
 postgres:
-  user: harbor
-  database: harbor
+  user: reeve
+  database: reeve
   resources:
     requests: {cpu: 100m, memory: 128Mi}
     limits: {cpu: 500m, memory: 384Mi}

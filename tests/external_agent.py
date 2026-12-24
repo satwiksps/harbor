@@ -27,7 +27,7 @@ def redact(value, sensitive):
         if secret:
             encoded = encoded.replace(secret, "[REDACTED]")
     encoded = re.sub(
-        r"AIza[A-Za-z0-9_-]{20,}|(?:harbor|cc)_[A-Za-z0-9_-]{30,}", "[REDACTED]", encoded
+        r"AIza[A-Za-z0-9_-]{20,}|(?:reeve|cc)_[A-Za-z0-9_-]{30,}", "[REDACTED]", encoded
     )
     return json.loads(encoded.replace(chr(0x2014), "; "))
 
@@ -179,7 +179,7 @@ def main():
                     json.dumps(
                         {
                             "mcpServers": {
-                                "harbor": {
+                                "reeve": {
                                     "type": "http",
                                     "url": report["gateway"],
                                     "protocolEra": "auto",
@@ -198,7 +198,7 @@ def main():
                     "--config",
                     str(config_path),
                     "--server",
-                    "harbor",
+                    "reeve",
                     "--format",
                     "json",
                     "--quiet",

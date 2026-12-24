@@ -526,7 +526,7 @@ export function Team({
                 value={JSON.stringify(
                   {
                     mcpServers: {
-                      harbor: {
+                      reeve: {
                         type: "http",
                         url: health?.gateway_url || `${location.origin}/mcp`,
                         headers: { Authorization: "Bearer YOUR_API_KEY" },
@@ -542,7 +542,7 @@ export function Team({
               {JSON.stringify(
                 {
                   mcpServers: {
-                    harbor: {
+                    reeve: {
                       type: "http",
                       url: health?.gateway_url || `${location.origin}/mcp`,
                       headers: { Authorization: "Bearer YOUR_API_KEY" },

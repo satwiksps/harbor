@@ -5,7 +5,7 @@ from typing import Literal
 
 from sqlalchemy import and_, case, func, literal, select, union_all
 
-from backend.models import Audit, Upstream
+from reeve.models import Audit, Upstream
 
 AuditWindow = Literal["1h", "24h", "7d"]
 WINDOWS = {"1h": timedelta(hours=1), "24h": timedelta(hours=24), "7d": timedelta(days=7)}

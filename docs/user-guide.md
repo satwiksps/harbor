@@ -1,6 +1,6 @@
 # Using the console
 
-Sign in with the credentials created during [installation](getting-started.md#sign-in), or accept an invitation from an administrator. Harbor does not have public self-registration.
+Sign in with the credentials created during [installation](getting-started.md#sign-in), or accept an invitation from an administrator. Reeve does not have public self-registration.
 
 | Page | What you can do |
 | --- | --- |
@@ -10,7 +10,7 @@ Sign in with the credentials created during [installation](getting-started.md#si
 | **My API keys** | Members create and revoke their own API keys |
 | **Activity** | Inspect tool calls and connection performance |
 
-On a phone, open the navigation menu to switch pages. The sign-out button sits beside your account details at the bottom of the navigation. Harbor and WordPress use separate accounts.
+On a phone, open the navigation menu to switch pages. The sign-out button sits beside your account details at the bottom of the navigation. Reeve and WordPress use separate accounts.
 
 ## Roles and permissions
 
@@ -50,9 +50,9 @@ Conversation content stays in memory in the current browser tab. Reloading, sign
 
 ### Provider rate limits
 
-If Gemini returns a quota error, chat keeps your message available to retry and shows a countdown before you can send it again. It does not resend automatically. Harbor pauses new model requests across users of that gateway process during this cooldown. It uses the provider's retry hint when available, otherwise 60 seconds. A cooldown ending does not guarantee that daily quota has reset. Connections, Activity and [direct MCP calls](external-clients.md#mcp-inspector) remain available without Gemini.
+If Gemini returns a quota error, chat keeps your message available to retry and shows a countdown before you can send it again. It does not resend automatically. Reeve pauses new model requests across users of that gateway process during this cooldown. It uses the provider's retry hint when available, otherwise 60 seconds. A cooldown ending does not guarantee that daily quota has reset. Connections, Activity and [direct MCP calls](external-clients.md#mcp-inspector) remain available without Gemini.
 
-[Gemini quotas](https://ai.google.dev/gemini-api/docs/rate-limits) apply per project, not per API key. Check the configured project's limits in Google AI Studio. Extra keys do not increase that project's allowance. To use less quota, ask focused questions, request smaller result pages, and start a new chat when earlier context is no longer needed. Harbor does not switch accounts or enable billing automatically.
+[Gemini quotas](https://ai.google.dev/gemini-api/docs/rate-limits) apply per project, not per API key. Check the configured project's limits in Google AI Studio. Extra keys do not increase that project's allowance. To use less quota, ask focused questions, request smaller result pages, and start a new chat when earlier context is no longer needed. Reeve does not switch accounts or enable billing automatically.
 
 Chat accepts three simultaneous requests per gateway process. If all slots are occupied, it asks you to retry shortly instead of leaving another request waiting. Writes are never automatically repeated after a provider or connection failure.
 

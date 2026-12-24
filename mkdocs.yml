@@ -1,5 +1,5 @@
-site_name: Harbor
-site_description: Setup, operations, and engineering documentation for the Harbor MCP gateway.
+site_name: Reeve
+site_description: Setup, operations, and engineering documentation for the Reeve MCP gateway.
 site_url: !ENV [DOCS_SITE_URL, ""]
 docs_dir: docs
 site_dir: .runtime/docs-site
@@ -74,4 +74,4 @@ extra_css:
 extra_javascript:
   - javascripts/extra.js
 
-copyright: Harbor documentation.
+copyright: Reeve documentation.

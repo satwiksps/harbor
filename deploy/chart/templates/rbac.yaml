@@ -1,15 +1,15 @@
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: harbor-gateway
+  name: reeve-gateway
   labels:
-    {{- include "harbor.labels" . | nindent 4 }}
+    {{- include "reeve.labels" . | nindent 4 }}
 automountServiceAccountToken: true
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: harbor-upstream-secret-editor
+  name: reeve-upstream-secret-editor
 rules:
   - apiGroups: [""]
     resources: [secrets]
@@ -19,12 +19,12 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: harbor-upstream-secret-editor
+  name: reeve-upstream-secret-editor
 subjects:
   - kind: ServiceAccount
-    name: harbor-gateway
+    name: reeve-gateway
     namespace: {{ .Release.Namespace }}
 roleRef:
   kind: Role
-  name: harbor-upstream-secret-editor
+  name: reeve-upstream-secret-editor
   apiGroup: rbac.authorization.k8s.io

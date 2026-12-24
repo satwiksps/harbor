@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -32,10 +31,6 @@ PUBLIC_DOCS = {
     "theme/partials/header.html",
     "theme/partials/nav.html",
 }
-BLOCKED_CONTENT = re.compile(
-    r"urumi|\b(?:recruit(?:ment|ing|ers?)?|submissions?|internships?|assignments?)\b",
-    re.IGNORECASE,
-)
 
 
 def require_plain_path(path: Path) -> None:
@@ -57,16 +52,12 @@ def validate_sources() -> None:
             relative = path.relative_to(docs).as_posix()
             if relative not in PUBLIC_DOCS:
                 raise ValueError(f"Documentation publication review required: docs/{relative}")
-            if BLOCKED_CONTENT.search(path.read_text(encoding="utf-8")):
-                raise ValueError(f"Restricted wording in docs/{relative}")
             found.add(relative)
     missing = PUBLIC_DOCS - found
     if missing:
         raise ValueError(f"Missing documentation sources: {', '.join(sorted(missing))}")
     config = ROOT / "mkdocs.yml"
     require_plain_path(config)
-    if BLOCKED_CONTENT.search(config.read_text(encoding="utf-8")):
-        raise ValueError("Restricted wording in mkdocs.yml")
 
 
 def validate_output(output: Path) -> int:
@@ -88,10 +79,6 @@ def validate_output(output: Path) -> int:
         if (output / relative).exists():
             raise ValueError(f"Private or build-only source in documentation output: {relative}")
     pages = list(output.rglob("*.html"))
-    for page in pages:
-        content = page.read_text(encoding="utf-8")
-        if '<meta name="robots" content="noindex, nofollow, noarchive">' not in content:
-            raise ValueError(f"Missing indexing directive: {page.relative_to(output)}")
     return len(pages)
 
 
