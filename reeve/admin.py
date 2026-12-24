@@ -4,8 +4,8 @@
 """
 
 import argparse
-import secrets
 import sys
+from getpass import getpass
 
 from sqlalchemy import select, update
 
@@ -14,35 +14,49 @@ from reeve.db import Database
 from reeve.models import LoginSession, User, now
 from reeve.security import hash_password
 
+MINIMUM_LENGTH = 12
 
-def reset_password(db, email: str) -> str | None:
-    """Set a new random password and end the account's browser sessions."""
-    password = secrets.token_urlsafe(15)
+
+def read_new_password() -> str | None:
+    """Ask twice without showing it, or read one line when input is piped in."""
+    if not sys.stdin.isatty():
+        return sys.stdin.readline().rstrip("\r\n")
+    entered = getpass("New password: ")
+    return entered if entered == getpass("Repeat it: ") else None
+
+
+def recover_account(db, email: str, read=read_new_password) -> str | None:
+    """Replace the password and end the account's browser sessions. Returns any problem."""
     with db.session() as session:
         user = session.scalar(select(User).where(User.email == email.strip().lower()))
         if not user:
-            return None
-        user.password_hash = hash_password(password)
+            return f"No account uses {email}."
+        entered = read()
+        if entered is None:
+            return "Those two entries are different. Nothing was changed."
+        if len(entered) < MINIMUM_LENGTH:
+            return f"Use at least {MINIMUM_LENGTH} characters. Nothing was changed."
+        user.password_hash = hash_password(entered)
         session.execute(
             update(LoginSession)
             .where(LoginSession.user_id == user.id, LoginSession.revoked_at.is_(None))
             .values(revoked_at=now())
         )
-    return password
+    return None
 
 
-def main(arguments=None, db=None):
+def main(arguments=None, db=None, read=read_new_password):
     parser = argparse.ArgumentParser(prog="python -m reeve.admin")
     commands = parser.add_subparsers(dest="command", required=True)
-    reset = commands.add_parser("reset-password", help="set a new random password")
+    reset = commands.add_parser("reset-password", help="choose a new password for an account")
     reset.add_argument("email")
     options = parser.parse_args(arguments)
-    password = reset_password(db or Database(Settings().database_url), options.email)
-    if password is None:
-        print(f"No account uses {options.email}.", file=sys.stderr)
+    problem = recover_account(db or Database(Settings().database_url), options.email, read)
+    if problem:
+        print(problem, file=sys.stderr)
         return 1
-    print(f"New password for {options.email}: {password}")
-    print("Browser sessions for this account were signed out. Personal keys still work.")
+    print(f"Changed the password for {options.email} and signed it out of every browser.")
+    print("Personal keys still work. Revoke them in the console if they may have leaked.")
     return 0
 
 

@@ -59,7 +59,7 @@ Whoever can run commands on the server can reset any account:
 docker compose exec reeve python -m reeve.admin reset-password you@example.com
 ```
 
-This prints a new random password and signs the account out of every browser. Personal keys keep working, so revoke them in the console if the account may have been misused.
+It asks for the new password twice and signs the account out of every browser. Personal keys keep working, so revoke them in the console if the account may have been misused.
 
 ## Change the secret key
 
