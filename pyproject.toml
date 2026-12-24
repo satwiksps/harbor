@@ -18,7 +18,7 @@ dependencies = [
   "alembic>=1.16,<2",
   "argon2-cffi>=25,<26",
   "google-genai==2.31.0",
-  "kubernetes>=33,<36",
+  "kubernetes>=37.0.3,<38",
   "pydantic-settings>=2.10,<3",
   "oauthlib==4.0.0",
   "jsonschema>=4.25,<5",
