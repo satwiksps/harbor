@@ -1,7 +1,7 @@
 [project]
 name = "reeve"
 version = "0.1.0"
-description = "A team MCP gateway for WooCommerce operations"
+description = "Let AI agents work in your store and keep the final say"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -26,9 +26,9 @@ dependencies = [
 
 [project.urls]
 Documentation = "https://docs.harbor.satwiksps.site/"
-Source = "https://github.com/satwiksps/harbor"
-Issues = "https://github.com/satwiksps/harbor/issues"
-Changelog = "https://github.com/satwiksps/harbor/blob/main/CHANGELOG.md"
+Source = "https://github.com/satwiksps/reeve"
+Issues = "https://github.com/satwiksps/reeve/issues"
+Changelog = "https://github.com/satwiksps/reeve/blob/main/CHANGELOG.md"
 
 [dependency-groups]
 dev = [

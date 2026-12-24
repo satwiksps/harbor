@@ -352,7 +352,7 @@ async def main():
             await page.goto(BASE + "/#connections")
             await page.reload()
             await expect(
-                page.get_by_role("button", name="Add connection", exact=True)
+                page.get_by_role("button", name="Connect a store", exact=True)
             ).to_have_count(0)
             await expect(page.get_by_role("switch")).to_have_count(0)
             await page.locator(".server-tools summary").first.click()

@@ -165,7 +165,7 @@ async def main(audit_only=False):
             sku = "FIELD-" + suffix
             proposal = await chat(
                 page,
-                f"Create a product named '{name}' priced at INR 249.00 with SKU {sku}. "
+                f"Create and publish a product named '{name}' priced at INR 249.00 with SKU {sku}. "
                 "Description: A simple A5 notebook for everyday ideas. Use the create product tool.",
             )
             assert proposal.get("confirmation"), "Write must wait for approval"

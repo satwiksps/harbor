@@ -20,11 +20,15 @@ export interface Tool {
   description?: string;
   inputSchema: Record<string, unknown>;
   permission?: string;
+  changes?: boolean;
+  personal?: boolean;
 }
 export interface Server {
   id: number | string;
   name: string;
   slug: string;
+  kind?: "mcp" | "woocommerce";
+  store?: { name: string; currency: string; timezone: string } | null;
   url: string;
   enabled: boolean;
   status: string;
@@ -166,15 +170,18 @@ export async function api<T>(
 ): Promise<T> {
   const method = options.method ?? "GET";
   const requestSession = sessionVersion;
+  // Models can think for minutes, and a store on shared hosting can be slow to answer.
+  const limit = path.startsWith("/chat")
+    ? 180000
+    : path.startsWith("/stores")
+      ? 60000
+      : 30000;
   const response = await fetch(`/api${path}`, {
     method,
     credentials: "include",
     signal: options.signal
-      ? AbortSignal.any([
-          options.signal,
-          AbortSignal.timeout(path.startsWith("/chat") ? 180000 : 30000),
-        ])
-      : AbortSignal.timeout(path.startsWith("/chat") ? 180000 : 30000),
+      ? AbortSignal.any([options.signal, AbortSignal.timeout(limit)])
+      : AbortSignal.timeout(limit),
     headers: {
       ...(options.body !== undefined
         ? { "Content-Type": "application/json" }
@@ -241,6 +248,9 @@ export function date(value?: string, full = false) {
       ? { dateStyle: "medium", timeStyle: "short" }
       : { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" },
   ).format(d);
+}
+export function isStore(server: Server) {
+  return !!server.kind && server.kind !== "mcp";
 }
 export function healthy(server: Server) {
   return (

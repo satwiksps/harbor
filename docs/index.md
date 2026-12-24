@@ -2,17 +2,17 @@
 
 Reeve sits between AI clients and the tools that run your store. Connect your services once, decide what each person may do, and let your team work from the AI client they already use. Every call runs under a person's own identity and appears in Activity.
 
-[Install Reeve](getting-started.md) with one command, or read [how it works](system-design.md). The source is on [GitHub](https://github.com/satwiksps/harbor) under the Apache License 2.0.
+[Install Reeve](getting-started.md) with one command, or read [how it works](system-design.md). The source is on [GitHub](https://github.com/satwiksps/reeve) under the Apache License 2.0.
 
 ## How it works
 
 The **Model Context Protocol (MCP)** lets an AI client discover tools and call them. Without something in between, every person needs every service's credentials, and nobody can see what an assistant did.
 
-Reeve is an MCP **gateway**. AI clients connect to one address with a personal key. Reeve checks what that person may do, adds the right credential, passes the call to the connected service and records the result. The person and the AI client never see the credential.
+Reeve is an MCP **gateway**. AI clients connect to one address with a personal key. Reeve checks what that person may do, adds the right credential, passes the call to your store or another service and records the result. The person and the AI client never see the credential.
 
 | Part | What it does |
 | --- | --- |
-| **Connections** | The MCP servers your team can use, each with its own encrypted credential |
+| **Connections** | Your [WooCommerce stores](woocommerce.md) and any MCP servers, each with its own encrypted credential |
 | **Permissions** | Every new tool is administrator-only until you allow members to use it |
 | **Personal keys** | One per person and client. Revoking one takes effect on the next call |
 | **Activity** | Who called which tool, how long it took and how it ended |
@@ -23,6 +23,7 @@ Reeve is an MCP **gateway**. AI clients connect to one address with a personal k
 | Your task | Guide |
 | --- | --- |
 | Run Reeve | [Installation](getting-started.md) |
+| Connect your store | [WooCommerce stores](woocommerce.md) |
 | Connect Claude, Cursor or another AI client | [AI clients](external-clients.md) |
 | Invite people and manage access | [Using the console](user-guide.md) |
 | Put it on a domain and change settings | [Configuration](configuration.md) |
@@ -33,4 +34,4 @@ Reeve is an MCP **gateway**. AI clients connect to one address with a personal k
 
 ## Current limits
 
-Reeve has not reached 1.0. Today it serves one team per installation. External AI clients that use an administrator's key can change data without a separate approval, so give people member keys. Built-in store connectors, approval rules for every client and OAuth sign-in are on the [roadmap](https://github.com/satwiksps/harbor/blob/main/ROADMAP.md).
+Reeve has not reached 1.0. Today it serves one team per installation. External AI clients that use an administrator's key can change data without a separate approval, so give people member keys. A built-in Shopify connection, approval rules for every client and OAuth sign-in are on the [roadmap](https://github.com/satwiksps/reeve/blob/main/ROADMAP.md).

@@ -4,6 +4,7 @@ import json
 import re
 import time
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
 import httpx2
 import jsonschema
@@ -19,12 +20,15 @@ from reeve.catalog import CatalogEntry
 from reeve.models import Audit, Upstream, now, uid
 from reeve.network import SafeTransport, validate_url
 from reeve.security import refresh_principal
-from reeve.tool_safety import SchemaBoundary, redact_credential, target_hash
+from reeve.stores import PLATFORMS, StoreDetails, StoreError, StoreSession, one_at_a_time
+from reeve.tool_safety import SchemaBoundary, reads_only, redact_credential, target_hash
 from reeve.vault import VaultError
 
 UNREADABLE_CREDENTIAL = (
     "The saved credential cannot be read with the current secret key. Enter it again."
 )
+# Every check makes the store start WordPress, so leave a healthy one alone for a while.
+STORE_CHECK, STORE_RETRY = timedelta(minutes=5), timedelta(seconds=30)
 
 
 def tool_alias(slug: str, original: str) -> str:
@@ -39,6 +43,17 @@ def credential_owner(upstream_id: str) -> str:
 
 def allowed(principal, upstream, original: str) -> bool:
     return principal.role == "admin" or upstream.permissions.get(original) == "read"
+
+
+def check_due(upstream) -> bool:
+    # A store without details never connected, which happens when both start together.
+    if upstream.kind == "mcp" or not upstream.last_checked_at or not upstream.details:
+        return True
+    healthy = upstream.status == "Connected"
+    # A new version of Reeve can bring new tools, which should not wait.
+    if healthy and upstream.tools != PLATFORMS[upstream.kind].tools.catalog():
+        return True
+    return now() - upstream.last_checked_at >= (STORE_CHECK if healthy else STORE_RETRY)
 
 
 def tool_error(message: str):
@@ -97,6 +112,35 @@ class Gateway:
             ),
         )
 
+    def http_client(self, headers=None):
+        return httpx2.AsyncClient(
+            headers=headers,
+            timeout=httpx2.Timeout(self.settings.tool_timeout_seconds, connect=5),
+            transport=SafeTransport(self.settings.internal_hosts),
+            trust_env=False,
+        )
+
+    def check_store_address(self, url):
+        try:
+            validate_url(url, self.settings.internal_hosts)
+        except ValueError:
+            raise StoreError(
+                "Reeve needs the store's public HTTPS address, such as https://shop.example.com. "
+                "A store on your own network needs its host in REEVE_ALLOWED_INTERNAL_HOSTS."
+            ) from None
+
+    async def check_store(self, kind, url, keys) -> StoreDetails:
+        """Try a store's address and keys. Raises StoreError with advice when they fail."""
+        self.check_store_address(url)
+        try:
+            async with (
+                asyncio.timeout(self.settings.tool_timeout_seconds),
+                self.http_client() as http,
+            ):
+                return await PLATFORMS[kind].client(http, url, keys).check()
+        except TimeoutError:
+            raise StoreError("The store took too long to answer.") from None
+
     @asynccontextmanager
     async def connect(self, upstream):
         # The URL, revision and credential come from one row, so a call can never pair
@@ -106,8 +150,25 @@ class Gateway:
             if not current or not current.enabled or current.revision != upstream.revision:
                 raise ValueError("Connection changed before the call could start")
             sealed = current.credential
-        validate_url(upstream.url, self.settings.internal_hosts)
         credential = self.vault.open(sealed, credential_owner(upstream.id)) if sealed else None
+        if upstream.kind != "mcp":
+            self.check_store_address(upstream.url)
+            platform, keys = PLATFORMS[upstream.kind], json.loads(credential)
+            async with self.http_client() as http:
+                store = platform.client(
+                    http,
+                    upstream.url,
+                    keys,
+                    StoreDetails.load(upstream.details),
+                    lambda name: one_at_a_time(
+                        self.db,
+                        f"{upstream.id}:{name}",
+                        self.settings.tool_timeout_seconds + 30,
+                    ),
+                )
+                yield StoreSession(platform, store), tuple(keys.values())
+            return
+        validate_url(upstream.url, self.settings.internal_hosts)
         headers = {}
         if upstream.auth_type != "none":
             if not credential:
@@ -117,12 +178,7 @@ class Gateway:
             headers["Authorization" if upstream.auth_type == "bearer" else upstream.header_name] = (
                 "Bearer " + credential if upstream.auth_type == "bearer" else credential
             )
-        async with httpx2.AsyncClient(
-            headers=headers,
-            timeout=httpx2.Timeout(self.settings.tool_timeout_seconds, connect=5),
-            transport=SafeTransport(self.settings.internal_hosts),
-            trust_env=False,
-        ) as http:
+        async with self.http_client(headers) as http:
             async with UpstreamClient(
                 streamable_http_client(upstream.url, http_client=http),
                 cache=None,
@@ -147,7 +203,7 @@ class Gateway:
                     value["description"] = f"[{upstream.name}] {tool.get('description', '')}"[:4000]
                     value["annotations"] = {
                         **(value.get("annotations") or {}),
-                        "readOnlyHint": upstream.permissions.get(tool["name"]) == "read",
+                        "readOnlyHint": reads_only(upstream, tool),
                     }
                     tools.append(CatalogEntry(
                         types.Tool.model_validate(value), target_hash(upstream, tool)
@@ -216,10 +272,11 @@ class Gateway:
                 )
             )
         outcome, error = "error", None
-        write_dispatched = False
+        write_dispatched, client, credential = False, None, None
 
         def failure(message):
-            if write_dispatched:
+            # A store session knows whether it got as far as asking for the change.
+            if write_dispatched and getattr(client, "sent_change", True):
                 message += " A write may have completed; verify the store state before retrying."
             return message
 
@@ -254,7 +311,7 @@ class Gateway:
                             "Connection or tool changed; request a new confirmation",
                         )
                         return tool_error(error)
-                    if require_read and upstream.permissions.get(tool["name"]) != "read":
+                    if require_read and not reads_only(upstream, tool):
                         outcome, error = "denied", "This tool requires review and confirmation"
                         return tool_error(error)
                     try:
@@ -279,7 +336,7 @@ class Gateway:
                                 "Connection or permissions changed before the tool could run",
                             )
                             return tool_error(error)
-                        write_dispatched = current_upstream.permissions.get(tool["name"]) != "read"
+                        write_dispatched = not reads_only(current_upstream, current_tool)
                         result = await client.call_tool(tool["name"], arguments)
                     encoded = result.model_dump_json(by_alias=True)
                     if len(encoded.encode()) > 256 * 1024:
@@ -318,6 +375,10 @@ class Gateway:
         except asyncio.CancelledError:
             outcome, error = "cancelled", failure("Client disconnected or request was cancelled.")
             raise
+        except StoreError as exc:
+            # Only the caller sees the store's own words. Activity keeps Reeve's.
+            outcome, error = "tool_error", str(exc)
+            return tool_error(redact_credential(f"{exc} {exc.detail}".strip(), credential))
         except VaultError:
             error = UNREADABLE_CREDENTIAL
             return tool_error(error)
@@ -333,6 +394,37 @@ class Gateway:
                 row.duration_ms = int((time.monotonic() - started) * 1000)
                 row.outcome, row.error = outcome, error
 
+    async def discover(self, upstream):
+        """Read an MCP server's tools and refuse any that Reeve could not run safely."""
+        tools, cursor, seen, aliases = [], None, set(), set()
+        async with asyncio.timeout(self.settings.discovery_timeout_seconds):
+            async with self.connect(upstream) as (client, credential):
+                for _ in range(10):
+                    page = await client.list_tools(cursor=cursor)
+                    for item in page.tools:
+                        if item.name in seen:
+                            raise ValueError("Duplicate upstream tool names")
+                        alias = tool_alias(upstream.slug, item.name)
+                        if alias in aliases or (credential and credential in item.name):
+                            raise ValueError("Unsafe or ambiguous upstream tool name")
+                        aliases.add(alias)
+                        seen.add(item.name)
+                        value = redact_credential(
+                            item.model_dump(by_alias=True, exclude_none=True), credential
+                        )
+                        await self.schema_checks.check(value["inputSchema"])
+                        if value.get("outputSchema") is not None:
+                            await self.schema_checks.check(value["outputSchema"])
+                        tools.append(value)
+                    if not page.next_cursor:
+                        break
+                    cursor = page.next_cursor
+                else:
+                    raise ValueError("Too many tool pages")
+                if len(tools) > 200 or len(json.dumps(tools)) > 256 * 1024:
+                    raise ValueError("Upstream catalog is too large")
+        return tools
+
     async def refresh(self, server_id):
         lock = self.refresh_locks.setdefault(server_id, asyncio.Lock())
         async with lock, self.refresh_slots:
@@ -341,37 +433,20 @@ class Gateway:
                 if not upstream or not upstream.enabled:
                     return
                 revision = upstream.revision
-            tools, error = [], None
+            tools, details, error = [], None, None
             try:
-                async with asyncio.timeout(self.settings.discovery_timeout_seconds):
-                    async with self.connect(upstream) as (client, credential):
-                        cursor, seen, aliases = None, set(), set()
-                        for _ in range(10):
-                            page = await client.list_tools(cursor=cursor)
-                            for item in page.tools:
-                                if item.name in seen:
-                                    raise ValueError("Duplicate upstream tool names")
-                                alias = tool_alias(upstream.slug, item.name)
-                                if alias in aliases or (credential and credential in item.name):
-                                    raise ValueError("Unsafe or ambiguous upstream tool name")
-                                aliases.add(alias)
-                                seen.add(item.name)
-                                value = redact_credential(
-                                    item.model_dump(by_alias=True, exclude_none=True), credential
-                                )
-                                await self.schema_checks.check(value["inputSchema"])
-                                if value.get("outputSchema") is not None:
-                                    await self.schema_checks.check(value["outputSchema"])
-                                tools.append(value)
-                            if not page.next_cursor:
-                                break
-                            cursor = page.next_cursor
-                        else:
-                            raise ValueError("Too many tool pages")
-                        if len(tools) > 200 or len(json.dumps(tools)) > 256 * 1024:
-                            raise ValueError("Upstream catalog is too large")
+                if upstream.kind == "mcp":
+                    tools = await self.discover(upstream)
+                else:
+                    keys = json.loads(
+                        self.vault.open(upstream.credential, credential_owner(upstream.id))
+                    )
+                    details = (await self.check_store(upstream.kind, upstream.url, keys)).save()
+                    tools = PLATFORMS[upstream.kind].tools.catalog()
             except TimeoutError:
                 error = "Discovery timed out"
+            except StoreError as exc:
+                error = f"{exc} {exc.detail}".strip()
             except VaultError:
                 error = UNREADABLE_CREDENTIAL
             except Exception as exc:
@@ -386,10 +461,11 @@ class Gateway:
                 current.last_error = error
                 current.status = "Unreachable" if error else "Connected"
                 if not error:
-                    current.tools = tools
+                    current.tools, current.details = tools, details
 
     async def refresh_all(self):
-        """Check every enabled connection and read its current tools."""
+        """Check the enabled connections that are due and read their current tools."""
         with self.db.session() as session:
-            ids = list(session.scalars(select(Upstream.id).where(Upstream.enabled.is_(True))))
+            upstreams = session.scalars(select(Upstream).where(Upstream.enabled.is_(True)))
+            ids = [upstream.id for upstream in upstreams if check_due(upstream)]
         await asyncio.gather(*(self.refresh(server_id) for server_id in ids))

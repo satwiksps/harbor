@@ -9,7 +9,7 @@ You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose 
 ## Start Reeve
 
 ```sh
-git clone https://github.com/satwiksps/harbor.git reeve
+git clone https://github.com/satwiksps/reeve.git
 cd reeve
 docker compose up -d --wait
 ```
@@ -42,15 +42,15 @@ docker compose -f compose.yaml -f compose.sample-store.yaml up -d
 | [localhost:8081](http://localhost:8081) | The shop, where you can place cash-on-delivery test orders |
 | [localhost:8081/wp-admin](http://localhost:8081/wp-admin) | Store admin; sign in as `storekeeper` with password `sample-store-only` |
 
-Connections are added when Reeve starts for the first time. If you already set Reeve up without the sample store, add them yourself in **Connections**, or [start over](#start-over).
+Connections are added when Reeve starts for the first time. If you already set Reeve up without the sample store, [start over](#start-over) to get them.
 
 The sample passwords and keys are public. Never expose this setup to the internet.
 
-## Connect your own tools
+## Connect your store
 
-Open **Connections** and choose **Add connection**. Enter the address of any MCP server that uses Streamable HTTP, and its token if it needs one. New tools start as administrator-only. Review each tool, then allow members to use the ones that only read data.
+Open **Connections** and choose **Connect a store**. A WooCommerce store needs its address and an API key; [WooCommerce stores](woocommerce.md) shows where to create one. You can connect several.
 
-For a WooCommerce store, install the [WordPress MCP Adapter](https://developer.woocommerce.com/docs/features/mcp/) and add its address. A built-in WooCommerce connection that needs no plugin is on the [roadmap](https://github.com/satwiksps/harbor/blob/main/ROADMAP.md).
+For anything else, choose **Add MCP server** and enter the address of a server that uses Streamable HTTP, and its token if it needs one. Its tools start as administrator-only. Review each one, then allow members to use the ones that only read data.
 
 Then create a personal key under **Team & keys** and [connect an AI client](external-clients.md).
 
@@ -87,4 +87,4 @@ docker compose -f compose.yaml -f compose.sample-store.yaml down --volumes
 | "Open Reeve at ..." when signing in | You opened a different address, such as `127.0.0.1` instead of `localhost`. Use the one shown, or set `REEVE_PUBLIC_URL` |
 | No setup link in the log | An administrator already exists. If you lost the password, [reset it](operations.md#reset-a-password) |
 | `Waiting for the database` for more than a minute | Run `docker compose logs postgres` and look for the reason |
-| A sample connection is Unreachable | The store takes a minute or two on first start. Reeve checks again every 15 seconds |
+| A sample connection is Unreachable | The store takes a minute or two on first start. Reeve keeps trying and connects by itself |

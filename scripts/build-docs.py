@@ -22,6 +22,7 @@ PUBLIC_DOCS = {
     "system-design.md",
     "threat-model.md",
     "user-guide.md",
+    "woocommerce.md",
     "requirements.in",
     "requirements.txt",
     "robots.txt",

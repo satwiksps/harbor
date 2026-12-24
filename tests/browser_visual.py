@@ -74,7 +74,7 @@ async def main():
                 ]:
                     await capture(route, width, height)
                 if route in ["connections", "team"]:
-                    action = "Add connection" if route == "connections" else "Invite teammate"
+                    action = "Connect a store" if route == "connections" else "Invite teammate"
                     await page.get_by_role("button", name=action, exact=True).click()
                     await expect(page.get_by_role("dialog")).to_be_visible()
                     for width, height in [(1440, 1000), (390, 844), (320, 720)]:

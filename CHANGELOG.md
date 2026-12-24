@@ -6,6 +6,9 @@ Notable changes to Reeve. The format follows [Keep a Changelog](https://keepacha
 
 ### Added
 
+- Connect WooCommerce stores directly, with an address and an API key. 18 tools cover products, stock, orders, refunds, coupons, customers and sales. Several stores can be connected at once.
+- Refunds and stock changes that are safe to repeat after a lost answer, also with several copies of Reeve.
+- Labels on tools that make changes or show customer details.
 - Install with `docker compose up`. One container serves the console, the API and the MCP endpoint, next to PostgreSQL.
 - First-time setup in the browser, protected by a code from the server log.
 - An optional sample store, and automatic HTTPS for public installations.
@@ -21,6 +24,8 @@ Notable changes to Reeve. The format follows [Keep a Changelog](https://keepacha
 - The Python package moved from `backend` to `reeve`.
 - The console bundles Hanken Grotesk, and its build no longer downloads a font.
 - Connection credentials are encrypted in the database instead of a Kubernetes Secret.
+- A tool call may take 30 seconds instead of 15, for stores on shared hosting.
+- The assistant uses each store's time zone for "today" instead of India's.
 - One setting, `REEVE_PUBLIC_URL`, replaces separate settings for links, cookies and allowed origins.
 
 ### Fixed
@@ -28,9 +33,11 @@ Notable changes to Reeve. The format follows [Keep a Changelog](https://keepacha
 - Reeve waits for the database instead of exiting during startup.
 - Tool calls no longer wait while an administrator edits another connection.
 - Opening Reeve at the wrong address explains which one to use.
+- Messages about invalid input no longer start with "Value error".
 
 ### Removed
 
+- The separate WooCommerce MCP service in `upstreams/`. The sample store uses the built-in connection.
 - The Kubernetes chart and server scripts. A chart that works on any cluster is planned for 1.0.
 - `X-Commerce-Target` and `X-Commerce-Read-Only` request headers.
 - Sample store upgrades from unreleased versions.

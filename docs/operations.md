@@ -40,7 +40,7 @@ Sign in, open **Connections** and check that each one says Connected. Practise t
 
 ## Upgrade
 
-Read the [changelog](https://github.com/satwiksps/harbor/blob/main/CHANGELOG.md), [back up](#back-up), then:
+Read the [changelog](https://github.com/satwiksps/reeve/blob/main/CHANGELOG.md), [back up](#back-up), then:
 
 ```sh
 git pull

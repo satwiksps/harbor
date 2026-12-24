@@ -77,7 +77,7 @@ PostgreSQL remains a single point of failure. Use a managed database with failov
 | `REEVE_PREVIOUS_SECRET_KEYS` | Empty | Earlier keys, separated by commas, while you [change the key](operations.md#change-the-secret-key) |
 | `REEVE_DATA_DIR` | `/data` in the image | Where the generated key is kept |
 | `REEVE_TRUSTED_PROXIES` | `127.0.0.1` | Proxies allowed to report a visitor's address |
-| `REEVE_ALLOWED_INTERNAL_HOSTS` | Empty | Exact names of MCP servers on your private network. Without this, Reeve only connects to public HTTPS addresses |
+| `REEVE_ALLOWED_INTERNAL_HOSTS` | Empty | Exact names of stores and MCP servers on your private network, separated by commas. Without this, Reeve only connects to public HTTPS addresses |
 | `REEVE_STORE_URL` | Empty | Adds an **Open store** link to the console |
 
 ### Assistant
@@ -93,9 +93,9 @@ PostgreSQL remains a single point of failure. Use a managed database with failov
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `REEVE_TOOL_TIMEOUT_SECONDS` | `15` | Longest time for one tool call |
+| `REEVE_TOOL_TIMEOUT_SECONDS` | `30` | Longest time for one tool call, 1 to 120 |
 | `REEVE_DISCOVERY_TIMEOUT_SECONDS` | `8` | Longest time to read a server's tool list |
-| `REEVE_HEALTH_INTERVAL_SECONDS` | `15` | Time between connection checks |
+| `REEVE_HEALTH_INTERVAL_SECONDS` | `15` | Time between checks of MCP servers. Stores are checked every five minutes |
 | `REEVE_SESSION_HOURS` | `12` | How long a browser stays signed in |
 | `REEVE_ACTIVITY_RETENTION_DAYS` | `90` | How long Activity goes back. `0` keeps everything |
 
@@ -109,7 +109,7 @@ These are read once, on an installation with no accounts. Remove the password fr
 | --- | --- |
 | `REEVE_ADMIN_EMAIL`, `REEVE_ADMIN_PASSWORD` | Create the administrator without the browser. The password needs at least 12 characters |
 | `REEVE_ADMIN_NAME` | Defaults to `Administrator` |
-| `REEVE_INITIAL_CONNECTIONS` | A JSON list of connections. Each has `name`, `slug` and `url`, and optionally `credential` (a bearer token) and `read_tools` (tools members may use) |
+| `REEVE_INITIAL_CONNECTIONS` | A JSON list of connections. Each has `name`, `slug` and `url`. An MCP server can add `credential` (a bearer token) and `read_tools` (tools members may use). A store adds `"kind": "woocommerce"`, `consumer_key` and `consumer_secret`, and members can look things up in it |
 
 The Compose files pass on the settings most installations need. To use another one, add it under `environment` in a `compose.override.yaml` file.
 

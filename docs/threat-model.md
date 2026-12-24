@@ -2,7 +2,7 @@
 
 Reeve protects dashboard sessions, API keys, connection credentials, the model provider key and store data. Its main boundary is between a member and an administrator. It also treats registered MCP servers and their tool descriptions, schemas and results as untrusted input.
 
-Whoever operates the server is trusted: the secret key and the database together reveal every saved credential. A compromised Reeve process can use the credentials it holds. Reeve is designed for one team sharing one store, not mutually isolated tenants.
+Whoever operates the server is trusted: the secret key and the database together reveal every saved credential. A compromised Reeve process can use the credentials it holds. Reeve is designed for one team and its stores, not mutually isolated tenants.
 
 ## Identity and permissions
 
@@ -10,7 +10,7 @@ Members can use tools explicitly classified as read operations. Administrators c
 
 The same permission check filters MCP discovery and rejects direct calls. Hiding a button or tool name is not the authorization boundary. Database authentication runs on each request, including requests on an existing transport, so revoked keys and role changes take effect on the next request. An operation already dispatched may still finish.
 
-Members see their own Activity and keys. They can read any store records exposed by their permitted tools; Reeve does not provide per-customer or per-order access rules.
+Members see their own Activity and keys. They can read any store records exposed by their permitted tools; Reeve does not provide per-customer or per-order access rules. Built-in store tools keep customers' names, contact details and addresses in three tools of their own, which stay with administrators unless one grants them. An order search accepts a name or email, so it can confirm that a known person ordered.
 
 Dashboard sessions use opaque tokens stored as hashes, HttpOnly cookies, origin checks and CSRF protection. Passwords use Argon2. API keys have sufficient random entropy for SHA-256 storage and are shown in full only when created.
 
@@ -42,6 +42,14 @@ These controls bound ordinary application work; they do not protect against a di
 
 Writes are not automatically retried. A response can be lost after the store commits an operation. Reconcile the store state before retrying; a unique SKU helps identify a product creation but does not guarantee exactly-once delivery.
 
+Refunds and stock changes in a built-in store state the value they expect to replace, and take turns per order or product across every copy of Reeve. A repeat of a change that went through is therefore refused. This does not cover someone changing the same order in WooCommerce at the same moment.
+
+## Store keys
+
+A WooCommerce key acts as the WordPress user it belongs to, for everything that user may do through the API. Reeve only offers the tools it lists, but whoever obtains the key is not limited to them. Give Reeve its own key, choose **Read** if nothing should change, and revoke it in WooCommerce if you suspect a leak.
+
+Keys are sent only to the store's own address, over HTTPS. Reeve refuses redirects, asks for the keys again when the address changes, and signs requests instead of sending the secret when a store does not use HTTPS, which is possible only for hosts you allowed. The store's own error messages go to the person who made the call and are left out of Activity, because they can contain customer data.
+
 ## Secrets and audit data
 
 Connection credentials are encrypted with AES-256-GCM and stored with their connection. A copy of the database alone does not reveal them. A copy of the database and the secret key does, so keep their backups apart. Encryption does not protect against someone who controls the running server.
@@ -58,7 +66,7 @@ The member authenticates with their own key. The gateway allows the call only if
 
 - They never see the credential. It is not sent to the browser or the client, and it is redacted from discovery data and results.
 - They cannot use write tools. Those are hidden from their tool list and rejected if called by name.
-- They cannot reach the upstream directly. NetworkPolicies admit only the gateway, and bundled upstreams also require their own bearer token.
+- They cannot use the credential anywhere else, because they never have it. Whether they can reach the server by other means depends on your network.
 - Every call is recorded under their name, and revoking their key stops the next request.
 
 Reeve has no per-record rules, so a permitted order tool returns any order in the store.

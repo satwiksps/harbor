@@ -204,13 +204,18 @@ def connect_fake_upstream(app, monkeypatch):
         yield UpstreamClient(), None
 
     monkeypatch.setattr(app.state.gateway, "connect", connect)
+    connect_chat_to_gateway(app, monkeypatch)
+    return dispatched
+
+
+def connect_chat_to_gateway(app, monkeypatch):
+    """Let the chat call the gateway in memory instead of over the network."""
     original_client = httpx2.AsyncClient
 
     def local_http(**kwargs):
         return original_client(**kwargs, transport=httpx2.ASGITransport(app=app))
 
     monkeypatch.setattr(chat.httpx2, "AsyncClient", local_http)
-    return dispatched
 
 
 async def test_large_catalog_discovers_and_executes_read_through_mcp(environment, monkeypatch):

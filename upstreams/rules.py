@@ -2,8 +2,6 @@
 
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
 
-from upstreams.commerce import money
-
 POLICY_VERSION = "2026-10-15"
 POLICIES = {
     "shipping": {
@@ -24,6 +22,18 @@ POLICIES = {
         "text": "Processing orders are waiting to be packed. Completed orders have been handed over for delivery. Cash on delivery orders are confirmed at checkout; payment is collected at delivery.",
     },
 }
+
+
+def money(value: str) -> str:
+    try:
+        amount = Decimal(value)
+    except InvalidOperation:
+        raise ValueError("Provide a decimal price, for example 499.00") from None
+    if not amount.is_finite() or amount < 0 or amount > Decimal(10000000):
+        raise ValueError("Price must be between 0.00 and 10000000.00")
+    if amount != amount.quantize(Decimal("0.01")):
+        raise ValueError("INR prices support at most two decimal places")
+    return format(amount, ".2f")
 
 
 def get_policy(topic: str) -> dict:

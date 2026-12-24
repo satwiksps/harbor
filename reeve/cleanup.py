@@ -5,7 +5,7 @@ from datetime import timedelta
 from sqlalchemy import delete, or_, select
 
 from reeve.coordination import database_clock
-from reeve.models import Audit, Confirmation, Invite, LoginSession, RateLimit, now
+from reeve.models import Audit, Confirmation, Invite, Lease, LoginSession, RateLimit, now
 
 # Expired sign-ins, approvals and invitations stay briefly, to help explain a recent problem.
 GRACE = timedelta(days=7)
@@ -44,6 +44,7 @@ def clean_up(db, activity_days: int, moment=None) -> dict[str, int]:
             db, Invite.id, or_(Invite.expires_at < old, Invite.accepted_at < old)
         ),
         "limits": delete_in_batches(db, RateLimit.caller, RateLimit.spent_until < database_clock(db)),
+        "leases": delete_in_batches(db, Lease.name, Lease.expires_at < database_clock(db)),
     }
     if activity_days:
         removed["activity records"] = delete_in_batches(
