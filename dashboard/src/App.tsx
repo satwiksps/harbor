@@ -559,7 +559,7 @@ function AuthLayout({ children }: { children: React.ReactNode }) {
           </div>
         </div>
         <div className="auth-footnote">
-          Independent engineering project <span>Reeve</span>
+          Open source under Apache 2.0 <span>Reeve</span>
         </div>
       </div>
       <main className="auth-form-side">
